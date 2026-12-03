@@ -1,0 +1,88 @@
+import {height,tee} from './course.mjs';
+import {drawRobot} from './robot3d.mjs';
+import {makeProgram,lookAxes} from './view3d.mjs';
+
+const vert=`#version 300 es
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 pigment;
+layout(location=2) in vec3 normal;
+layout(location=3) in float finish;
+uniform vec3 center, rightDir, upDir, eyeDir;
+uniform vec2 scale;
+out vec3 p,c,n;
+flat out int surfaceType;
+void main(){
+ p=position;c=pigment;n=normal;surfaceType=int(finish+.5);
+ vec3 d=position-center;
+ gl_Position=vec4(dot(d,rightDir)*scale.x,dot(d,upDir)*scale.y,-dot(d,eyeDir)*.42,1.);
+}`;
+const frag=`#version 300 es
+precision highp float;
+in vec3 p,c,n;flat in int surfaceType;
+uniform vec3 rightDir,upDir,eyeDir;
+out vec4 outColor;
+void main(){
+ vec3 N=dot(n,n)>.001?normalize(n):normalize(cross(dFdx(p),dFdy(p)));
+ if(dot(N,eyeDir)<0.)N=-N;
+ vec3 key=normalize(eyeDir*.79-rightDir*.71+upDir*1.14);
+ vec3 blue=normalize(rightDir*.93-eyeDir*.68+upDir*.42);
+ float lambert=max(.0,dot(N,key)), rim=max(0.,dot(N,blue));
+ float f=pow(1.-clamp(dot(N,eyeDir),0.,1.),3.);
+ float sharp=surfaceType==0?100.:surfaceType==1?66.:surfaceType==2?13.:44.;
+ float spec=pow(max(0.,dot(N,normalize(key+eyeDir))),sharp);
+ float soft=pow(max(0.,dot(N,normalize(blue+eyeDir))),11.);
+ float sheen=surfaceType==2?.09:surfaceType==1?.38:.66;
+ vec3 base=pow(clamp(c,0.,1.),vec3(2.2));
+ vec3 lit=base*(vec3(.23,.29,.34)+vec3(1.38,1.27,1.16)*lambert+vec3(.18,.30,.42)*rim);
+ lit+=sheen*(vec3(1.,.92,.74)*spec*.75+vec3(.42,.68,.89)*(.15*soft+.135*f));
+ if(surfaceType==4)lit+=base*.65;
+ outColor=vec4(pow(lit/(1.+.18*lit),vec3(1./2.2)),1.);
+}`;
+
+const finishes={lacquer:0,ceramic:1,rubber:2,metal:3,emissive:4};
+function triSurface(a,c,finish,points,normals){
+ for(let i=0;i<points.length;i++)a.push(...points[i],...c,...(normals?.[i]??[0,0,0]),finishes[finish]??3);
+}
+const studioArt={
+ triSurface,
+ tri:(a,c,...pts)=>triSurface(a,c,'metal',pts),
+ quad:(a,c,p,q,r,s)=>triSurface(a,c,'metal',[p,q,r,p,r,s]),
+};
+
+export function robotStudio(canvas){
+ const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:false});
+ if(!gl)throw Error('WebGL 2 behövs för robotvyn.');
+ const program=makeProgram(gl,vert,frag),vao=gl.createVertexArray(),buffer=gl.createBuffer();
+ const loc=Object.fromEntries(['center','rightDir','upDir','eyeDir','scale'].map(k=>[k,gl.getUniformLocation(program,k)]));
+ gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+ [3,3,3,1].forEach((size,i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,gl.FLOAT,false,40,i*12);});
+ let parts,angle=.53,rotation=null,pending=false,modelKey='',count=0;
+ const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(render);}};
+ function render(){
+  pending=false;
+  if(!parts||!canvas.clientWidth||!canvas.clientHeight)return;
+  const scale=Math.min(2,window.devicePixelRatio||1);
+  const w=Math.ceil(canvas.clientWidth*scale),h=Math.ceil(canvas.clientHeight*scale);
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  const key=JSON.stringify(parts),base=height(...tee);
+  if(key!==modelKey){
+   const data=[];
+   drawRobot(data,{robot:tee,aim:[tee[0],tee[1]+100],parts,studio:true,phase:'studio'},studioArt);
+   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+   count=data.length/10;modelKey=key;
+  }
+  const center=[tee[0]-.67,base+.86,tee[1]],rad=2.6;
+  const eye=[center[0]+Math.cos(angle)*rad,center[1]+.28,center[2]+Math.sin(angle)*rad];
+  const {r,k,u}=lookAxes(eye,center),fit=Math.min(1.04,w/h*2.35);
+  gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);gl.useProgram(program);gl.bindVertexArray(vao);
+  gl.uniform3fv(loc.center,center);gl.uniform3fv(loc.rightDir,r);gl.uniform3fv(loc.upDir,u);
+  gl.uniform3fv(loc.eyeDir,k);gl.uniform2f(loc.scale,h/w*fit,fit);gl.drawArrays(gl.TRIANGLES,0,count);
+ }
+ canvas.addEventListener('pointerdown',e=>{rotation={id:e.pointerId,x:e.clientX,angle};canvas.setPointerCapture(e.pointerId);});
+ canvas.addEventListener('pointermove',e=>{if(rotation?.id===e.pointerId){angle=rotation.angle+(e.clientX-rotation.x)*.012;schedule();}});
+ for(const e of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(e,()=>{rotation=null;});
+ canvas.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();angle+=e.key==='ArrowLeft'?-.20:.20;schedule();});
+ new ResizeObserver(schedule).observe(canvas);
+ return next=>{parts=next;schedule();};
+}

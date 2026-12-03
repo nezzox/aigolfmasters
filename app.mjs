@@ -1,6 +1,7 @@
 import {tee,pin,height,surface,burnZ} from './course.mjs';
 import {clubs,skillNames,validBuild,maxCarry,limitTarget,pathPoint,simulate} from './golf.mjs';
 import {view3d} from './view3d.mjs';
+import {robotStudio} from './robot-studio.mjs';
 import {planner} from './planner.mjs';
 import {SWING_IMPACT} from './robot3d.mjs';
 import {createGolfAudio} from './audio.mjs';
@@ -61,6 +62,7 @@ function options(){
 }
 const used=()=>skillNames.reduce((n,k)=>n+skills[k],0);
 const pct=x=>(x*.5).toLocaleString('sv-SE')+' %';
+let paintStudio;
 function paintBuild(){
  for(let i=0;i<4;i++){$('part-'+i).value=parts[i].model;$('color-'+i).value=parts[i].color;}
  const remaining=50-used();
@@ -68,34 +70,11 @@ function paintBuild(){
   $('skill-'+k).value=pct(skills[k]);$('minus-'+k).disabled=skills[k]===0;$('plus-'+k).disabled=remaining===0;
  }
  ui['steps-left'].textContent=remaining+' / 50 steg kvar';ui.start.disabled=remaining!==0||!render;
- const [h,a,t,l]=parts,m=parts.map(p=>p.model%10),detail=parts.map(p=>Math.floor(p.model/10));
- const grad=(id,c)=>'<linearGradient id="'+id+'" x1="0%" x2="95%" y1="0%" y2="100%">'+
-   '<stop offset="0" stop-color="#f0fcf8"/><stop offset=".14" stop-color="'+c+'"/><stop offset=".62" stop-color="'+c+'"/><stop offset="1" stop-color="#10171c"/></linearGradient>';
- const poly=(d,c,stroke='#c4e1d994')=>'<path d="'+d+'" fill="'+c+'" stroke="'+stroke+'" stroke-width=".8" stroke-linejoin="round"/>';
- const mark=(x,y,r)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#091115" stroke="#799097"/><circle cx="'+x+'" cy="'+y+'" r="'+r*.70+'" fill="#151d22" stroke="#506e70"/><circle cx="'+x+'" cy="'+y+'" r="'+r*.22+'" fill="#c6f4e3"/>';
- const hw=24+m[0]*.85,tw=29+m[2]*.73,hue=detail[0]%2?'#b9afd0':'#b8e3dc';
- ui.portrait.innerHTML=
- '<defs>'+grad('head-alloy',h.color)+grad('arm-alloy',a.color)+grad('torso-alloy',t.color)+grad('leg-alloy',l.color)+
- '<linearGradient id="glass-vis" x2="1" y2="1"><stop stop-color="#0b151c"/><stop offset=".42" stop-color="#33535c"/><stop offset=".75" stop-color="#091419"/><stop offset="1" stop-color="#122329"/></linearGradient></defs>'+
- '<ellipse cx="110" cy="183" rx="63" ry="9" fill="#101d22" stroke="#50949a" stroke-dasharray="2 4"/><path d="M37 178H183M110 8V186" stroke="#718974" stroke-dasharray="3 5" opacity=".6"/>'+
- [1,-1].map(side=>'<g transform="translate('+ (110+side*(15+detail[3]))+' 121) rotate('+side*(3+m[3])+')">'+
- mark(0,7,9)+poly('M-10 10Q-4 7 8 9L11 29Q10 35 5 35H-9Q-14 30 -11 24Z','url(#leg-alloy)')+mark(0,34,6)+
- poly('M-7 37Q0 35 7 36L12 51L8 57H-10L-12 49Z','url(#leg-alloy)')+poly('M-11 54L8 53L16 57L17 63H-14V59Z','#3c5a60')+
- '<path d="M0 39 V51" stroke="#8ab6b3" stroke-width="1"/></g>').join('')+
- poly('M90 110L130 110L131 126Q110 137 89 126Z','#202d35')+
- [1,-1].map(side=>'<g transform="translate('+(110+side*(tw+5))+' 72) rotate('+side*(4+m[1])+')">'+
- mark(0,13,9)+poly('M-10 1Q0 -7 '+(10+detail[1])+' 5Q15 12 11 16L3 25L-11 20Q-15 10 -10 1Z','url(#arm-alloy)')+
- poly('M-7 20L7 23L7 35L1 41L-8 35Z','url(#arm-alloy)')+mark(0,41,5)+
- poly('M-6 44L6 44L9 52L4 57H-5L-9 53Z','url(#arm-alloy)')+
- '<path d="M-1 48V57" stroke="#98b9b8" stroke-width="1"/><path d="M-4 58L-2 64M1 58L2 65M5 57L6 62" stroke="#8da7a6" stroke-width="2.2"/></g>').join('')+
- poly('M'+(110-tw)+' 74Q91 62 100 66H120Q129 62 '+(110+tw)+' 74L'+(112+tw)+' 90Q130 113 119 115H101Q90 113 '+(108-tw)+' 90Z','url(#torso-alloy)')+
- '<path d="M90 73Q102 79 110 75Q118 79 130 73M95 103Q110 110 125 103" stroke="#ffffffbf" stroke-width="1.1" fill="none"/>'+
- mark(110,91,7+detail[2]*.8)+
- poly('M101 61H119V71Q110 74 101 71Z','#253540')+
- poly('M'+(110-hw)+' 38Q'+(109-hw)+' 17 106 17Q'+(112+hw)+' 15 '+(111+hw)+' 35Q'+(114+hw)+' 55 126 62Q109 68 93 60Q'+(108-hw)+' 51 '+(110-hw)+' 38Z','url(#head-alloy)','#b9cecc')+
- poly('M'+(115-hw)+' 34Q94 26 104 26Q124 25 '+(108+hw)+' 33L'+(107+hw)+' 44Q122 50 99 49L'+(114-hw)+' 43Z','url(#glass-vis)','#52747c')+
- '<path d="M100 33Q116 '+(27+detail[0])+' 129 35" fill="none" stroke="'+hue+'" stroke-width="1.35" opacity=".85"/><path d="M102 22q6 -2 14 -1m-15 4q6 -2 18 -1" stroke="#fff" stroke-width="1.6" opacity=".78" fill="none"/>'+
- mark(110-hw,42,6+detail[0]*.4)+mark(110+hw,42,6+detail[0]*.4);
+ if(paintStudio===undefined){
+  try{paintStudio=robotStudio(ui.portrait);}
+  catch{paintStudio=null;ui.portrait.hidden=true;}
+ }
+ paintStudio?.(parts);
 
 }
 function showBuild(){
@@ -190,7 +169,7 @@ function lock(){
  const type=club().loft?'full':'putt';
  wakeAudio();audio.cue('servo');
  enter('swing');
- activeSwing={type,duration:type==='putt'?1500:2450,start:phaseTime,whoosh:false,landed:false,ended:false};
+ activeSwing={type,club:club().name,duration:type==='putt'?1500:2450,start:phaseTime,whoosh:false,landed:false,ended:false};
  activeSwing.landingIndex=type==='full'
    ? shot.frames.findIndex((f,i)=>i>0&&Math.hypot(f.x-shot.landing[0],f.z-shot.landing[1])<1e-5)
    : -1;
@@ -228,19 +207,23 @@ function addressCamera(robot,aim,ballY,t=0,planning=false){
  const dx=aim[0]-robot[0],dz=aim[1]-robot[1],d=Math.hypot(dx,dz)||1;
  const along=[dx/d,dz/d],across=[dz/d,-dx/d];
  const wide=innerWidth>700;
- const orbit=smooth(t)*.18;
- const outside=planning?(wide?4.7:6.25):(wide?4.15:5.1)+orbit;
- const behind=planning?(wide?3.9:4.15):2.1-orbit;
- const focusX=planning?(wide?-1.38:-.58):-.28;
- const focusY=planning&&!wide?ballY-.53:ballY+.89;
- const focusZ=planning?(wide?-.76:.04):.05;
+ const orbit=smooth(t)*.38;
+ const top=smooth((t-.12)/.28)*(1-smooth((t-.46)/.33));
+ const outside=planning?(wide?4.7:6.25):(wide?3.72:5.1)+orbit+top*.24;
+ const behind=planning?(wide?3.9:4.15):1.88-orbit+top*.28;
+ const focusX=planning?(wide?-1.38:-.58):-.37;
+ const focusY=planning&&!wide?ballY-.53:ballY+.89+top*.18;
+ const focusZ=planning?(wide?-.76:.04):.07;
  return {
-  eye:[robot[0]+across[0]*outside-along[0]*behind,ballY+(planning?1.90:1.55),robot[1]+across[1]*outside-along[1]*behind],
+  eye:[robot[0]+across[0]*outside-along[0]*behind,ballY+(planning?1.90:1.43+top*.20),robot[1]+across[1]*outside-along[1]*behind],
   look:[robot[0]+along[0]*focusZ+across[0]*focusX,focusY,robot[1]+along[1]*focusZ+across[1]*focusX],
   along,across
  };
 }
+let lastCameraTime;
 function update(now){
+ const cameraDt=cl(now-(lastCameraTime??now-16.67),1,68);
+ lastCameraTime=now;
  if(phase==='fly'&&now-phaseTime>=9200)ready(now);
  let progress=0,swingClub='full';
  if(activeSwing&&(phase==='swing'||phase==='flight')){
@@ -266,10 +249,18 @@ function update(now){
   const side=addressCamera(robot,a,shot.frames[0].y,progress);
   const isPutt=swingClub==='putt',remaining=shot.frames.length-i;
   const [dx,dz]=side.along,[cx,cz]=side.across;
-  const chase=isPutt?[b.x-2.95*dx+2.35*cx,b.y+1.62,b.z-2.95*dz+2.35*cz]:[b.x-7.5*dx+2.35*cx,b.y+3.1,b.z-7.5*dz+2.35*cz];
-  const chaseLook=isPutt?[b.x+dx*.5,b.y-.07,b.z+dz*.5]:[b.x+dx*1.6,b.y-.59,b.z+dz*1.6];
-  const handover=smooth((progress-(isPutt?.74:.81))/(isPutt?.22:.18));
-  eye=mix3(side.eye,chase,handover);look=mix3(side.look,chaseLook,handover);
+  const ground=height(b.x,b.z),air=smooth((b.y-ground-.13)/6);
+  const trail=isPutt?2.45:5.25+2.35*air, flank=isPutt?1.95:2.28;
+  const x=b.x-dx*trail+cx*flank,z=b.z-dz*trail+cz*flank;
+  const chase=[x,Math.max(height(x,z)+.85,b.y+(isPutt?1.16:1.75+1.15*air)),z];
+  const lead=isPutt?.28:.65+1.13*air;
+  const chaseLook=[b.x+dx*lead,b.y-(isPutt?.02:.095+.28*air),b.z+dz*lead];
+  // Begin panning on contact; keep the robot and its follow-through visible while
+  // the camera accelerates into the lower tracking shot.
+  const pan=smooth((progress-SWING_IMPACT)/(isPutt?.16:.17));
+  const handover=smooth((progress-(isPutt?.75:.775))/(isPutt?.21:.22));
+  eye=mix3(side.eye,chase,handover);look=mix3(side.look,chaseLook,pan);
+
   const landing=activeSwing.landingIndex;
   if(!activeSwing.landed&&landing>=0&&i>=landing){
    const f0=shot.frames[landing-1],f1=shot.frames[landing];
@@ -290,11 +281,14 @@ function update(now){
  }
  if(phase==='fly'||phase==='setup'){
     fly=true;
-    const u=phase==='setup'?0:cl((now-phaseTime)/9200,0,1),t=smooth(u);
-    const theta=Math.PI*t;
-    const z=352-348*t, x=42-24*Math.sin(theta)-40*t;
-    eye=[x,7+36*Math.sin(Math.PI*(.17+.80*t)),z+31*(1-t)-5*t];
-    look=[x*.3,1.8,z-61+71*t];
+    const u=phase==='setup'?0:cl((now-phaseTime)/9200,0,1);
+    // Reveal the hole in playing order, from low over the tee to the burn and green.
+    const t=.75*u+.25*smooth(u),z=-19+361*t;
+    const x=-20+46*Math.sin(Math.PI*.85*t)+12*t;
+    const arc=Math.sin(Math.PI*t);
+    eye=[x,height(x,z)+4.2+26*arc**.88+8*t,z];
+    const focus=12+15*arc-5*t,forward=Math.min(357,z+45+24*arc);
+    look=[focus,height(focus,forward)+.6,forward];
  }
  if(!eye){
     if(phase==='swing'){
@@ -305,12 +299,15 @@ function update(now){
     eye=pose.eye;look=pose.look;
  }
  if(viewMemory&&phase!=='fly'&&phase!=='setup'){
-  const response=phase==='flight'?.29:phase==='swing'?.34:.24;
+  const response=1-Math.exp(-cameraDt/(phase==='flight'?34:phase==='swing'?43:64));
   eye=mix3(viewMemory.eye,eye,response);look=mix3(viewMemory.look,look,response);
  }
  viewMemory={eye,look};
  if(render&&(phase==='fly'||phase==='flight'||phase==='swing'||now-lastFrame>=40)){
-   render({eye,look,ball:b,robot,aim:a,swing,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
+   const strikeAge=(now-phaseTime)/1000;
+   const turfStrike=phase==='flight'&&swingClub==='full'&&strikeAge>=0&&strikeAge<.55&&
+     activeSwing.club!=='Driver'&&surface(...shotStart)!=='tee'?{from:shotStart,aim,age:strikeAge}:null;
+   render({turfStrike,eye,look,ball:b,robot,aim:a,swing,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
      wet:weather.wet,wind:weather.side,clock:now,parts:profile?.parts??defaultParts,fly});
    lastFrame=now;
  }

@@ -18,8 +18,8 @@ for(const swingClub of ['full','putt']){
    near(len(p.grip,p.clubHead),p.shaftLength);
    near(len(p.arms[0].hand,p.arms[1].hand),.09);
    for(const a of p.arms){
-    assert.ok(len(a.shoulder,a.elbow)<.50);
-    assert.ok(len(a.elbow,a.hand)<.49);
+    near(len(a.shoulder,a.elbow),.365);
+    near(len(a.elbow,a.hand),.355);
    }
    for(let j=0;j<2;j++){
     near(p.legs[j].toe[0],base.legs[j].toe[0]);near(p.legs[j].toe[2],base.legs[j].toe[2]);
@@ -36,6 +36,75 @@ for(const swingClub of ['full','putt']){
   assert.ok(len(a.clubHead,b.clubHead)<.13);
  });
 }
+const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
+test('clubface stays orthogonal and turns without snapping through the whole swing',()=>{
+ for(const swingClub of ['full','putt']){
+  let prev;
+  for(let i=0;i<=1200;i++){
+   const p=robotPose({...scene,swingClub,swingProgress:i/1200});
+   for(const u of [p.clubSide,p.clubUp,p.clubFace])near(len(u,[0,0,0]),1);
+   near(dot(p.clubSide,p.clubFace),0);
+   near(dot(p.clubSide,p.shaft),0);
+   if(prev){
+    assert.ok(len(prev.clubFace,p.clubFace)<.042,`clubface snapped at ${i/1200}`);
+    assert.ok(len(prev.clubHead,p.clubHead)<.075,`clubhead jumped at ${i/1200}`);
+   }
+   prev=p;
+  }
+  const impact=robotPose({...scene,swingClub,swingProgress:SWING_IMPACT});
+  assert.ok(dot(impact.clubFace,impact.f)>.998);
+ }
+});
+test('impact follows a leading hip shift and a descending shaft release; address is behind ball',()=>{
+ const address=robotPose(scene),top=robotPose({...scene,swingProgress:.48}),transition=robotPose({...scene,swingProgress:.57});
+ const before=robotPose({...scene,swingProgress:SWING_IMPACT-.005}),impact=robotPose({...scene,swingProgress:SWING_IMPACT});
+ assert.ok(dot(address.clubHead,impact.f)<dot(impact.clubHead,impact.f)-.065);
+ assert.ok(top.hipYaw-transition.hipYaw>.32);
+ assert.ok(top.chestYaw-transition.chestYaw<.18);
+ assert.ok(transition.shaft[1]>.6 && before.shaft[1]<-.6);
+ assert.ok(before.clubHead[1]>impact.clubHead[1]);
+ assert.ok(impact.hipYaw<impact.chestYaw-.3);
+});
+test('rendered footing changes only ground contact, not physical impact',()=>{
+ const state={...scene,swingProgress:SWING_IMPACT};
+ const base=robotPose(state), rendered=robotPose({...state,groundHeight:(x,z)=>height(x,z)-.028});
+ for(let i=0;i<2;i++)near(rendered.legs[i].toe[1],base.legs[i].toe[1]-.028);
+ assert.deepEqual(rendered.clubHead,base.clubHead);
+ const soles=[];
+ drawRobot([],{...scene,groundHeight:(x,z)=>height(x,z)-.028},{
+  triSurface:(unused,c,finish,ps)=>{
+   if(finish==='rubber')for(const [x,y,z] of ps){
+    const ground=height(x,z)-.028;
+    if(y<ground+.025)soles.push(y-ground);
+   }
+  },
+ });
+ assert.ok(soles.length>30);
+ assert.ok(Math.min(...soles)<.012);
+});
+test('studio pose stands at ease with no club mesh, without changing body cosmetics',()=>{
+ const standing=robotPose({...scene,studio:true}),address=robotPose(scene);
+ assert.ok(len(standing.arms[0].hand,standing.arms[1].hand)>.45);
+ assert.ok(standing.chest[1]>address.chest[1] && standing.gaze[1]>0);
+ let countStudio=0,countAddress=0;
+ drawRobot([],{...scene,studio:true},{tri:()=>{countStudio++;}});
+ drawRobot([],{...scene},{tri:()=>{countAddress++;}});
+ assert.ok(countStudio<countAddress-300);
+});
+test('surface adapter receives geometry with smooth unit normals and distinct finishes',()=>{
+ const finishes=new Set(),norm0=[0,0,0];let rounded=0,n=0;
+ drawRobot([],{...scene,swingProgress:.71},{
+  tri:()=>assert.fail('expected surface output'),
+  triSurface:(unused,c,finish,ps,ns)=>{
+   finishes.add(finish);n++;
+   for(const u of ns)near(len(u,norm0),1);
+   assert.ok([...c,...ps.flat()].every(Number.isFinite));
+   if(['lacquer','ceramic'].includes(finish)&&len(ns[0],ns[1])>.05)rounded++;
+  },
+ });
+ assert.ok(n<23500&&rounded>3000);
+ assert.deepEqual(finishes,new Set(['lacquer','ceramic','rubber','metal','emissive']));
+});
 test('full swing visibly shifts and pivots, putting stays quiet',()=>{
  const top=robotPose({...scene,swingProgress:.48}),address=robotPose(scene),finish=robotPose({...scene,swingProgress:.87});
  assert.ok(top.clubHead[1]>address.clubHead[1]+1.3);

@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ballSphere,visibleBallRadius} from '../ball3d.mjs';
+
+test('golf ball is a closed outward-facing sphere with multiple latitude bands',()=>{
+ const verts=ballSphere();
+ const sub=(a,b)=>a.map((v,i)=>v-b[i]);
+ const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
+ const edges=new Map();
+ for(let i=0;i<verts.length;i+=3){
+  const [a,b,c]=verts.slice(i,i+3);
+  const normal=cross(sub(b,a),sub(c,a));
+  assert(normal.reduce((t,v,k)=>t+v*a[k],0)>0,'outward non-degenerate face');
+  for(const [p,q] of [[a,b],[b,c],[c,a]]){
+   assert(Math.abs(Math.hypot(...p)-1)<1e-12);
+   const id=[p.join(','),q.join(',')].sort().join('/');
+   edges.set(id,(edges.get(id)??0)+1);
+  }
+ }
+ assert(new Set(verts.map(v=>v[1])).size>=20);
+ assert([...edges.values()].every(n=>n===2));
+});
+
+test('readability scale is bounded and does not change the shot data',()=>{
+ assert.equal(visibleBallRadius(100,'plan'),.048);
+ assert(visibleBallRadius(6,'flight')<visibleBallRadius(10,'flight'));
+ assert.equal(visibleBallRadius(100,'flight'),.075);
+});

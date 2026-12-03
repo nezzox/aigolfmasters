@@ -8,3 +8,9 @@ The bundled photographic maps are all licensed CC0 by the artists and Poly Haven
 - [Grass Ground](https://polyhaven.com/a/grass_ground) — Charlotte Baglioni, rough/ground detail.
 - [Medieval Wall 02](https://polyhaven.com/a/medieval_wall_02) — Rob Tuytel, masonry detail.
 - [Kloofendal 38d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky) — Greg Zaal, Jarod Guest, sky and reflections.
+
+Ground textures use anisotropic filtering when available to preserve detail at
+playing-camera angles. Taller rough grass uses an original, deterministic,
+runtime-generated texture and wind-bent meshes. Grass, cloud breaks, rain,
+reflections and foam are visual only; the shot simulation still uses the shared
+course and weather definitions.
