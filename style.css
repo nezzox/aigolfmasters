@@ -107,3 +107,11 @@ dialog::backdrop{background:#10241c9e;backdrop-filter:blur(4px)}
  .planner{max-height:calc(100% - 159px)}.planner .compass,.planner .eyebrow{display:none}
  #map{height:clamp(88px,24vh,140px)}
 }
+
+
+.green-tools{display:flex;align-items:center;justify-content:center;gap:6px;padding:2px 0 7px;font-size:.64rem;color:#364d3e}
+.green-tools>span{font-size:.58rem;letter-spacing:.08em;font-weight:800;margin-right:2px}
+.green-tools button{border:1px solid #aeb39b;border-radius:4px;background:#f8f2de;color:var(--ink);height:27px;min-width:28px;padding:0 6px}
+.green-tools output{min-width:29px;text-align:center;font-variant-numeric:tabular-nums}
+.putt-tools{grid-column:span 2}
+.putt-tools small{display:block;color:#4b5c4b;font-size:.65rem}

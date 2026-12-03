@@ -1,6 +1,6 @@
 import {surface,height,pin} from './course.mjs';
 export const clubs=[
- {name:'Driver',carry:231,roll:23,loft:20},{name:'5-järn',carry:169,roll:12,loft:25},
+ {name:'Driver',carry:231,roll:23,loft:20},{name:'5-iron',carry:169,roll:12,loft:25},
  {name:'Pitching wedge',carry:105,roll:6,loft:28},{name:'Sand wedge',carry:65,roll:3.2,loft:25},
  {name:'Putter',carry:24,roll:0,loft:0},
 ];
@@ -9,7 +9,7 @@ export const validBuild=s=>skillNames.every(k=>Number.isInteger(s[k])&&s[k]>=0&&
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 export function maxCarry(from,club,skills,w,curve=0){
  const lie=surface(...from),factor={tee:1,fairway:.97,green:.92,rough:.82,heavy:.63}[lie]??.69;
- return club.loft?Math.max(3,club.carry*(.78+.22*skills.power/200)*factor*(1-Math.abs(curve)/320)+w.tail*.9):club.carry*(.84+.16*skills.power/200)*(lie==='green'?1:.7);
+ return club.loft?Math.max(3,club.carry*(.61+.39*clamp(skills.power/200,0,1))*factor*(1-Math.abs(curve)/320)+w.tail*.9):club.carry*(.84+.16*skills.power/200)*(lie==='green'?1:.7);
 }
 export function limitTarget(from,target,r){
  const d=Math.hypot(target[0]-from[0],target[1]-from[1]),s=d>r?r/d:1;
@@ -21,11 +21,18 @@ export function pathPoint(from,to,curve,t){
  return [from[0]+dx*t+dz/d*k,from[1]+dz*t-dx/d*k];
 }
 export const MOTION_FPS=48;
+// Render height is intentionally a readability aid; cup physics uses regulation dimensions.
 export const MOTION_BALL_RADIUS=.055;
-const DT=1/MOTION_FPS, G=9.81;
+export const CUP_RADIUS=.054;
+export const PHYSICAL_BALL_RADIUS=.02135;
+const CUP_SPEED_LIMIT=1.45, DT=1/MOTION_FPS, G=9.81, ROLL_GRAVITY=G*5/7;
+export function cupCaptureRadius(speed){
+ const pace=clamp(speed/CUP_SPEED_LIMIT,0,1);
+ return (CUP_RADIUS-PHYSICAL_BALL_RADIUS)*Math.sqrt(1-pace*pace);
+}
 const turf={
  tee:{rebound:.22,drag:2.6,roll:.79},fairway:{rebound:.25,drag:2.7,roll:1},
- green:{rebound:.28,drag:2.25,roll:1},rough:{rebound:.15,drag:4.7,roll:.43},
+ green:{rebound:.28,drag:.79,roll:1},rough:{rebound:.15,drag:4.7,roll:.43},
  heavy:{rebound:.07,drag:7.7,roll:.16},
 };
 const groundY=(x,z)=>height(x,z)+MOTION_BALL_RADIUS;
@@ -38,23 +45,33 @@ function segmentNearPin(ax,az,bx,bz){
  const t=mag?clamp(((pin[0]-ax)*dx+(pin[1]-az)*dz)/mag,0,1):0;
  return [ax+dx*t,az+dz*t];
 }
-export function simulate({from,target,club,spin,curve,skills,weather,seed=0}){
+export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace=1}){
  const frames=[],events=[];
  const rand=n=>{const f=Math.sin((seed+n)*12.9898)*43758.5453;return (f-Math.floor(f))*2-1;};
  const air=club.loft>0, wet=clamp(weather.wet??0,0,1);
  const aimed=limitTarget(from,target,maxCarry(from,club,skills,weather,curve));
  const dist=Math.hypot(aimed[0]-from[0],aimed[1]-from[1]);
- const error=seed?Math.min(12,dist*(air?.048:.020))*(1-.9*skills.control/200):0;
+ const mastery=clamp(skills.control/200,0,1);
+ const scatter=(1-mastery)**1.55;
  const ux=dist?(aimed[0]-from[0])/dist:0,uz=dist?(aimed[1]-from[1])/dist:0;
- const actual=[aimed[0]+(air?weather.side*dist/80:0)+rand(1)*error*uz+rand(2)*error*.48*ux,
-               aimed[1]-rand(1)*error*ux+rand(2)*error*.48*uz];
- const shaped=air?curve*(.80+.20*skills.curve/200)+(seed?rand(3)*Math.abs(curve)*.13*(1-skills.curve/200):0):0;
- const spinApplied=spin/100*(.48+.52*skills.spin/200);
+ const startLie=surface(...from), loftClub=club.carry>170?'long':club.carry>80?'mid':'short';
+ const lieFactor={tee:1,fairway:1,green:1,rough:1.35,heavy:1.68}[startLie]??1.4;
+ const longFactor={long:1,mid:.87,short:.66}[loftClub];
+ const shortPutt=clamp((dist-.42)/.55,0,1);
+ // Skill reduces execution error, not the distance the planner lets you aim.
+ const lateral=air?Math.min(26,dist*(.012+.103*scatter)*longFactor*lieFactor):dist*(.0012+.021*scatter)*shortPutt;
+ const length=air?Math.min(16,dist*(.010+.057*scatter)*longFactor*lieFactor):dist*(.006+.066*scatter)*shortPutt;
+ const missSide=seed?rand(1)*lateral:0,missLength=seed?rand(2)*length:0;
+ const actual=[aimed[0]+(air?weather.side*dist/80:0)+missSide*uz+missLength*ux,
+               aimed[1]-missSide*ux+missLength*uz];
+ const curveSkill=clamp(skills.curve/200,0,1);
+ const shaped=air?curve*(.65+.35*curveSkill)+(seed?rand(3)*Math.abs(curve)*.20*(1-curveSkill):0):0;
+ const spinApplied=spin/100*(.32+.68*clamp(skills.spin/200,0,1));
  let x=from[0],z=from[1],y=groundY(x,z),vx=0,vz=0,vy=0,safe=from.slice(),result='stopped',landing=from.slice(),hop=0;
  const push=phase=>frames.push({x,y,z,phase});
  const record=(kind,speed,lie,frame=frames.length-1)=>events.push({kind,speed,surface:lie,frame});
  function finish(){
-   return {frames,events,landing,end:result==='holed'?pin.slice():result==='water'||result==='out'?safe:[x,z],result};
+   return {frames,events,landing,end:result==='holed'?pin.slice():result==='water'||result==='out'?safe:[x,z],result,dispersion:{lateral,longitudinal:length}};
  }
  function hazard(lie,speed){
    if(lie!=='water'&&lie!=='out')return false;
@@ -62,11 +79,11 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0}){
    return true;
  }
  function capture(ax,az,speed){
-   if(speed>4.5)return false;
+   if(speed>=CUP_SPEED_LIMIT)return false;
    const [cx,cz]=segmentNearPin(ax,az,x,z);
    // Pace narrows the effective mouth. Segment testing prevents a lip crossing
    // from getting skipped at frame boundaries.
-   if(Math.hypot(cx-pin[0],cz-pin[1])>clamp(.24-speed*.038,.068,.24))return false;
+   if(Math.hypot(cx-pin[0],cz-pin[1])>cupCaptureRadius(speed))return false;
    const startY=groundY(cx,cz),bottom=height(...pin)-.16;
    x=cx;z=cz;y=startY;push('cup');record('cup',speed,'green');
    for(let j=1;j<=14;j++){
@@ -131,10 +148,20 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0}){
      push('air');
    }
  }else{
-   const drag=(turf[surface(x,z)]??turf.rough).drag*(1+.27*wet);
-   const norm=Math.hypot(actual[0]-x,actual[1]-z)||1;
-   const speed=Math.sqrt(2*drag*dist);
-   vx=(actual[0]-x)/norm*speed;vz=(actual[1]-z)/norm*speed;
+   const drag=(turf[startLie]??turf.rough).drag*(1+.27*wet);
+   const p=clamp(Number.isFinite(pace)?pace:1,.65,1.35);
+   const [dx,dz]=[actual[0]-x,actual[1]-z];
+   const nominal=Math.hypot(dx,dz);
+   const dirX=nominal?dx/nominal:0,dirZ=nominal?dz/nominal:0;
+   let energy=drag*nominal*p;
+   // For a genuine tap, compensate only the local grade and enough pace to
+   // get through the target. An off-line shot still misses the real cup.
+   if(!air&&startLie==='green'&&Math.hypot(x-pin[0],z-pin[1])<=.55&&dist<.72){
+     const [gx,gz]=grade(x,z), assist=clamp((.72-dist)/.26,0,1);
+     energy+=assist*(Math.max(0,ROLL_GRAVITY*(gx*dirX+gz*dirZ))*nominal*p+drag*.045);
+   }
+   const speed=Math.sqrt(2*Math.max(0,energy));
+   vx=dirX*speed;vz=dirZ*speed;
  }
  let airborne=hop>0;
  for(let j=0;j<620;j++){
@@ -160,7 +187,7 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0}){
    const [gx,gz]=grade(x,z);
    const f=Math.max(0,1-drag*DT/speed);
    // Integrated rolling resistance can stop the ball, never reverse it.
-   let nx=vx*f-gx*5.4*DT,nz=vz*f-gz*5.4*DT;
+   let nx=vx*f-gx*ROLL_GRAVITY*DT,nz=vz*f-gz*ROLL_GRAVITY*DT;
    if(nx*vx+nz*vz<=0){nx=0;nz=0;}
    x+=(vx+nx)*DT*.5;z+=(vz+nz)*DT*.5;y=groundY(x,z);
    const next=surface(x,z);

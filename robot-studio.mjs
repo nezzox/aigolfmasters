@@ -51,7 +51,7 @@ const studioArt={
 
 export function robotStudio(canvas){
  const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:false});
- if(!gl)throw Error('WebGL 2 behövs för robotvyn.');
+ if(!gl)throw Error('The robot preview requires WebGL 2.');
  const program=makeProgram(gl,vert,frag),vao=gl.createVertexArray(),buffer=gl.createBuffer();
  const loc=Object.fromEntries(['center','rightDir','upDir','eyeDir','scale'].map(k=>[k,gl.getUniformLocation(program,k)]));
  gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);

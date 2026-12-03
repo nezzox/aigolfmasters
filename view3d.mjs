@@ -488,7 +488,7 @@ function addImage(gl,src,unit,fallback,clampVertical=false,onReady=null){
 }
 export function view3d(canvas){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
- if(!gl)throw Error('WebGL 2 behövs för 3D-vyn.');
+ if(!gl)throw Error('The 3D view requires WebGL 2.');
  const scene=makeProgram(gl,vertex,fragment),depth=makeProgram(gl,depthVertex,depthFragment);
  const resolveEdges=createAntialias(gl,makeProgram);
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));

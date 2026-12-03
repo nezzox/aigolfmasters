@@ -8,15 +8,15 @@ export function planner(canvas){
  const screen=e=>{
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
- function draw({from,target,max,curve,shot,actual,enabled}){
+ function draw({from,target,max,curve,shot,actual,enabled,green=false,putting=false,zoomLevel=1,centre=null}){
    const w=canvas.width,h=canvas.height;
-   const near=Math.hypot(pin[0]-from[0],pin[1]-from[1])<35;
-   const zoom=near?Math.max(14,Math.hypot(pin[0]-from[0],pin[1]-from[1])*1.15):0;
-   const zMid=near?(from[1]+pin[1])/2:181,xMid=near?(from[0]+pin[0])/2:6;
-   const zoomKey=[w,h,zoom,xMid,zMid].join(',');
+   const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||green;
+   const zoom=green?Math.max(.82,dist*.72+.35)/zoomLevel:near?Math.max(14,dist*1.15):0;
+   const xMid=centre?.[0]??(near?(from[0]+pin[0])/2:6),zMid=centre?.[1]??(near?(from[1]+pin[1])/2:181);
+   const zoomKey=[w,h,zoom,xMid,zMid,green].join(',');
    if(zoomKey!==key){
     key=zoomKey;
-    scale=zoom?(h-54)/(zoom*2):Math.min((h-45)/377,(w-32)/195);
+    scale=green?Math.min(h-40,w-34)/(zoom*2):zoom?(h-54)/(zoom*2):Math.min((h-45)/377,(w-32)/195);
     tx=([x,z])=>[w/2+(x-xMid)*scale,h/2-(z-zMid)*scale];
     inverse=([x,y])=>[xMid+(x-w/2)/scale,zMid-(y-h/2)/scale];
     base.width=w;base.height=h;
@@ -41,10 +41,26 @@ export function planner(canvas){
       paper.globalAlpha=n%7===0?.12:.04;paper.fillStyle=n%2?'#77755c':'#fdf7df';paper.fillRect(i,j,n%4+1,1);
     }
     paper.globalAlpha=1;
+    if(green){
+     // The arrows show the local downhill vector, not a predicted putt line.
+     for(let j=25;j<h-23;j+=36)for(let i=24;i<w-19;i+=36){
+      const [x,z]=inverse([i,j]),g=.45;
+      if(surface(x,z)!=='green')continue;
+      const dx=height(x-g,z)-height(x+g,z),dy=height(x,z+g)-height(x,z-g);
+      const slope=Math.hypot(dx,dy)/(2*g);
+      if(slope<.002)continue;
+      const ang=Math.atan2(dy,dx),len=Math.min(19,7+slope*190);
+      paper.save();paper.translate(i,j);paper.rotate(ang);
+      paper.strokeStyle='#435d46';paper.globalAlpha=.5+Math.min(.3,slope*3);paper.lineWidth=1.1;
+      paper.beginPath();paper.moveTo(-len*.48,0);paper.lineTo(len*.52,0);
+      paper.lineTo(len*.52-4,2.7);paper.moveTo(len*.52,0);paper.lineTo(len*.52-4,-2.7);paper.stroke();
+      paper.restore();
+     }
+    }
     const label=(s,p,dX=0,dY=0,col='#4c6052')=>{let [x,y]=tx(p);paper.fillStyle=col;paper.font='italic 13px Georgia';paper.textAlign='left';paper.fillText(s,x+dX,y+dY);};
     label('Swilcan Burn',[16,burnZ(16)],8,-8,'#315d61');
-    if(!zoom){label('Burn',[23,353],9,-9);label('Delad fairway',[-2,175],-3,3);label('Första tee',tee,11,0);label('Ruff',[-46,232],-8,0);}
-    const bar=zoom?10:50,sx=14,sy=h-11;
+    if(!zoom){label('Burn',[23,353],9,-9);label('Shared fairway',[-2,175],-3,3);label('First tee',tee,11,0);label('Rough',[-46,232],-8,0);}
+    const bar=green?([20,10,5,2,1,.5,.25,.1,.05].find(v=>v*scale<=w*.24)??.025):zoom?10:50,sx=14,sy=h-11;
     paper.strokeStyle='#58694e';paper.beginPath();paper.moveTo(sx,sy-3);paper.lineTo(sx,sy);paper.lineTo(sx+bar*scale,sy);paper.lineTo(sx+bar*scale,sy-3);paper.stroke();
     paper.fillStyle='#58694e';paper.textAlign='left';paper.font='10px system-ui';paper.fillText(bar+' m',sx,sy-5);
    }
@@ -53,9 +69,12 @@ export function planner(canvas){
      const [x,y]=tx(p);ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=1.5;ctx.strokeStyle=stroke;ctx.stroke();}
    };
    const flag=tx(pin);
-   ctx.strokeStyle='#722f29';ctx.fillStyle='#a04f34';ctx.lineWidth=1.1;ctx.beginPath();ctx.moveTo(flag[0],flag[1]+3);ctx.lineTo(flag[0],flag[1]-11);ctx.lineTo(flag[0]+9,flag[1]-8);ctx.lineTo(flag[0],flag[1]-5);ctx.stroke();ctx.fill();
+   if(green)dot(pin,3,'#722f29','#f7f0d7');
+   else{
+     ctx.strokeStyle='#722f29';ctx.fillStyle='#a04f34';ctx.lineWidth=1.1;ctx.beginPath();ctx.moveTo(flag[0],flag[1]+3);ctx.lineTo(flag[0],flag[1]-11);ctx.lineTo(flag[0]+9,flag[1]-8);ctx.lineTo(flag[0],flag[1]-5);ctx.stroke();ctx.fill();
+   }
    if(enabled){
-     ctx.beginPath();ctx.arc(...tx(from),max*scale,0,Math.PI*2);ctx.strokeStyle='#778669';ctx.lineWidth=1;ctx.setLineDash([3,5]);ctx.stroke();ctx.setLineDash([]);
+     if(!green){ctx.beginPath();ctx.arc(...tx(from),max*scale,0,Math.PI*2);ctx.strokeStyle='#778669';ctx.lineWidth=1;ctx.setLineDash([3,5]);ctx.stroke();ctx.setLineDash([]);}
      const landing=tx(target);
      if(shot){
        const end=tx(shot.end);
@@ -66,10 +85,12 @@ export function planner(canvas){
      ctx.beginPath();ctx.moveTo(...tx(from));
      for(let i=1;i<=35;i++)ctx.lineTo(...tx(pathPoint(from,target,curve,i/35)));
      ctx.lineWidth=2;ctx.strokeStyle='#8c4937';ctx.stroke();
-     if(reach*scale>24)dot(pathPoint(from,target,curve,.5),5,'#8c4937','#f3e5cd');
-     dot(target,4.7,'#f8eaca','#a64f35');
+     if(!putting&&reach*scale>24)dot(pathPoint(from,target,curve,.5),5,'#8c4937','#f3e5cd');
+     if(putting){
+      ctx.strokeStyle='#932e24';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(landing[0]-4,landing[1]);ctx.lineTo(landing[0]+4,landing[1]);ctx.moveTo(landing[0],landing[1]-4);ctx.lineTo(landing[0],landing[1]+4);ctx.stroke();
+     }else dot(target,4.7,'#f8eaca','#a64f35');
    }
    dot(actual||from,4.8,'#fdf1da','#243e2e');
  }
- return {draw,screen,tx:p=>tx(p),inverse:p=>inverse(p)};
+ return {draw,screen,tx:p=>tx(p),inverse:p=>inverse(p),get scale(){return scale;}};
 }

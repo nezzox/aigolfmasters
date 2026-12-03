@@ -8,16 +8,16 @@ import {createGolfAudio} from './audio.mjs';
 import {ballRotationTrack,interpolatedBallRotation,STILL_BALL} from './ball3d.mjs';
 
 const $=id=>document.getElementById(id);
-const ui=Object.fromEntries(['scene','map','view-label','scene-title','scene-detail','skip-fly','replay-fly','fatal','weather','weather-text','open-build','club','curve','spin','curve-value','spin-value','yards','lie','swing','strokes','build','close-build','portrait','parts','skills','steps-left','balance','robot-form','start','result','rating','result-line','purse','again','shot-planner','fullscreen','sound'].map(id=>[id,$(id)]));
+const ui=Object.fromEntries(['scene','map','view-label','scene-title','scene-detail','skip-fly','replay-fly','fatal','weather','weather-text','open-build','club','curve','spin','curve-value','spin-value','yards','lie','swing','strokes','build','close-build','portrait','parts','skills','steps-left','balance','robot-form','start','result','rating','result-line','purse','again','shot-planner','fullscreen','sound','green-tools','zoom-in','zoom-out','zoom-fit','zoom-value','putt-tools','pace','pace-value','green-read','aim-legend','rest-legend'].map(id=>[id,$(id)]));
 const cl=(n,a,b)=>Math.max(a,Math.min(n,b)), distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-const swedish={tee:'Tee',fairway:'Fairway',green:'Green',rough:'Ruff',heavy:'Djup ruff',water:'Vatten',out:'Out of bounds'};
-const skillLabels={power:'Kraft',control:'Kontroll',curve:'Kurva',spin:'Spin'};
-const partLabels=['Huvud','Armar','Torso','Ben'];
+const lieNames={tee:'Tee',fairway:'Fairway',green:'Green',rough:'Rough',heavy:'Deep rough',water:'Water',out:'Out of bounds'};
+const skillLabels={power:'Power',control:'Control',curve:'Curve',spin:'Spin'};
+const partLabels=['Head','Arms','Torso','Legs'];
 const defaultParts=[{model:8,color:'#101820'},{model:17,color:'#17232a'},{model:3,color:'#dbe3e6'},{model:11,color:'#293641'}];
 const weatherOptions={
- breeze:{side:3.2,tail:1.6,wet:0,label:'↗ 3,6 m/s · Torr bana'},
- calm:{side:0,tail:0,wet:0,label:'0 m/s · Torr bana'},
- wet:{side:-3,tail:-5,wet:1,label:'↙ 5,8 m/s · Våt bana'}
+ breeze:{side:3.2,tail:1.6,wet:0,label:'↗ 3.6 m/s · Dry'},
+ calm:{side:0,tail:0,wet:0,label:'0 m/s · Dry'},
+ wet:{side:-3,tail:-5,wet:1,label:'↙ 5.8 m/s · Wet'}
 };
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('agm.'+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem('agm.'+key,JSON.stringify(value));}catch{/* private mode */}};
@@ -26,13 +26,15 @@ if(profile&&(!validBuild(profile.skills??{})||!Array.isArray(profile.parts)||pro
 let parts,skills,from=[...tee],target=[0,178],aim=[0,178],strokes=0,weather=weatherOptions.breeze;
 let phase='setup',phaseTime=performance.now(),shot,shotStart,render,snapshot=null,drag=null,lastFrame=0;
 let activeSwing=null,lastDistance=-1,viewMemory=null;
+const zoomLevels=[1,1.5,2.25,3.4,5.1,7.6];
+let zoomIndex=0,zoomCentre=null,lastWheel=0;
 let muted=Boolean(read('mute',false));
 const audio=createGolfAudio();
 audio.mute(muted);
 function wakeAudio(){audio.unlock();audio.weather(weather);}
 function updateSound(){
- ui.sound.textContent=muted?'Ljud av':'Ljud på';
- ui.sound.setAttribute('aria-label',muted?'Slå på ljud':'Stäng av ljud');
+ ui.sound.textContent=muted?'Sound off':'Sound on';
+ ui.sound.setAttribute('aria-label',muted?'Unmute sound':'Mute sound');
  ui.sound.setAttribute('aria-pressed',String(muted));
 }
 const plan=planner(ui.map);
@@ -43,9 +45,9 @@ function options(){
  for(let i=0;i<4;i++){
    const line=document.createElement('div');line.className='part-line';
    const label=document.createElement('label');label.htmlFor='part-'+i;label.textContent=partLabels[i];
-   const s=document.createElement('select');s.id=label.htmlFor;s.setAttribute('aria-label',partLabels[i]+' modell');
+   const s=document.createElement('select');s.id=label.htmlFor;s.setAttribute('aria-label',partLabels[i]+' model');
    for(let j=0;j<50;j++)s.add(new Option(String(j+1).padStart(2,'0'),j));
-   const c=document.createElement('input');c.type='color';c.id='color-'+i;c.setAttribute('aria-label',partLabels[i]+' färg');
+   const c=document.createElement('input');c.type='color';c.id='color-'+i;c.setAttribute('aria-label',partLabels[i]+' colour');
    s.addEventListener('change',()=>{parts[i].model=Number(s.value);paintBuild();});
    c.addEventListener('input',()=>{parts[i].color=c.value;paintBuild();});
    line.append(label,s,c);ui.parts.append(line);
@@ -54,15 +56,15 @@ function options(){
  for(const k of skillNames){
    const row=document.createElement('div');row.className='skill-line';
    const name=document.createElement('span');name.textContent=skillLabels[k];
-   const minus=document.createElement('button');minus.id='minus-'+k;minus.type='button';minus.textContent='−';minus.setAttribute('aria-label','Minska '+skillLabels[k].toLowerCase());
+   const minus=document.createElement('button');minus.id='minus-'+k;minus.type='button';minus.textContent='−';minus.setAttribute('aria-label','Decrease '+skillLabels[k].toLowerCase());
    const out=document.createElement('output');out.id='skill-'+k;
-   const plus=document.createElement('button');plus.id='plus-'+k;plus.type='button';plus.textContent='+';plus.setAttribute('aria-label','Öka '+skillLabels[k].toLowerCase());
+   const plus=document.createElement('button');plus.id='plus-'+k;plus.type='button';plus.textContent='+';plus.setAttribute('aria-label','Increase '+skillLabels[k].toLowerCase());
    minus.onclick=()=>{if(skills[k]>0){skills[k]--;paintBuild();}};plus.onclick=()=>{if(used()<50){skills[k]++;paintBuild();}};
    row.append(name,minus,out,plus);ui.skills.append(row);
  }
 }
 const used=()=>skillNames.reduce((n,k)=>n+skills[k],0);
-const pct=x=>(x*.5).toLocaleString('sv-SE')+' %';
+const pct=x=>(x*.5).toLocaleString('en-GB')+'%';
 let paintStudio;
 function paintBuild(){
  for(let i=0;i<4;i++){$('part-'+i).value=parts[i].model;$('color-'+i).value=parts[i].color;}
@@ -70,7 +72,7 @@ function paintBuild(){
  for(const k of skillNames){
   $('skill-'+k).value=pct(skills[k]);$('minus-'+k).disabled=skills[k]===0;$('plus-'+k).disabled=remaining===0;
  }
- ui['steps-left'].textContent=remaining+' / 50 steg kvar';ui.start.disabled=remaining!==0||!render;
+ ui['steps-left'].textContent=remaining+' / 50 points left';ui.start.disabled=remaining!==0||!render;
  if(paintStudio===undefined){
   try{paintStudio=robotStudio(ui.portrait);}
   catch{paintStudio=null;ui.portrait.hidden=true;}
@@ -82,12 +84,25 @@ function showBuild(){
  parts=profile?.parts.map(p=>({...p}))??defaultParts.map(p=>({...p}));
  skills=profile?{...profile.skills}:{power:0,control:0,curve:0,spin:0};
  ui['close-build'].hidden=!profile;
- ui.start.firstChild.textContent=profile?'Spara roboten ':'Starta rundan ';
+ ui.start.firstChild.textContent=profile?'Save robot ':'Start round ';
  paintBuild();ui.build.showModal();syncPlanner();
 }
 const club=()=>clubs[Number(ui.club.value)]||clubs[0];
 const curve=()=>club().loft?Number(ui.curve.value):0;
 const spin=()=>club().loft?Number(ui.spin.value):0;
+const pace=()=>club().loft?1:Number(ui.pace.value)/100;
+const minStroke=()=>club().loft?.38:.018;
+const greenMap=()=>surface(...from)==='green'||!club().loft&&distance(from,pin)<35;
+function changeZoom(index,anchor=pin){
+ index=cl(index,0,zoomLevels.length-1);
+ if(index===zoomIndex||!greenMap()||phase!=='plan')return;
+ if(index===0)zoomCentre=null;
+ else{
+  const c=plan.inverse([ui.map.width/2,ui.map.height/2]),ratio=zoomLevels[zoomIndex]/zoomLevels[index];
+  zoomCentre=anchor.map((v,i)=>v+(c[i]-v)*ratio);
+ }
+ zoomIndex=index;rangeUpdate();updateMap();
+}
 const max=()=>maxCarry(from,club(),profile?.skills??{power:0},weather,curve());
 function rangeUpdate(){
  const isPlan=phase==='plan',canSpin=Boolean(club().loft);
@@ -95,25 +110,40 @@ function rangeUpdate(){
  ui['replay-fly'].hidden=!isPlan;
  ui.weather.closest('.weather-bar').hidden=!isPlan;
  ui.curve.disabled=!isPlan||!canSpin;ui.spin.disabled=!isPlan||!canSpin;
- ui.swing.disabled=!isPlan||!render||distance(from,target)<(club().loft?.38:.12);
+ ui.curve.closest('label').hidden=!canSpin;ui.spin.closest('label').hidden=!canSpin;
+ ui['putt-tools'].hidden=canSpin;ui.pace.disabled=!isPlan||canSpin;
+ ui['pace-value'].value=Math.round(pace()*100)+'%';
+ const showZoom=isPlan&&greenMap();
+ ui['green-tools'].hidden=!showZoom;
+ ui['zoom-out'].disabled=ui['zoom-fit'].disabled=zoomIndex===0;
+ ui['zoom-in'].disabled=zoomIndex===zoomLevels.length-1;
+ ui['zoom-value'].value=zoomLevels[zoomIndex]+'×';
+ ui['aim-legend'].textContent=canSpin?'Landing':'Aim point';
+ ui['rest-legend'].hidden=!canSpin;
+ ui['green-read'].textContent=showZoom?'Arrows point downhill. Adjust aim and pace for the break.':'Select a line on the map and adjust the pace.';
+ ui.map.setAttribute('aria-label',showZoom?'Green map. Click or tap to aim. Use the arrow keys to fine-tune or scroll to zoom.':'Course map. Click or tap to aim. Use the arrow keys to fine-tune.');
+ ui.swing.disabled=!isPlan||!render||distance(from,target)<minStroke();
  const c=curve(),s=spin();
- ui['curve-value'].value=c===0?'Rak':(c<0?'Draw ':'Fade ')+Math.abs(c);
+ ui['curve-value'].value=c===0?'Straight':(c<0?'Draw ':'Fade ')+Math.abs(c);
  ui['spin-value'].value=s===0?'Neutral':(s<0?'Topspin ':'Backspin ')+Math.abs(s);
  ui['weather-text'].textContent=weather.label;
- ui.yards.textContent=profile?(club().loft?'Carry ':'Putt ')+distance(from,target).toLocaleString('sv-SE',{maximumFractionDigits:1})+' m':'—';
- ui.lie.textContent=swedish[surface(...from)]+' · till flagg '+distance(from,pin).toLocaleString('sv-SE',{maximumFractionDigits:1})+' m';
+ ui.yards.textContent=profile?(club().loft?'Carry ':'Putt ')+distance(from,target).toLocaleString('en-GB',{maximumFractionDigits:canSpin?1:2})+' m':'—';
+ ui.lie.textContent=lieNames[surface(...from)]+' · to the pin '+distance(from,pin).toLocaleString('en-GB',{maximumFractionDigits:1})+' m';
  ui.strokes.textContent=strokes;
 }
 function updateMap(){
  if(ui['shot-planner'].hidden)return;
- plan.draw({from,target,max:max(),curve:curve(),shot:snapshot?.preview,enabled:true});
+ const green=greenMap(),putting=!club().loft;
+ plan.draw({from,target,max:max(),curve:curve(),shot:putting?null:snapshot?.preview,enabled:true,green,putting,
+   zoomLevel:green?zoomLevels[zoomIndex]:1,centre:green?zoomCentre:null});
 }
 function adjust(raw=target){
  target=limitTarget(from,raw,max());
- if(profile&&phase==='plan')snapshot={preview:simulate({from,target,club:club(),curve:curve(),spin:spin(),skills:profile.skills,weather})};
+ if(profile&&phase==='plan')snapshot=club().loft?{preview:simulate({from,target,club:club(),curve:curve(),spin:spin(),skills:profile.skills,weather})}:null;
  rangeUpdate();updateMap();
 }
 function chooseAtBall(){
+ zoomIndex=0;zoomCentre=null;ui.pace.value=100;
  const dist=distance(from,pin), lie=surface(...from);
  let i=lie==='green'?4:dist<60?3:dist<105?2:dist<175?1:0;
  ui.curve.value=0;ui.spin.value=0;
@@ -128,7 +158,7 @@ function chooseAtBall(){
  ui.club.value=i;
  const r=max();
  if(i===4) {
-   // Give a readable initial line; player can tune pace and line on the zoomed green.
+   // Start with a straight reference, not a solved putting line.
    adjust(pin);
  } else {
    const intended=dist<r?pin:[from[0]+(pin[0]-from[0])*.65,from[1]+(pin[1]-from[1])*.65];
@@ -148,7 +178,7 @@ function enter(p,t=performance.now()){
  if(fromPhase==='fly'||p==='fly'||p==='setup'||p==='finished')viewMemory=null;
  syncPlanner();
  ui['skip-fly'].hidden=p!=='fly';
- ui['view-label'].textContent={setup:'01 / BANVY',fly:'01 / FLYOVER',plan:'02 / VID BOLLEN',swing:'03 / ROBOTEN SLÅR',flight:'04 / BOLLKAMERA',finished:'05 / RESULTAT'}[p];
+ ui['view-label'].textContent={setup:'01 / COURSE VIEW',fly:'01 / FLYOVER',plan:'02 / AT THE BALL',swing:'03 / ROBOT SWING',flight:'04 / BALL CAM',finished:'05 / SCORE'}[p];
  rangeUpdate();updateMap();
 }
 function startFly(reset=false){
@@ -159,22 +189,22 @@ function startFly(reset=false){
 }
 function ready(t){
  enter('plan',t);
- ui['scene-title'].textContent='Planera slaget';
- ui['scene-detail'].textContent='Klicka på skissen. Dra linjen för kurva.';
+ ui['scene-title'].textContent='Plan your shot';
+ ui['scene-detail'].textContent=club().loft?'Click the map to aim. Drag the line to shape the shot.':'Read the green, then choose a line and pace.';
  if(strokes===0)chooseAtBall();else adjust();
 }
 function lock(){
- if(phase!=='plan'||!render||distance(from,target)<(club().loft?.38:.12))return;
+ if(phase!=='plan'||!render||distance(from,target)<minStroke())return;
  strokes++;aim=target.slice();shotStart=from.slice();
- shot=simulate({from,target,club:club(),curve:curve(),spin:spin(),skills:profile.skills,weather,seed:strokes+23});
+ shot=simulate({from,target,club:club(),curve:curve(),spin:spin(),skills:profile.skills,weather,pace:pace(),seed:strokes+23});
  const type=club().loft?'full':'putt';
  wakeAudio();audio.cue('servo');
  enter('swing');
  activeSwing={type,club:club().name,duration:type==='putt'?1500:2450,start:phaseTime,whoosh:false,
    nextEvent:0,rotation:ballRotationTrack(shot.frames,spin(),MOTION_BALL_RADIUS),heading:null};
  lastDistance=-1;
- ui['scene-title'].textContent='Slag '+strokes;
- ui['scene-detail'].textContent=club().name+' · roboten utför planerat slag';
+ ui['scene-title'].textContent='Stroke '+strokes;
+ ui['scene-detail'].textContent=club().name+' · Executing planned shot';
 }
 function finish(t){
  const end=shot.end.slice(),outcome=shot.result,carry=distance(shotStart,shot.landing);
@@ -184,19 +214,19 @@ function finish(t){
   const score=strokes-4,reward=score<=-3?750:score===-2?500:score===-1?300:score===0?175:0;
   let bank=Number(read('bank',0));if(!Number.isFinite(bank)||bank<0)bank=0;
   save('bank',bank+reward);
-  ui.rating.textContent=(strokes===1?'Hole in one':score<=-3?'Albatross':score===-2?'Eagle':score===-1?'Birdie':score===0?'Par':score===1?'Bogey':'Hål klart')+'.';
-  ui['result-line'].textContent=strokes+' slag på par 4'+(score>0?' · +'+score:score<0?' · '+score:'');
-  ui.purse.textContent='Prispengar '+reward+' kr · saldo '+(bank+reward)+' kr';
-  ui['scene-title'].textContent='I kopp';
-  ui['scene-detail'].textContent='Hål 1 avslutat';
+  ui.rating.textContent=(strokes===1?'Hole in one':score<=-3?'Albatross':score===-2?'Eagle':score===-1?'Birdie':score===0?'Par':score===1?'Bogey':'Hole complete')+'.';
+  ui['result-line'].textContent=strokes+(strokes===1?' stroke on a par 4':' strokes on a par 4')+(score>0?' · +'+score:score<0?' · '+score:'');
+  ui.purse.textContent='Prize: '+reward.toLocaleString('en-GB')+' SEK · Balance: '+(bank+reward).toLocaleString('en-GB')+' SEK';
+  ui['scene-title'].textContent='Holed';
+  ui['scene-detail'].textContent='Hole 1 complete';
   ui.result.showModal();
  }else{
   from=end;
   const penalty=outcome==='water'||outcome==='out';
   if(penalty)strokes++;
   enter('plan',t);
-  ui['scene-title'].textContent=outcome==='water'?'Vatten · +1 straffslag':outcome==='out'?'Out · +1 straffslag':'Bollen ligger på '+swedish[surface(...from)].toLowerCase();
-  ui['scene-detail'].textContent=(penalty?'Fortsätt från läget på skissen.':'Slaget bar '+carry.toFixed(1).replace('.',',')+' m. Planera nästa slag.');
+  ui['scene-title'].textContent=outcome==='water'?'Water · 1 penalty stroke':outcome==='out'?'Out of bounds · 1 penalty stroke':lieNames[surface(...from)];
+  ui['scene-detail'].textContent=(penalty?'Play from the position shown on the map.':activeSwing.type==='putt'?'Putt finished '+distance(from,pin).toFixed(2)+' m from the cup.':'Carry: '+carry.toFixed(1)+' m. Plan your next shot.');
   chooseAtBall();
  }
 }
@@ -279,7 +309,7 @@ function update(now){
   const moved=Math.floor(distance(shotStart,[b.x,b.z])/5)*5;
   if(moved!==lastDistance||remaining===1){
    lastDistance=moved;
-   const msg=remaining===1?'Bollen stannar':'Följer bollen · '+moved+' m';
+   const msg=remaining===1?'Ball at rest':'Tracking the ball · '+moved+' m';
    if(ui['scene-detail'].textContent!==msg)ui['scene-detail'].textContent=msg;
   }
  }
@@ -337,11 +367,20 @@ ui.map.addEventListener('pointermove',e=>{
 for(const event of ['pointerup','pointercancel','lostpointercapture'])ui.map.addEventListener(event,()=>{drag=null;});
 ui.map.addEventListener('keydown',e=>{
  if(phase!=='plan')return;
- const step=surface(...from)==='green'?.2:2,dir={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,step],ArrowDown:[0,-step]}[e.key];
+ const step=greenMap()?cl((e.shiftKey?6:1.75)/plan.scale,.004,.085):2,dir={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,step],ArrowDown:[0,-step]}[e.key];
  if(dir){e.preventDefault();adjust([target[0]+dir[0],target[1]+dir[1]]);}
 });
-ui.club.onchange=()=>adjust();
-ui.curve.oninput=ui.spin.oninput=()=>adjust();
+ui['zoom-in'].onclick=()=>changeZoom(zoomIndex+1);
+ui['zoom-out'].onclick=()=>changeZoom(zoomIndex-1);
+ui['zoom-fit'].onclick=()=>changeZoom(0);
+ui.map.addEventListener('wheel',e=>{
+ if(phase!=='plan'||!greenMap()||!e.deltaY||e.ctrlKey)return;
+ e.preventDefault();
+ const now=performance.now();if(now-lastWheel<105)return;
+ lastWheel=now;changeZoom(zoomIndex+(e.deltaY<0?1:-1),inputMap(e));
+},{passive:false});
+ui.club.onchange=()=>{if(!greenMap()){zoomIndex=0;zoomCentre=null;}adjust();};
+ui.curve.oninput=ui.spin.oninput=ui.pace.oninput=()=>adjust();
 ui.weather.onchange=()=>{weather=weatherOptions[ui.weather.value];audio.weather(weather);adjust();};
 ui['skip-fly'].onclick=()=>ready(performance.now());
 ui['replay-fly'].onclick=()=>startFly();
@@ -373,7 +412,7 @@ ui.sound.onclick=()=>{
 ui.fullscreen.hidden=!document.documentElement.requestFullscreen||!document.fullscreenEnabled;
 ui.fullscreen.onclick=async()=>{
  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
- catch(e){ui.fullscreen.title='Webbläsaren kan inte växla helskärmsläge här.';}
+ catch(e){ui.fullscreen.title='Fullscreen is not available in this browser.';}
 };
 document.addEventListener('fullscreenchange',()=>ui.fullscreen.setAttribute('aria-pressed',String(Boolean(document.fullscreenElement))));
 if(profile)startFly(true);else{enter('setup');showBuild();}
