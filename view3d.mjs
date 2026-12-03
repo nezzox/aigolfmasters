@@ -1,4 +1,5 @@
-import {height,surface,bounds,burnZ,pin} from './course.mjs';
+import {height,surface,bounds,pin,currentHole} from './course.mjs';
+import {dykeBunkers} from './hole-two.mjs';
 import {MOTION_BALL_RADIUS,CUP_RADIUS} from './golf.mjs';
 import {drawRobot} from './robot3d.mjs';
 import {ballSphere,visibleBallRadius,STILL_BALL} from './ball3d.mjs';
@@ -29,6 +30,7 @@ void main(){
  gl_Position=vp*vec4(pos,1.);
 }
 `;
+const sandGL=dykeBunkers.map(b=>`d=min(d,bunker(pos.xz,vec4(${b.slice(0,4).map(n=>n.toFixed(2)).join(',')})));`).join('\n');
 const fragment=`#version 300 es
 precision highp float;
 in vec3 c;
@@ -40,7 +42,7 @@ uniform vec4 golfBall;
 uniform vec4 golfBallShadow;
 uniform vec2 cupCentre;
 uniform vec4 golfBallRotation;
-uniform float wet, elapsed, skyPass, robotShadowOn;
+uniform float wet, elapsed, skyPass, robotShadowOn, linksSand;
 uniform vec2 size, rayScale;
 uniform mat4 staticLight, robotLight;
 uniform sampler2D turfMap, roughMap, stoneMap, skyMap, staticShadow, robotShadow, leafMap, reedMap, treeMap;
@@ -107,6 +109,11 @@ float ballDimples(vec2 uv){
  float radius=length((fract(p)-.5)*vec2(1.,.92));
  return (1.-smoothstep(.19,.39,radius))*(1.-smoothstep(.21,.6,length(fwidth(p))));
 }
+float bunker(vec2 p,vec4 profile){
+ vec2 uv=(p-profile.xy)/profile.zw;
+ if(any(greaterThan(abs(uv),vec2(1.3))))return 2.;
+ return dot(uv,uv)+.18*uv.x*uv.y+.12*uv.x*(uv.y*uv.y-uv.x*uv.x);
+}
 void main(){
  if(skyPass>.5){
    vec2 film=(gl_FragCoord.xy/size*2.-1.)*rayScale;
@@ -170,6 +177,18 @@ void main(){
    n=normalize(n+vec3(normalDetail.x,0.,normalDetail.y)*.67*exp2(-dist*.04));
    base*=1.-wet*.24;
    rough=mix(.96,.50,wet*(.75+.25*bowl));
+   if(trueGround&&linksSand>.5){
+     float d=2.;${sandGL}
+     float sand=1.-smoothstep(.93,1.04,d);
+     if(sand>0.){
+       float grain=noise(p*19.)*.32+noise(p*6.2)*.38+texture(stoneMap,p*.74).r*.30;
+       float rake=.019*sin(21.*(p.y+.15*sin(p.x*1.1)));
+       vec3 dune=linearColor(vec3(.79,.695,.523))*(.71+.57*grain+rake)*(1.-wet*.30);
+       float lip=smoothstep(.70,.96,d)*(1.-smoothstep(.98,1.04,d));
+       dune*=1.-lip*.28;
+       base=mix(base,dune,sand);rough=mix(rough,.91,sand);
+     }
+   }
  }else if(material==3||material==15){
    vec2 q=pos.xz*(material==15?.29:1.);float t=elapsed;
    n=normalize(vec3(.071*sin(q.x*4.4-t*5.)+.038*sin(dot(q,vec2(7.5,4.0))+t*1.9),
@@ -494,7 +513,7 @@ export function view3d(canvas){
  const scene=makeProgram(gl,vertex,fragment),depth=makeProgram(gl,depthVertex,depthFragment);
  const resolveEdges=createAntialias(gl,makeProgram);
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','cupCentre','eye','rightDir','upDir','forwardDir','sun','wet','elapsed','skyPass','robotShadowOn','size','rayScale','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','cupCentre','eye','rightDir','upDir','forwardDir','sun','wet','elapsed','skyPass','robotShadowOn','linksSand','size','rayScale','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024);
@@ -545,8 +564,9 @@ export function view3d(canvas){
    obj.count=data.length/7;
  }
  function draw(obj){gl.bindVertexArray(obj.vao);gl.drawArrays(gl.TRIANGLES,0,obj.count);}
+ function makeHoleGeometry(){
  const turf=[.335,.396,.193], rough=[.394,.398,.224], heavy=[.426,.402,.228];
- const grass={tee:[.313,.386,.180],fairway:turf,green:[.352,.426,.207],rough,heavy,out:[.397,.390,.225],water:[.273,.30,.23]};
+ const grass={tee:[.313,.386,.180],fairway:turf,green:[.352,.426,.207],rough,heavy,out:[.397,.390,.225],water:[.273,.30,.23],sand:[.55,.47,.32]};
  const [west,east,south,north]=[bounds[0],bounds[1],bounds[2]-14,bounds[3]+14];
  const at=(x,z)=>[x,height(x,z),z];
  const shoreAt=z=>229-.057*Math.max(0,z)+12*Math.cos(z*.009)+5*Math.sin(z*.023);
@@ -571,7 +591,7 @@ export function view3d(canvas){
  // All crossed LOD rows use the same positions and vertex normals. This avoids
  // gaps between mesh strips and the low-poly lighting of triangle derivatives.
  const xs=axis(-650,west,east,645),zs=axis(-465,south,north,1020);
- const lies={green:0,tee:0,fairway:0,water:.19,rough:.62,heavy:.94,out:.87};
+ const lies={green:0,tee:0,fairway:0,water:.19,rough:.62,heavy:.94,out:.87,sand:.81};
  const points=zs.map(z=>xs.map(x=>{
    const geo=terrainY(x,z);
    const get=(dx,dz)=>grass[surface(x+dx,z+dz)];
@@ -654,12 +674,17 @@ export function view3d(canvas){
    quad(aesthetics.built,[.23,.25,.21],MAT.paint,innerA,innerB,[b[0],floorY,b[2]],[a[0],floorY,a[2]]);
  }
  box(aesthetics.built,pin[0],hy+1.07,pin[1],.020,2.14,.020,[.79,.766,.628],MAT.paint);
+ const sm=currentHole.number===1?sunMatrix([12,3,179],226,24,1120):sunMatrix([12,3,213],256,24,1120);
+ return {staticMeshes:{
+   terrain:[land,landNormal],structures:[aesthetics.built],plants:[plantTiles.packed,plantTiles.normals],water:[aesthetics.water],sea:[sea]
+ },renderedGround,ranges:plantTiles.ranges,hy,sm};
+ }
+ let hole=makeHoleGeometry();
  const geometry={
-   terrain:mesh(land,gl.STATIC_DRAW,landNormal),structures:mesh(aesthetics.built),plants:mesh(plantTiles.packed,gl.STATIC_DRAW,plantTiles.normals),water:mesh(aesthetics.water),sea:mesh(sea),
+   ...Object.fromEntries(Object.entries(hole.staticMeshes).map(([name,[positions,normals]])=>[name,mesh(positions,gl.STATIC_DRAW,normals)])),
    robot:mesh([],gl.DYNAMIC_DRAW,[]),actors:mesh([],gl.DYNAMIC_DRAW),
    backdrop:mesh([-1,-1,0,0,0,0,0,3,-1,0,0,0,0,0,-1,3,0,0,0,0,0]),
  };
- const sm=sunMatrix([12,3,179],226,24,1120);
  function shadowPass(t,v,g){
    gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb);gl.viewport(0,0,t.size,t.size);
    gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
@@ -683,12 +708,13 @@ export function view3d(canvas){
  ['turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap'].forEach((k,i)=>gl.uniform1i(loc[k],i));
  gl.uniform1i(loc.treeMap,9);
  gl.uniform1i(loc.reedMap,8); // Texture unit 7 is reserved for the edge resolver.
- gl.uniformMatrix4fv(loc.staticLight,false,sm);gl.uniform3fv(loc.sun,sun);
+ gl.uniform3fv(loc.sun,sun);
+ delete hole.staticMeshes;
 
  const ballMesh=mesh(ballSphere().flatMap(p=>[...p,.98,.98,.95,MAT.ball]));
  const agent=[],misc=[];
  function drawTurfStrike({from,aim,age}){
-   const [x,z]=from,h=renderedGround(x,z),dx=aim[0]-x,dz=aim[1]-z,mag=Math.hypot(dx,dz)||1;
+   const [x,z]=from,h=hole.renderedGround(x,z),dx=aim[0]-x,dz=aim[1]-z,mag=Math.hypot(dx,dz)||1;
    const ux=dx/mag,uz=dz/mag;
    // Deterministic short-lived clippings: follow the club head, then fall under gravity.
    for(let i=0;i<24;i++){
@@ -705,10 +731,26 @@ export function view3d(canvas){
  }
 
  let lastShadowRobot=null,lastShadowProgress=NaN,lastShadowKind='',lastShadowPose=null,rm=ident;
+ function setCourse(){
+   const next=makeHoleGeometry();
+   for(const [name,[positions,normals]] of Object.entries(next.staticMeshes)){
+     const obj=geometry[name];
+     gl.bindBuffer(gl.ARRAY_BUFFER,obj.buffer);
+     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(positions),gl.STATIC_DRAW);
+     if(normals){
+       gl.bindBuffer(gl.ARRAY_BUFFER,obj.normalBuffer);
+       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(normals),gl.STATIC_DRAW);
+     }
+     obj.count=positions.length/7;
+   }
+   delete next.staticMeshes;
+   hole=next;bakeStaticShadow=true;lastShadowRobot=null;
+ }
  function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',phase='plan'}){
    const [w,h]=sceneResolution(canvas.clientWidth,canvas.clientHeight,devicePixelRatio,clock,phase);
    if(w<1||h<1)return;
    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+   const {renderedGround,hy,sm,ranges}=hole;
    if(bakeStaticShadow){shadowPass(stat,sm,[geometry.structures,geometry.plants]);bakeStaticShadow=false;}
    agent.length=0;misc.length=0;
    // Maintain a watertight moving flag. The fixed pole is in the static shadow mesh.
@@ -716,7 +758,7 @@ export function view3d(canvas){
    for(let j=0;j<10;j++){
      const x0=j/10,x1=(j+1)/10;
      const cloth=(x,y)=>[pin[0]+x*.85,hy+2.10-y*.43-x*.045,pin[1]+Math.sin(anim-x*7)*x*.135];
-     quad(misc,[.64,.225,.155],MAT.flag,cloth(x0,0),cloth(x1,0),cloth(x1,1-x1*.23),cloth(x0,1-x0*.23));
+     quad(misc,currentHole.hasBurn?[.64,.225,.155]:[.91,.88,.79],MAT.flag,cloth(x0,0),cloth(x1,0),cloth(x1,1-x1*.23),cloth(x0,1-x0*.23));
    }
 
    if(!fly){
@@ -740,6 +782,7 @@ export function view3d(canvas){
    if(turfStrike)drawTurfStrike(turfStrike);
    gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);
    gl.useProgram(scene);
+   gl.uniformMatrix4fv(loc.staticLight,false,sm);gl.uniform1f(loc.linksSand,Number(!currentHole.hasBurn));
    gl.uniform1f(loc.wet,wet);gl.uniform1f(loc.elapsed,clock/1000);gl.uniform2f(loc.size,w,h);
    gl.uniform3fv(loc.eye,eye);
    gl.uniform2fv(loc.cupCentre,pin);
@@ -763,7 +806,7 @@ export function view3d(canvas){
    draw(geometry.terrain);draw(geometry.structures);
    gl.bindVertexArray(geometry.plants.vao);
    const horizontal=half*w/h, planeX=Math.hypot(1,horizontal),planeY=Math.hypot(1,half);
-   for(const tile of plantTiles.ranges){
+   for(const tile of ranges){
      const d=sub(tile.center,eye),forward=-dot(d,k),reach=tile.radius;
      if(forward+reach<=0||Math.abs(dot(d,r))>forward*horizontal+reach*planeX||
         Math.abs(dot(d,u))>forward*half+reach*planeY||(tile.detail&&Math.hypot(...d)-reach>66))continue;
@@ -775,6 +818,7 @@ export function view3d(canvas){
    upload(geometry.actors,misc);draw(geometry.actors);
    resolveEdges(w,h);
  }
+ render.setCourse=setCourse;
  return render;
 }
 

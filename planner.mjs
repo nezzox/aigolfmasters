@@ -1,6 +1,7 @@
-import {surface,height,burnZ,tee,pin} from './course.mjs';
+import {surface,height,burnZ,tee,pin,currentHole} from './course.mjs';
+import {dykeBunkers,dryStoneEdge} from './hole-two.mjs';
 import {pathPoint} from './golf.mjs';
-const ink={out:'#e0d9bd',heavy:'#c5c6a4',rough:'#cfceb0',fairway:'#daddb9',green:'#c6d3a8',tee:'#c0caa1',water:'#92b0aa'};
+const ink={out:'#e0d9bd',heavy:'#c5c6a4',rough:'#cfceb0',fairway:'#daddb9',green:'#c6d3a8',tee:'#c0caa1',water:'#92b0aa',sand:'#c09f72'};
 const random=n=>{const x=Math.sin(n*12.9898)*43758.5453;return x-Math.floor(x);};
 export function cupMarkerPosition(x,y,w,h){
  const inset=26,cx=w/2,cy=h/2,dx=x-cx,dy=y-cy;
@@ -15,14 +16,14 @@ export function planner(canvas){
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
  function draw({from,target,max,curve,shot,actual,enabled,green=false,putting=false,zoomLevel=1,centre=null}){
-   const w=canvas.width,h=canvas.height;
+   const w=canvas.width,h=canvas.height,dyke=!currentHole.hasBurn;
    const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||green;
    const zoom=green?Math.max(.82,dist*.72+.35)/zoomLevel:near?Math.max(14,dist*1.15):0;
-   const xMid=centre?.[0]??(near?(from[0]+pin[0])/2:6),zMid=centre?.[1]??(near?(from[1]+pin[1])/2:181);
-   const zoomKey=[w,h,zoom,xMid,zMid,green].join(',');
+   const xMid=centre?.[0]??(near?(from[0]+pin[0])/2:6),zMid=centre?.[1]??(near?(from[1]+pin[1])/2:dyke?219:181);
+   const zoomKey=[currentHole.number,w,h,zoom,xMid,zMid,green].join(',');
    if(zoomKey!==key){
     key=zoomKey;
-    scale=green?Math.min(h-40,w-34)/(zoom*2):zoom?(h-54)/(zoom*2):Math.min((h-45)/377,(w-32)/195);
+    scale=green?Math.min(h-40,w-34)/(zoom*2):zoom?(h-54)/(zoom*2):Math.min((h-45)/(dyke?465:377),(w-32)/195);
     tx=([x,z])=>[w/2+(x-xMid)*scale,h/2-(z-zMid)*scale];
     inverse=([x,y])=>[xMid+(x-w/2)/scale,zMid-(y-h/2)/scale];
     base.width=w;base.height=h;
@@ -30,7 +31,7 @@ export function planner(canvas){
     const step=2;
     for(let j=0;j<h;j+=step)for(let i=0;i<w;i+=step){
       const [x,z]=inverse([i,j]),s=surface(x,z);
-      if(!zoom&&(z<-13||z>382||Math.abs(x)>95)) continue;
+      if(!zoom&&(z<-13||z>(dyke?452:382)||Math.abs(x)>95)) continue;
       paper.globalAlpha=.72+.23*random(i*231+j);
       paper.fillStyle=ink[s];paper.fillRect(i,j,step,step);
       if(j%8===0&&i%10===0){
@@ -41,7 +42,14 @@ export function planner(canvas){
     }
     paper.globalAlpha=.46;
     paper.lineWidth=1;paper.strokeStyle='#7a8a6c';paper.setLineDash([2,4]);
-    const b=tx([-64,-14]),c=tx([83,381]);paper.strokeRect(b[0],c[1],c[0]-b[0],b[1]-c[1]);paper.setLineDash([]);
+    if(dyke){
+      paper.beginPath();
+      for(let z=-13;z<=452;z+=5){const p=tx([dryStoneEdge(z),z]);z===-13?paper.moveTo(...p):paper.lineTo(...p);}
+      paper.stroke();
+    }else{
+      const b=tx([-64,-14]),c=tx([83,381]);paper.strokeRect(b[0],c[1],c[0]-b[0],b[1]-c[1]);
+    }
+    paper.setLineDash([]);
     for(let n=0;n<1250;n++){
       const i=random(n+9)*w,j=random(n+713)*h;
       paper.globalAlpha=n%7===0?.12:.04;paper.fillStyle=n%2?'#77755c':'#fdf7df';paper.fillRect(i,j,n%4+1,1);
@@ -64,8 +72,16 @@ export function planner(canvas){
      }
     }
     const label=(s,p,dX=0,dY=0,col='#4c6052')=>{let [x,y]=tx(p);paper.fillStyle=col;paper.font='italic 13px Georgia';paper.textAlign='left';paper.fillText(s,x+dX,y+dY);};
-    label('Swilcan Burn',[16,burnZ(16)],8,-8,'#315d61');
-    if(!zoom){label('Burn',[23,353],9,-9);label('Shared fairway',[-2,175],-3,3);label('First tee',tee,11,0);label('Rough',[-46,232],-8,0);}
+    if(dyke){
+     if(!zoom){
+      label("Cheape's bunker",dykeBunkers[0].slice(0,2),-117,-6,'#856141');
+      label('Double green (2 / 16)',[-18,438],-42,-8);
+      label('Gorse',[56,160],3,1);label('Second tee',tee,11,0);
+     }
+    }else{
+     label('Swilcan Burn',[16,burnZ(16)],8,-8,'#315d61');
+     if(!zoom){label('Burn',[23,353],9,-9);label('Shared fairway',[-2,175],-3,3);label('First tee',tee,11,0);label('Rough',[-46,232],-8,0);}
+    }
     const bar=green?([20,10,5,2,1,.5,.25,.1,.05].find(v=>v*scale<=w*.24)??.025):zoom?10:50,sx=14,sy=h-11;
     paper.strokeStyle='#58694e';paper.beginPath();paper.moveTo(sx,sy-3);paper.lineTo(sx,sy);paper.lineTo(sx+bar*scale,sy);paper.lineTo(sx+bar*scale,sy-3);paper.stroke();
     paper.fillStyle='#58694e';paper.textAlign='left';paper.font='10px system-ui';paper.fillText(bar+' m',sx,sy-5);

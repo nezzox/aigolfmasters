@@ -102,7 +102,7 @@ export function createGolfAudio(){
   }else if(s==='water'){
    if(!sample('splash',.62*(.45+.55*v)))burst({vol:.33,time:.56,freq:1700,q:.43,attack:.032});
   }else{
-   const soft=s==='rough'||s==='heavy',green=s==='green';
+   const soft=s==='rough'||s==='heavy'||s==='sand',green=s==='green';
    burst({vol:(soft?.28:green?.13:.24)*v,time:soft?.22:.11,freq:soft?440:green?1080:810,q:.82});
    if(!soft)tone({vol:.065*v,time:.073,freq:185,end:62});
   }

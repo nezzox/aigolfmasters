@@ -1,4 +1,5 @@
-import {height,surface,burnZ} from './course.mjs';
+import {height,surface,burnZ,tee,pin,currentHole} from './course.mjs';
+import {dykeFairway,dryStoneEdge,sharedPin} from './hole-two.mjs';
 
 export const MAT={ground:1,rough:2,water:3,foliage:4,stone:5,roof:6,glass:7,paint:8,metal:9,flag:10,ball:11,leafCard:13,grassBlade:14,treeLeaves:16,grassCard:17,asphalt:18,pine:25,bark:26,fescue:27,heather:28};
 // Two continuous habitat fields, also used by the ground shader. Their long
@@ -16,6 +17,8 @@ function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;retur
 
 export function buildWorld({tri,quad,box,bar,at,fringe}) {
   const built=[], foliage=[], water=[], flexData=[];
+  const dyke=!currentHole.hasBurn;
+  const nearPin=(x,z)=>((x-pin[0])**2+(z-pin[1])**2)<2.4;
   const pointFlex=(inds,v)=>{
     for(const i of inds)flexData[(foliage.length/7-i)*4-1]=v;
   };
@@ -32,6 +35,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
   const q=(c,m,...p)=>quad(built,c,m,...p);
   const t=(c,m,...p)=>tri(built,c,m,...p);
   const road=[.28,.28,.272], curbs=[.47,.45,.42], beige=[.60,.55,.44], painted=[.78,.74,.62], slates=[.23,.25,.246], window=[.25,.32,.35], trim=[.32,.30,.275];
+  if(!dyke){
   // Long bands continue into the scene instead of ending at the tee-sheet boundary.
   for(let x=-156;x<151;x+=3) {
     const a=at(x,-14.5),b2=at(x+3,-14.5),c=at(x+3,-8.2),d=at(x,-8.2);
@@ -53,6 +57,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
       const positions=[[center(z)+lo,z],[center(z)+hi,z],[center(z+1.2)+hi,z+1.2],[center(z+1.2)+lo,z+1.2]];
       q(road,MAT.asphalt,...positions.map(([X,Z])=>[X,height(X,Z)+.047,Z]));
     }
+  }
   }
   function windowAt(x,y,z,w,h,c=window) {
     b(x,y,z,w+.14,h+.14,.12,trim,MAT.stone);
@@ -118,6 +123,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
       windowAt(Cx,y+h*.56,cz+.64,1.85,1.72);
     }
   }
+  if(!dyke){
   house(-24,-24,24,11.8,11.7,4);
   for(const [i,x] of [-98,-84,-68,-53,-41,-5,9,22,35,49,61,73].entries()) house(x,-22-i%3*.71,9.3+r()*2.2,8.5+r()*1.7,6.6+r()*3.2,i%4);
   for(let x=-155;x<172;x+=14) house(x,-40-r()*4,8+r()*4,9,6+r()*5,Math.round(r()*3));
@@ -200,6 +206,32 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
     b(x,y+.43,z,.082,.054,.082,[.89,.865,.77],MAT.paint);
   }
 
+  }else{
+    // Dyke opens onto linksland. Low cottages sit behind and to the left of the tee.
+    house(-84,-44,17,13,7.8,3);
+    for(let i=0;i<8;i++)house(-142+i*13,-55-i%3*3,9+r()*2,8+r()*2,6+r()*3,i%4);
+    for(let z=18;z<454;z+=7.5){
+      const x=dryStoneEdge(z)+.1,y=at(x,z)[1];
+      b(x,y+.199,z,.071,.48,.071,[.795,.768,.671],MAT.paint);
+      b(x,y+.443,z,.074,.04,.074,[.92,.895,.81],MAT.paint);
+    }
+    // A low dry-stone edge outside play leaves the gorse and green unobstructed.
+    for(let z=31;z<335;){
+      const w=.85+r()*.70,x=91+2*Math.cos(z*.019),y=at(x,z+w/2)[1];
+      const h=.45+r()*.19,c=scaled([.52,.484,.413],.83+r()*.34);
+      b(x,y+h*.34,z+w/2,.61,h*.82,w-.035,c);
+      b(x,y+h*.78,z+w/2,.66,.17,w-.047,scaled(c,1.10));z+=w;
+    }
+    // A second flag shows this is a shared green. Only the white flag is live.
+    const [x,z]=sharedPin,y=height(x,z);
+    b(x,y+1.00,z,.018,2,.018,[.78,.74,.62],MAT.paint);
+    q([.47,.142,.112],MAT.flag,[x,y+1.99,z],[x+.73,y+1.94,z+.064],[x+.73,y+1.69,z+.049],[x,y+1.58,z]);
+    for(const [x,z] of [[tee[0]-2,tee[1]],[tee[0]+2,tee[1]]]){
+      const y=height(x,z);
+      b(x,y+.050,z,.15,.13,.15,[.78,.73,.60],MAT.paint);
+    }
+  }
+
   // Multiple crossed peel silhouettes approximate airy shrub foliage from every side, with darker geometric branches anchored below.
   const leaves=[[.25,.31,.16],[.27,.34,.15],[.31,.37,.155],[.31,.36,.17],[.36,.40,.19],[.38,.40,.20]];
   function sprig(x,y,z,half,h,ang,tone,mat=MAT.leafCard){
@@ -230,14 +262,19 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
     }
   }
   for(let i=0;i<126;i++){
-    const z=8+r()*385, x=i%2?-44-r()*34:72+r()*18;
-    if(['fairway','green','tee','water'].includes(surface(x,z))) continue;
+    const z=8+r()*(dyke?430:385), x=dyke?(i%4===0?-49-r()*28:dykeFairway(z)+37+r()*29):(i%2?-44-r()*34:72+r()*18);
+    if(['fairway','green','tee','water','sand'].includes(surface(x,z))) continue;
     // Unplanted viewpoints and views close to the putting surface.
-    if(z>329&&z<372&&x>-32&&x<50)continue;
+    if(z>(dyke?391:329)&&z<(dyke?447:372)&&x>-32&&x<(dyke?56:50))continue;
     gorse(x,z,.65+r()*1.66);
   }
+  if(dyke){
+    for(const [x,z,r] of [[36,26,1.35],[40,39,1.90],[43,45,2.1],[48,41,1.60],[49,55,1.72],[51,60,1.3],[56,67,1.8],[54,78,1.8],[60,84,1.5],[58,101,2.2],[64,117,1.83],[61,133,2.42],[55,172,1.60],[62,192,1.9]])
+      if(['rough','heavy'].includes(surface(x,z)))gorse(x,z,r);
+  }else{
   gorse(-16,17,1.43);gorse(-18,20,1.76);gorse(-18.5,17.4,.74);gorse(-20.1,19.5,1.20);
   gorse(-11.98,13.3,.67);gorse(-22.8,22,1.3);gorse(-24.4,23.5,.9);
+  }
   // Rounded roots and tapered cylindrical trunks leave real gaps between
   // branches. Separate short hawthorn, broad sycamore and open-grown pine
   // silhouettes; groups stay outside in-play ground on this links opening.
@@ -289,7 +326,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
       }
     }
   }
-  for(const [cx,cz,N,spread] of [[-94,26,4,10],[-106,126,5,16],[-121,239,6,16],[-138,341,4,19],[-100,-61,7,30],[12,-70,8,36],[113,-55,5,20],[122,260,5,13]]){
+  for(const [cx,cz,N,spread] of dyke?[[-92,-12,4,14],[-118,96,7,21],[-128,321,7,25],[114,-38,5,21]]:[[-94,26,4,10],[-106,126,5,16],[-121,239,6,16],[-138,341,4,19],[-100,-61,7,30],[12,-70,8,36],[113,-55,5,20],[122,260,5,13]]){
     for(let i=0;i<N;i++){
       const a=i*2.39996+sceneryRandom()*.56,d=spread*(.18+sceneryRandom()*.82),x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;
       const kind=(i+Math.floor(sceneryRandom()*3))%3;
@@ -310,15 +347,16 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
   // windblown fescue, darker reed pockets and patch islands of low heather.
   // Samples are visual only and never add plants to tee, green, fairway or water.
   const groundRough=new Set(['rough','heavy','out']);
-  const patches=[[-10.7,14,13,16,1500],[12,7,14,13,980],[-21,338,22,22,1030],[29,355,17,20,1100],
+  const patches=dyke?[[-16,18,16,24,1350],[21,13,14,21,1450],[-36,112,20,115,1570],[49,120,21,114,1550],
+    [-39,291,19,114,1480],[52,333,22,101,1390],[-36,433,16,23,980],[46,440,17,24,1090]]:[[-10.7,14,13,16,1500],[12,7,14,13,980],[-21,338,22,22,1030],[29,355,17,20,1100],
                  [-46,121,22,111,1330],[65,135,22,122,1420],[-47,265,24,106,1080],[70,290,18,80,900]];
   for(const [cx,cz,rx,rz,count] of patches){
     for(let i=0;i<count;i++){
       const dx=sceneryRandom()*2-1,dz=sceneryRandom()*2-1;
       if(dx*dx+dz*dz>.98)continue;
       const x=cx+dx*rx,z=cz+dz*rz,lie=surface(x,z);
-      if(!groundRough.has(lie)||Math.abs(z-burnZ(x))<2.10||(x-7)**2+(z-353)**2<2.4)continue;
-      if(Math.abs(x-(94+3.5*Math.sin(z*.023)))<2.48&&z>19&&z<267)continue;
+      if(!groundRough.has(lie)||Math.abs(z-burnZ(x))<2.10||nearPin(x,z))continue;
+      if(!dyke&&Math.abs(x-(94+3.5*Math.sin(z*.023)))<2.48&&z>19&&z<267)continue;
       const [wrack,drain]=roughPattern(x,z);
       const edge=lie==='rough'&&[surface(x-1.6,z),surface(x+1.6,z),surface(x,z+1.6),surface(x,z-1.6)].some(v=>!groundRough.has(v)&&v!=='water');
       if(edge){
@@ -334,7 +372,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
   }
   // Wind lays near rough into meandering, overlapping drifts rather than
   // isolated dots. The cut-out gaps deliberately let the ground show through.
-  for(const [x0,z0,RX,RZ] of [[-12.5,12,6.8,7.0],[12.0,12,5.2,6.9],[-30.5,27,5.7,11.0],[30.5,361,6.7,8.0],[-20.8,349,5.4,11.0]]){
+  for(const [x0,z0,RX,RZ] of dyke?[[-13,16,7,9],[13,13,9,10],[35,43,9,11],[37,112,7,15],[-43,428,7,11],[49,442,8,7]]:[[-12.5,12,6.8,7.0],[12.0,12,5.2,6.9],[-30.5,27,5.7,11.0],[30.5,361,6.7,8.0],[-20.8,349,5.4,11.0]]){
     for(let i=0;i<38;i++){
       const a=i*2.39996+sceneryRandom()*.56,d=Math.sqrt(sceneryRandom());
       const x=x0+Math.cos(a)*RX*d,z=z0+Math.sin(a)*RZ*d;
@@ -351,7 +389,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
     }
   }
   // A distinct thin reed bed runs in intermittent groups along the damp Burn.
-  for(let i=0;i<460;i++){
+  if(!dyke)for(let i=0;i<460;i++){
     const x=-55+sceneryRandom()*108,dist=(sceneryRandom()<.51?-1:1)*(1.95+sceneryRandom()*.68),z=burnZ(x)+dist;
     const lie=surface(x,z),[wrack,wetland]=roughPattern(x,z);
     if(x>37.5&&x<50.5||!groundRough.has(lie)||wetland+wrack<-.03)continue;
@@ -359,7 +397,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
   }
   // Delicate individual bent stalks break the thicker grass silhouettes.
   for(let i=0;i<1750;i++){
-    const x=i%2?-8-sceneryRandom()*50:14+sceneryRandom()*71,z=sceneryRandom()*379, s=surface(x,z);
+    const x=i%2?-8-sceneryRandom()*50:14+sceneryRandom()*71,z=sceneryRandom()*(dyke?452:379), s=surface(x,z);
     const [wrack,drain]=roughPattern(x,z);
     if(!groundRough.has(s)||wrack+drain<-.06)continue;
     const y=height(x,z)-.013,h=.12+sceneryRandom()*.34,w=.009+sceneryRandom()*.008;
@@ -376,16 +414,17 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
 
   // Groomed grass is visible as actual strands only close to the camera.
   // Reserve taller golden blades for outside the evenly clipped tee and green.
-  const stations=[[0,8,15,17,8900],[7,353,16,16,7000],[2,8,8,10,23500],[7,353,7,9,13400],
+  const stations=dyke?[[0,8,15,17,8900],[15,423,15,15,6900],[2,8,8,10,23500],[15,423,7,9,13400],
+    [-15,12,11,14,6600,true],[15,11,11,14,5400,true],[-32,426,12,13,4600,true],[36,426,14,19,4300,true]]:[[0,8,15,17,8900],[7,353,16,16,7000],[2,8,8,10,23500],[7,353,7,9,13400],
                   [-15,12,11,14,6600,true],[15,11,11,14,5400,true],[-20,348,12,12,4600,true],[29,355,11,15,4300,true]];
-  for(let z=39;z<328;z+=26)stations.push([16+9*Math.sin(z*.013),z,37,18,390]);
+  for(let z=39;z<(dyke?412:328);z+=26)stations.push([dyke?dykeFairway(z):16+9*Math.sin(z*.013),z,dyke?23:37,18,390]);
   for(const [cx,cz,rx,rz,count,roughOnly=false] of stations){
     for(let i=0;i<count;i++){
       const x=cx+(2*r()-1)*rx,z=cz+(2*r()-1)*rz;
       if(Math.hypot((x-cx)/rx,(z-cz)/rz)>.98)continue;
-      if((x-7)**2+(z-353)**2<1.6)continue;
+      if((x-pin[0])**2+(z-pin[1])**2<1.6)continue;
       const lie=surface(x,z);
-      if(lie==='water'||lie==='out')continue;
+      if(lie==='water'||lie==='out'||lie==='sand')continue;
       const short=['tee','green','fairway'].includes(lie);
       if(roughOnly&&short)continue;
       const [wrack,drain]=roughOnly?roughPattern(x,z):[0,0];
