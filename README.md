@@ -15,6 +15,8 @@ python3 -m http.server 8000 --bind 127.0.0.1
 3. Byt klubba och spin efter behov. Ringen markerar ungefärlig räckvidd; den fyllda roströda punkten markerar första landningen och den ihåliga punkten uppskattat stopp. Med puttern är punkten ditt planerade rollmål.
 4. Klicka **Lås slaget**. Roboten svingar själv, sedan följer kameran bollen. **Ljud** växlar mellan på och av; inställningen sparas i webbläsaren. Spela hålet klart för att se scoren och prispengarna.
 
+3D-vyn anpassar den interna upplösningen till skärm och belastning. Bollens studs och rull påverkas av terräng, underlag och väta.
+
 Roboten och prissaldot sparas i samma webbläsare. Robotvyn i verkstaden visar samma modell som ute på banan. Dra i den eller använd vänster/högerpil för att rotera. Första prototypen har inga inköp, online-lobbyer eller fullständiga ronder. Väderscenarierna är valbara, inte realtidsväder.
 
 ## Tester

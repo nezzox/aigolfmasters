@@ -14,3 +14,9 @@ playing-camera angles. Taller rough grass uses an original, deterministic,
 runtime-generated texture and wind-bent meshes. Grass, cloud breaks, rain,
 reflections and foam are visual only; the shot simulation still uses the shared
 course and weather definitions.
+
+The outside of the playing corridor has a mown collar, dry fescue, darker sedge
+and heather patches. Small-scale habitat fields shape those layers without
+changing the lie used for play. Hawthorn, sycamore and Scots-pine inspired
+silhouettes use tapered 3D trunks/roots and an original procedural leaf atlas;
+the first fairway remains open as befits the links location.

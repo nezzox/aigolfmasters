@@ -1,7 +1,9 @@
 import {height,surface,bounds,burnZ,pin} from './course.mjs';
+import {MOTION_BALL_RADIUS} from './golf.mjs';
 import {drawRobot} from './robot3d.mjs';
-import {ballSphere,visibleBallRadius} from './ball3d.mjs';
+import {ballSphere,visibleBallRadius,STILL_BALL} from './ball3d.mjs';
 import {createAntialias} from './antialias.mjs';
+import {makeResolutionController} from './render-resolution.mjs';
 import {MAT,buildWorld} from './world-art.mjs';
 import {worldMaterials} from './world-materials.mjs';
 
@@ -19,8 +21,8 @@ flat out int material;
 out vec4 groundData;
 void main(){
  material=int(kind+.5);pos=material==11?golfBall.xyz+p*golfBall.w:p;c=col;groundData=terrainNormal;
- if(material==13 || material==14 || material==16 || material==17){
-  float flex=material==14 ? terrainNormal.w : (1.-col.y)*(material==17?.15:.073);
+ if(material==13 || material==14 || material==16 || material==17 || material==25 || material==27 || material==28){
+  float flex=material==14 ? terrainNormal.w : (1.-col.y)*(material==17||material==27?.165:material==28?.047:.079);
   float sway=sin(dot(p.xz,vec2(.55,.21))-1.39*elapsed)+.31*sin(dot(p.xz,vec2(.91,-.45))-2.3*elapsed);
   pos.xz+=vec2(.63,.79)*flex*sway*(.58+wet*.72);
  }
@@ -36,10 +38,11 @@ in vec4 groundData;
 uniform vec3 eye, rightDir, upDir, forwardDir, sun;
 uniform vec4 golfBall;
 uniform vec4 golfBallShadow;
+uniform vec4 golfBallRotation;
 uniform float wet, elapsed, skyPass, robotShadowOn;
 uniform vec2 size, rayScale;
 uniform mat4 staticLight, robotLight;
-uniform sampler2D turfMap, roughMap, stoneMap, skyMap, staticShadow, robotShadow, leafMap, reedMap;
+uniform sampler2D turfMap, roughMap, stoneMap, skyMap, staticShadow, robotShadow, leafMap, reedMap, treeMap;
 out vec4 outColor;
 const float PI=3.1415926536;
 vec3 linearColor(vec3 a){return pow(max(a,0.),vec3(2.2));}
@@ -143,6 +146,22 @@ void main(){
    base*=max(.25,1.+detail*(3.25+irregular*.39)+bentMow+(fleck-.5)*(.64+irregular*.30));
    base*=mix(vec3(.90,1.014,.99),vec3(1.21,.97,.74),dry*(.65+irregular*.32));
    base=mix(base,linearColor(vec3(.36,.343,.215))*(.39+t2*1.59),worn*.46);
+   if(trueGround&&irregular>.045){
+     float wrack=.55*sin(p.x*.31+p.y*.074)+.31*sin(p.y*.191-p.x*.066)+.14*sin(p.x*.91+p.y*.43);
+     float drain=.55*cos(p.x*.17-p.y*.123)+.27*sin(p.y*.246+p.x*.21)+.18*cos(p.x*.87-p.y*.24);
+     float variation=(noise(p*.49+vec2(4.8,2.1))-.5)*.49+(fleck-.5)*.27;
+     float fescue=smoothstep(-.28,.58,wrack-.22*drain+variation)*smoothstep(.20,.81,irregular);
+     float darkReeds=smoothstep(.04,.65,drain+variation)*smoothstep(.13,.74,irregular);
+     float heath=(1.-smoothstep(-.64,-.25,drain+.22*wrack+variation))*smoothstep(.25,.84,irregular);
+     float collar=smoothstep(.04,.26,irregular)*(1.-smoothstep(.28,.65,irregular));
+     vec3 straw=linearColor(vec3(.453,.387,.212))*clamp(1.02+detail*2.7,.50,1.42);
+     vec3 sedge=linearColor(vec3(.274,.341,.174))*clamp(1.+detail*2.3,.52,1.40);
+     vec3 brush=linearColor(vec3(.356,.301,.214))*clamp(1.+detail*2.1,.60,1.3);
+     base=mix(base,straw,.69*fescue);
+     base=mix(base,sedge,.76*darkReeds);
+     base=mix(base,brush,.63*heath);
+     base=mix(base,base*vec3(.86,1.05,.84),collar*.72);
+   }
    float darkCrevice=pow(clamp((.55-detailed)*2.9,0.,1.),1.8);
    base*=1.-darkCrevice*.42*exp2(-dist*.042);
    vec2 normalDetail=vec2(texture(turfMap,a+vec2(.026,0.)).r-detailed,texture(turfMap,a+vec2(0.,.026)).r-detailed);
@@ -185,24 +204,34 @@ void main(){
  }else if(material==14){
    n=normalize(vec3(0.,1.,0.)*.82+n*.25);
    base*=.88+groundData.w*1.25;foliage=.72;rough=.93;
- }else if(material==17){
+ }else if(material==17||material==27||material==28){
    vec4 reed=texture(reedMap,c.xy);
    if(reed.a<.32)discard;
-   base=linearColor(reed.rgb)*(.69+c.z*.43);
+   float value=dot(reed.rgb,vec3(.25,.63,.12));
+   if(material==27)reed.rgb=mix(vec3(.135,.119,.052),vec3(.63,.52,.263),clamp(value*1.41,0.,1.));
+   if(material==28){
+     vec3 lower=mix(vec3(.152,.163,.078),vec3(.35,.29,.145),value*1.3);
+     vec3 tip=mix(vec3(.272,.178,.182),vec3(.52,.338,.368),value*1.36);
+     reed.rgb=mix(lower,tip,smoothstep(.48,.78,1.-c.y));
+   }
+   base=linearColor(reed.rgb)*(.65+c.z*.46);
    n=normalize(n*.14+vec3((c.x-.5)*.49,.79,(c.y-.49)*.45));
    foliage=.86;rough=.91;
- }else if(material==13||material==16){
-   vec4 leaf=texture(leafMap,c.xy);
-   float edge=clamp(.32+fwidth(leaf.a)*.18,.32,.49);
+ }else if(material==13||material==16||material==25){
+   vec4 leaf=material==13?texture(leafMap,c.xy):texture(treeMap,vec2(c.x*.486+(material==25?.507:.007),c.y));
+   float edge=clamp(.19+fwidth(leaf.a)*.22,.19,.43);
    if(leaf.a<edge)discard;
-   if(material==16){
-     float shade=dot(leaf.rgb,vec3(.29,.64,.07));
-     leaf.rgb=mix(vec3(.09,.18,.078),vec3(.43,.58,.235),shade);
-   }else leaf.rgb*=vec3(1.03,1.02,.92);
+   if(material==13)leaf.rgb*=vec3(1.03,1.02,.92);
    float clump=noise(pos.xz*1.72+vec2(pos.y*2.7,pos.y*1.3));
-   base=linearColor(leaf.rgb)*(.42+c.z*.91+clump*.19);
-   n=normalize(n*.18+vec3((c.x-.5)*.49,.79,(c.y-.49)*.45));
+   base=linearColor(leaf.rgb)*(.32+c.z*.99+clump*.21);
+   n=normalize(n*.32+vec3((c.x-.5)*.60,.63,(c.y-.49)*.53));
    foliage=1.;rough=.89;
+ }else if(material==26){
+   vec2 strands=pos.xz*14.+pos.y*vec2(.52,-.72);
+   float bark=noise(strands)*.63+noise(pos.xz*3.+pos.y*.91)*.37;
+   float crevice=1.-smoothstep(.09,.31,abs(bark-.54));
+   base*=.69+bark*.48-.20*crevice;
+   rough=.94;
  }else if(material==5||material==6){
    vec3 w=pow(abs(n),vec3(4.));
    w/=max(.001,w.x+w.y+w.z);
@@ -238,9 +267,10 @@ void main(){
    rough=.79;
  }else if(material==11){
    n=normalize(pos-golfBall.xyz);
-   vec3 grid=abs(n);
-   grid*=grid;
-   float dimples=dot(grid,vec3(ballDimples(n.zy),ballDimples(n.xz),ballDimples(n.xy)));
+   vec3 v=-golfBallRotation.xyz;
+   vec3 paint=n+2.*cross(v,cross(v,n)+golfBallRotation.w*n);
+   vec3 grid=paint*paint;
+   float dimples=dot(grid,vec3(ballDimples(paint.zy),ballDimples(paint.xz),ballDimples(paint.xy)));
    base*=1.-.15*dimples;
    base*=.88+.12*smoothstep(-.26,.39,n.y);
    rough=.37+.13*dimples;
@@ -294,10 +324,11 @@ flat out int material;
 void main(){uv=col.xy;material=int(kind+.5);gl_Position=vp*vec4(p,1.);}`;
 const depthFragment=`#version 300 es
 precision highp float;
-in vec2 uv;flat in int material;uniform sampler2D leafMap,reedMap;
+in vec2 uv;flat in int material;uniform sampler2D leafMap,reedMap,treeMap;
 void main(){
- if((material==13||material==16)&&texture(leafMap,uv).a<.39)discard;
- if(material==17&&texture(reedMap,uv).a<.39)discard;
+ if(material==13&&texture(leafMap,uv).a<.33)discard;
+ if((material==16||material==25)&&texture(treeMap,vec2(uv.x*.486+(material==25?.507:.007),uv.y)).a<.30)discard;
+ if((material==17||material==27||material==28)&&texture(reedMap,uv).a<.39)discard;
 }`;
 
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
@@ -374,6 +405,58 @@ function makeReedTexture(){
  }
  return canvas;
 }
+function makeTreeAtlas(){
+ const canvas=document.createElement('canvas');
+ canvas.width=1024;canvas.height=512;
+ const ctx=canvas.getContext('2d');
+ let seed=625551;
+ const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)/4294967296;};
+ const paint=(x,y,n,pine)=>{
+   const tone=pine?[28+n*49,46+n*54,25+n*39]:[34+n*64,53+n*72,21+n*42];
+   ctx.fillStyle=`rgb(${tone.map(Math.round).join(',')})`;
+ };
+ for(const pine of [false,true]){
+   ctx.save();ctx.translate(pine?512:0,0);
+   ctx.beginPath();ctx.rect(13,10,488,493);ctx.clip();
+   const bark=pine?'#594b36':'#554d33';
+   ctx.lineCap='round';ctx.strokeStyle=bark;ctx.lineWidth=5.1;
+   ctx.beginPath();ctx.moveTo(251,502);ctx.bezierCurveTo(233,382,294,237,259,71);ctx.stroke();
+   for(let j=0;j<(pine?26:25);j++){
+     const a=j*2.39996+rnd()*.41,t=j/28;
+     const bx=254+17*Math.sin(j*.19),by=448-t*358;
+     const envelope=.39+.66*Math.sin((.12+t*.86)*Math.PI);
+     const L=(73+rnd()*134)*envelope,side=j%2===0?-1:1;
+     const ex=bx+side*L,ey=by-(24+rnd()*85)*(.6+t*.43);
+     ctx.lineWidth=1.05+(1.-t)*1.24;ctx.strokeStyle=bark;
+     ctx.beginPath();ctx.moveTo(bx,by);ctx.quadraticCurveTo(bx+side*L*.71,by-3,ex,ey);ctx.stroke();
+     for(let k=0;k<(pine?49:39);k++){
+       const u=(k+.6)/49,v=(k%3-1)*.86;
+       const x=bx+(ex-bx)*u+Math.sin(k*2.4+a)*L*.16, y=by+(ey-by)*u+(rnd()-.55)*59*envelope;
+       if(pine){
+         const ang=a+v+(rnd()-.52)*1.12,h=8+rnd()*23;
+         const dx=Math.cos(ang)*h,dy=Math.sin(ang)*h;
+         for(let q=0;q<5;q++){
+           paint(x,y,rnd(),true);
+           const X=x+(rnd()-.5)*14,Y=y+(rnd()-.5)*12;
+           ctx.beginPath();ctx.moveTo(X,Y);ctx.lineTo(X+dx,Y+dy);ctx.lineTo(X+2.25,Y+1.65);ctx.fill();
+         }
+       }else{
+         const r=.48+rnd()*.71,ang=a+u*5.7+(rnd()-.52)*1.43;
+         const n=(.46+rnd()*.54)*(j%3===0?.81:1);
+         paint(x,y,n,false);ctx.beginPath();
+         ctx.ellipse(x,y,(6+rnd()*8)*r,(3.7+rnd()*5.6)*r,ang,0,Math.PI*2);ctx.fill();
+         if(k%2===0){
+           ctx.strokeStyle='rgba(193,196,129,.21)';ctx.lineWidth=.85;
+           const X=Math.cos(ang)*7,Y=Math.sin(ang)*7;
+           ctx.beginPath();ctx.moveTo(x-X,y-Y);ctx.lineTo(x+X,y+Y);ctx.stroke();
+         }
+       }
+     }
+   }
+   ctx.restore();
+ }
+ return canvas;
+}
 function addImage(gl,src,unit,fallback,clampVertical=false,onReady=null){
  const tex=gl.createTexture();
  gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -408,9 +491,10 @@ export function view3d(canvas){
  if(!gl)throw Error('WebGL 2 behövs för 3D-vyn.');
  const scene=makeProgram(gl,vertex,fragment),depth=makeProgram(gl,depthVertex,depthFragment);
  const resolveEdges=createAntialias(gl,makeProgram);
- const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','eye','rightDir','upDir','forwardDir','sun','wet','elapsed','skyPass','robotShadowOn','size','rayScale','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
+ const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','eye','rightDir','upDir','forwardDir','sun','wet','elapsed','skyPass','robotShadowOn','size','rayScale','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
- gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);
+ gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024);
 
  const tri=(arr,c,M,...ps)=>{for(const p of ps)arr.push(...p,...c,M);};
@@ -485,6 +569,7 @@ export function view3d(canvas){
  // All crossed LOD rows use the same positions and vertex normals. This avoids
  // gaps between mesh strips and the low-poly lighting of triangle derivatives.
  const xs=axis(-650,west,east,645),zs=axis(-465,south,north,1020);
+ const lies={green:0,tee:0,fairway:0,water:.19,rough:.62,heavy:.94,out:.87};
  const points=zs.map(z=>xs.map(x=>{
    const geo=terrainY(x,z);
    const get=(dx,dz)=>grass[surface(x+dx,z+dz)];
@@ -493,7 +578,8 @@ export function view3d(canvas){
    const clr=a.map((v,k)=>((v*4+b[k]+c[k]+d[k]+e[k])/8)*(1-beach)+ochre[k]*beach);
    const normal=norm([terrainY(x-.29,z)-terrainY(x+.29,z),.58,terrainY(x,z-.29)-terrainY(x,z+.29)]);
    const s=surface(x,z);
-   return {x,z,geo,clr,normal,irregular:s==='green'||s==='tee'||s==='fairway'?0:1};
+   const irregular=(lies[s]*2+lies[surface(x-1.10,z)]+lies[surface(x+1.10,z)]+lies[surface(x,z-1.10)]+lies[surface(x,z+1.10)])/6;
+   return {x,z,geo,clr,normal,irregular};
  }));
  function lowerCell(axis,value){
    let lo=0,hi=axis.length-1;
@@ -518,6 +604,36 @@ export function view3d(canvas){
     landPoint(a);landPoint(b);landPoint(c);landPoint(a);landPoint(c);landPoint(d);
  }
  const aesthetics=buildWorld({tri,quad,box,bar,at,fringe});
+ // Pack plants into one VAO, with contiguous ranges for conservative culling.
+ // Dense short tee/green strands are invisible at distance; retain the larger
+ // silhouettes. The static shadow bake still receives the complete plant mesh.
+ function partitionPlants(data,flex){
+   const bins=new Map(),cell=34;
+   for(let i=0;i<data.length;i+=21){
+     const x=(data[i]+data[i+7]+data[i+14])/3,z=(data[i+2]+data[i+9]+data[i+16])/3,f=i/7*4;
+     const detail=data[i+6]===MAT.grassBlade&&Math.max(flex[f+3],flex[f+7],flex[f+11])<.041;
+     const key=Math.floor(x/cell)+':'+Math.floor(z/cell)+':'+Number(detail);
+     let bin=bins.get(key);
+     if(!bin){bin={offsets:[],lo:[Infinity,Infinity,Infinity],hi:[-Infinity,-Infinity,-Infinity],detail};bins.set(key,bin);}
+     bin.offsets.push(i);
+     for(let j=0;j<21;j+=7)for(let k=0;k<3;k++){
+       const v=data[i+j+k];bin.lo[k]=Math.min(bin.lo[k],v);bin.hi[k]=Math.max(bin.hi[k],v);
+     }
+   }
+   const packed=new Float32Array(data.length),normals=new Float32Array(flex.length),ranges=[];
+   let cursor=0;
+   for(const {offsets,lo,hi,detail} of bins.values()){
+     ranges.push({start:cursor/7,count:offsets.length*3,center:lo.map((v,k)=>(v+hi[k])*.5),radius:Math.hypot(...sub(hi,lo))*.50+.32,detail});
+     for(const i of offsets){
+       const f=i/7*4,d=cursor/7*4;
+       for(let j=0;j<21;j++)packed[cursor+j]=data[i+j];
+       for(let j=0;j<12;j++)normals[d+j]=flex[f+j];
+       cursor+=21;
+     }
+   }
+   return {packed,normals,ranges};
+ }
+ const plantTiles=partitionPlants(aesthetics.foliage,aesthetics.flex);
  const sea=[];
  for(let z=-465;z<1020;z+=11){
    const b=shoreAt(z)-7,c=shoreAt(z+11)-7;
@@ -527,7 +643,7 @@ export function view3d(canvas){
  concentric(aesthetics.built,tri,pin[0],hy+.017,pin[1],.17,[.09,.098,.061],MAT.paint);
  box(aesthetics.built,pin[0],hy+1.07,pin[1],.020,2.14,.020,[.79,.766,.628],MAT.paint);
  const geometry={
-   terrain:mesh(land,gl.STATIC_DRAW,landNormal),structures:mesh(aesthetics.built),plants:mesh(aesthetics.foliage,gl.STATIC_DRAW,aesthetics.flex),water:mesh(aesthetics.water),sea:mesh(sea),
+   terrain:mesh(land,gl.STATIC_DRAW,landNormal),structures:mesh(aesthetics.built),plants:mesh(plantTiles.packed,gl.STATIC_DRAW,plantTiles.normals),water:mesh(aesthetics.water),sea:mesh(sea),
    robot:mesh([],gl.DYNAMIC_DRAW,[]),actors:mesh([],gl.DYNAMIC_DRAW),
    backdrop:mesh([-1,-1,0,0,0,0,0,3,-1,0,0,0,0,0,-1,3,0,0,0,0,0]),
  };
@@ -549,9 +665,11 @@ export function view3d(canvas){
  addImage(gl,worldMaterials.sky,3,[128,155,182],true);
  addImage(gl,worldMaterials.leaf,6,[51,63,29,0],true,()=>{bakeStaticShadow=true;});
  addImage(gl,makeReedTexture(),8,[54,61,23,0],true);
+ addImage(gl,makeTreeAtlas(),9,[54,61,23,0],true);
  for(const [unit,t] of [[4,stat],[5,dyn]]){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t.tex);}
  gl.useProgram(scene);
  ['turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap'].forEach((k,i)=>gl.uniform1i(loc[k],i));
+ gl.uniform1i(loc.treeMap,9);
  gl.uniform1i(loc.reedMap,8); // Texture unit 7 is reserved for the edge resolver.
  gl.uniformMatrix4fv(loc.staticLight,false,sm);gl.uniform3fv(loc.sun,sun);
 
@@ -575,10 +693,8 @@ export function view3d(canvas){
  }
 
  let lastShadowRobot=null,lastShadowProgress=NaN,lastShadowKind='',lastShadowPose=null,rm=ident;
- function render({eye,look,ball,robot,aim,turfStrike,wet=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',phase='plan'}){
-   const W=canvas.clientWidth,H=canvas.clientHeight;
-   const dpr=Math.min(1.5,devicePixelRatio||1,Math.sqrt(2350000/Math.max(1,W*H)));
-   const w=Math.ceil(W*dpr),h=Math.ceil(H*dpr);
+ function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',phase='plan'}){
+   const [w,h]=sceneResolution(canvas.clientWidth,canvas.clientHeight,devicePixelRatio,clock,phase);
    if(w<1||h<1)return;
    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
    if(bakeStaticShadow){shadowPass(stat,sm,[geometry.structures,geometry.plants]);bakeStaticShadow=false;}
@@ -623,14 +739,24 @@ export function view3d(canvas){
    gl.enable(gl.DEPTH_TEST);gl.uniform1f(loc.skyPass,0);gl.uniformMatrix4fv(loc.vp,false,mul(p,v));
    if(!fly&&ball){
      const radius=visibleBallRadius(Math.hypot(ball.x-eye[0],ball.y-eye[1],ball.z-eye[2]),phase);
-     const lift=ball.y-height(ball.x,ball.z)-.055;
+     const lift=ball.y-height(ball.x,ball.z)-MOTION_BALL_RADIUS;
      const y=renderedGround(ball.x,ball.z)+radius+lift;
      const air=Math.max(0,lift);
      gl.uniform4f(loc.golfBall,ball.x,y,ball.z,radius);
+     gl.uniform4fv(loc.golfBallRotation,rotation);
      gl.uniform4f(loc.golfBallShadow,ball.x-sun[0]*(.025+air),ball.z-sun[2]*(.025+air),
        radius*1.52+.28*air,Math.max(0,.52-.69*air));
    }else gl.uniform4f(loc.golfBallShadow,0,0,1,0);
-   draw(geometry.terrain);draw(geometry.structures);draw(geometry.plants);draw(geometry.water);draw(geometry.sea);
+   draw(geometry.terrain);draw(geometry.structures);
+   gl.bindVertexArray(geometry.plants.vao);
+   const horizontal=half*w/h, planeX=Math.hypot(1,horizontal),planeY=Math.hypot(1,half);
+   for(const tile of plantTiles.ranges){
+     const d=sub(tile.center,eye),forward=-dot(d,k),reach=tile.radius;
+     if(forward+reach<=0||Math.abs(dot(d,r))>forward*horizontal+reach*planeX||
+        Math.abs(dot(d,u))>forward*half+reach*planeY||(tile.detail&&Math.hypot(...d)-reach>66))continue;
+     gl.drawArrays(gl.TRIANGLES,tile.start,tile.count);
+   }
+   draw(geometry.water);draw(geometry.sea);
    if(!fly){draw(geometry.robot);if(ball)draw(ballMesh);}
 
    upload(geometry.actors,misc);draw(geometry.actors);

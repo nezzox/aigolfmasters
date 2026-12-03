@@ -1,10 +1,11 @@
 import {tee,pin,height,surface,burnZ} from './course.mjs';
-import {clubs,skillNames,validBuild,maxCarry,limitTarget,pathPoint,simulate} from './golf.mjs';
+import {clubs,skillNames,validBuild,maxCarry,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS} from './golf.mjs';
 import {view3d} from './view3d.mjs';
 import {robotStudio} from './robot-studio.mjs';
 import {planner} from './planner.mjs';
 import {SWING_IMPACT} from './robot3d.mjs';
 import {createGolfAudio} from './audio.mjs';
+import {ballRotationTrack,interpolatedBallRotation,STILL_BALL} from './ball3d.mjs';
 
 const $=id=>document.getElementById(id);
 const ui=Object.fromEntries(['scene','map','view-label','scene-title','scene-detail','skip-fly','replay-fly','fatal','weather','weather-text','open-build','club','curve','spin','curve-value','spin-value','yards','lie','swing','strokes','build','close-build','portrait','parts','skills','steps-left','balance','robot-form','start','result','rating','result-line','purse','again','shot-planner','fullscreen','sound'].map(id=>[id,$(id)]));
@@ -169,10 +170,8 @@ function lock(){
  const type=club().loft?'full':'putt';
  wakeAudio();audio.cue('servo');
  enter('swing');
- activeSwing={type,club:club().name,duration:type==='putt'?1500:2450,start:phaseTime,whoosh:false,landed:false,ended:false};
- activeSwing.landingIndex=type==='full'
-   ? shot.frames.findIndex((f,i)=>i>0&&Math.hypot(f.x-shot.landing[0],f.z-shot.landing[1])<1e-5)
-   : -1;
+ activeSwing={type,club:club().name,duration:type==='putt'?1500:2450,start:phaseTime,whoosh:false,
+   nextEvent:0,rotation:ballRotationTrack(shot.frames,spin(),MOTION_BALL_RADIUS),heading:null};
  lastDistance=-1;
  ui['scene-title'].textContent='Slag '+strokes;
  ui['scene-detail'].textContent=club().name+' · roboten utför planerat slag';
@@ -203,6 +202,7 @@ function finish(t){
 }
 const smooth=t=>{t=cl(t,0,1);return t*t*(3-2*t);};
 const mix3=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const grounded=p=>p==='roll'||p==='contact'||p==='rest';
 function addressCamera(robot,aim,ballY,t=0,planning=false){
  const dx=aim[0]-robot[0],dz=aim[1]-robot[1],d=Math.hypot(dx,dz)||1;
  const along=[dx/d,dz/d],across=[dz/d,-dx/d];
@@ -237,40 +237,44 @@ function update(now){
    enter('flight',activeSwing.start+SWING_IMPACT*activeSwing.duration);
    audio.shot(swingClub);
   }
-  if(phase==='flight'&&(now-phaseTime)/1000*48>shot.frames.length+26)finish(now);
+  if(phase==='flight'&&(now-phaseTime)/1000*MOTION_FPS>shot.frames.length+26)finish(now);
  }
- let eye,look,robot=from,a=target,b={x:from[0],z:from[1],y:height(...from)+.055},swing=0,fly=false;
+ let eye,look,robot=from,a=target,b={x:from[0],z:from[1],y:height(...from)+MOTION_BALL_RADIUS},rotation=STILL_BALL,fly=false;
  if(phase==='flight'){
-  const f=(now-phaseTime)/1000*48;
+  const f=Math.max(0,(now-phaseTime)/1000*MOTION_FPS);
   const i=Math.min(shot.frames.length-1,Math.floor(f)),next=shot.frames[Math.min(i+1,shot.frames.length-1)],first=shot.frames[i],k=cl(f-i,0,1);
   b={x:first.x+(next.x-first.x)*k,y:first.y+(next.y-first.y)*k,z:first.z+(next.z-first.z)*k};
+  if(grounded(first.phase)&&grounded(next.phase))b.y=height(b.x,b.z)+MOTION_BALL_RADIUS;
   robot=shotStart;a=aim;
-  swing=1.22*smooth(progress); // bridge while older renderers still use the legacy input
+  rotation=interpolatedBallRotation(activeSwing.rotation,i,k);
   const side=addressCamera(robot,a,shot.frames[0].y,progress);
   const isPutt=swingClub==='putt',remaining=shot.frames.length-i;
-  const [dx,dz]=side.along,[cx,cz]=side.across;
+  const before=shot.frames[Math.max(0,i-3)],ahead=shot.frames[Math.min(shot.frames.length-1,i+5)];
+  const vx=ahead.x-before.x,vz=ahead.z-before.z,speed=Math.hypot(vx,vz);
+  let [dx,dz]=activeSwing.heading??side.along;
+  if(speed>.10 && first.phase!=='cup'){
+   const gain=1-Math.exp(-cameraDt/118);
+   const targetX=dx+(vx/speed-dx)*gain,targetZ=dz+(vz/speed-dz)*gain;
+   const length=Math.hypot(targetX,targetZ)||1;
+   [dx,dz]=activeSwing.heading=[targetX/length,targetZ/length];
+  }
+  const cx=dz,cz=-dx;
   const ground=height(b.x,b.z),air=smooth((b.y-ground-.13)/6);
   const trail=isPutt?2.45:5.25+2.35*air, flank=isPutt?1.95:2.28;
   const x=b.x-dx*trail+cx*flank,z=b.z-dz*trail+cz*flank;
-  const chase=[x,Math.max(height(x,z)+.85,b.y+(isPutt?1.16:1.75+1.15*air)),z];
+  const chase=[x,Math.max(height(x,z)+.85,ground+(b.y-ground)*(.58+.42*air)+(isPutt?1.16:1.75+1.15*air)),z];
   const lead=isPutt?.28:.65+1.13*air;
   const chaseLook=[b.x+dx*lead,b.y-(isPutt?.02:.095+.28*air),b.z+dz*lead];
-  // Begin panning on contact; keep the robot and its follow-through visible while
-  // the camera accelerates into the lower tracking shot.
-  const pan=smooth((progress-SWING_IMPACT)/(isPutt?.16:.17));
-  const handover=smooth((progress-(isPutt?.75:.775))/(isPutt?.21:.22));
+  // Hold long enough to read the follow-through, then follow the flight's actual heading.
+  const pan=smooth((progress-SWING_IMPACT)/(isPutt?.16:.20));
+  const handover=smooth((progress-(isPutt?.75:.795))/(isPutt?.21:.205));
   eye=mix3(side.eye,chase,handover);look=mix3(side.look,chaseLook,pan);
 
-  const landing=activeSwing.landingIndex;
-  if(!activeSwing.landed&&landing>=0&&i>=landing){
-   const f0=shot.frames[landing-1],f1=shot.frames[landing];
-   activeSwing.landed=true;
-   audio.impact(surface(f1.x,f1.z),Math.hypot(f1.x-f0.x,f1.y-f0.y,f1.z-f0.z)*48);
-  }
-  if(!activeSwing.ended&&remaining<=1){
-   activeSwing.ended=true;
-   if(shot.result==='holed'||(shot.result==='water'&&surface(...shot.landing)!=='water'))
-     audio.impact(shot.result==='holed'?'cup':'water',6);
+  const events=shot.events??[];
+  while(activeSwing.nextEvent<events.length&&events[activeSwing.nextEvent].frame<=i){
+   const event=events[activeSwing.nextEvent++];
+   if(event.kind==='cup'||event.kind==='water')audio.impact(event.kind,event.speed);
+   else if(event.kind==='impact'&&(event.speed??0)>.7)audio.impact(event.surface,event.speed);
   }
   const moved=Math.floor(distance(shotStart,[b.x,b.z])/5)*5;
   if(moved!==lastDistance||remaining===1){
@@ -292,7 +296,6 @@ function update(now){
  }
  if(!eye){
     if(phase==='swing'){
-      swing=-1.55*Math.sin(cl(progress/SWING_IMPACT,0,1)*Math.PI);
       a=aim;robot=shotStart;b=shot.frames[0];
     }
     const pose=addressCamera(robot,a,b.y,phase==='swing'?progress:0,phase==='plan');
@@ -307,7 +310,7 @@ function update(now){
    const strikeAge=(now-phaseTime)/1000;
    const turfStrike=phase==='flight'&&swingClub==='full'&&strikeAge>=0&&strikeAge<.55&&
      activeSwing.club!=='Driver'&&surface(...shotStart)!=='tee'?{from:shotStart,aim,age:strikeAge}:null;
-   render({turfStrike,eye,look,ball:b,robot,aim:a,swing,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
+   render({turfStrike,eye,look,ball:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
      wet:weather.wet,wind:weather.side,clock:now,parts:profile?.parts??defaultParts,fly});
    lastFrame=now;
  }

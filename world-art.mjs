@@ -1,6 +1,14 @@
 import {height,surface,burnZ} from './course.mjs';
 
-export const MAT={ground:1,rough:2,water:3,foliage:4,stone:5,roof:6,glass:7,paint:8,metal:9,flag:10,ball:11,leafCard:13,grassBlade:14,treeLeaves:16,grassCard:17,asphalt:18};
+export const MAT={ground:1,rough:2,water:3,foliage:4,stone:5,roof:6,glass:7,paint:8,metal:9,flag:10,ball:11,leafCard:13,grassBlade:14,treeLeaves:16,grassCard:17,asphalt:18,pine:25,bark:26,fescue:27,heather:28};
+// Two continuous habitat fields, also used by the ground shader. Their long
+// axes and smaller pockets make the rough follow wind and drainage, not rows.
+export function roughPattern(x,z){
+  return [
+    .55*Math.sin(x*.31+z*.074)+.31*Math.sin(z*.191-x*.066)+.14*Math.sin(x*.91+z*.43),
+    .55*Math.cos(x*.17-z*.123)+.27*Math.sin(z*.246+x*.21)+.18*Math.cos(x*.87-z*.24),
+  ];
+}
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const scaled=(c,v)=>c.map(x=>Math.max(0,Math.min(1,x*v)));
 const TAU=Math.PI*2;
@@ -196,7 +204,8 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
   const leaves=[[.25,.31,.16],[.27,.34,.15],[.31,.37,.155],[.31,.36,.17],[.36,.40,.19],[.38,.40,.20]];
   function sprig(x,y,z,half,h,ang,tone,mat=MAT.leafCard){
     const c=Math.cos(ang)*half,d=Math.sin(ang)*half;
-    const slant=h*(r()-.47)*.34,ox=Math.cos(ang-.7)*slant,oz=Math.sin(ang-.7)*slant;
+    const windward=mat===MAT.fescue?.33:mat===MAT.grassCard?.20:mat===MAT.heather?.10:0;
+    const slant=h*(r()-.47)*.41,ox=Math.cos(ang-.7)*slant+h*windward*.94,oz=Math.sin(ang-.7)*slant+h*windward*.37;
     const a=[x-c,y,z-d],b=[x+c,y,z+d],p=[x+c+ox,y+h,z+d+oz],q=[x-c+ox,y+h,z-d+oz];
     const u0=[0,1,tone],u1=[1,1,tone],v0=[0,0,tone],v1=[1,0,tone];
     foliage.push(...a,...u0,mat,...b,...u1,mat,...p,...v1,mat,
@@ -229,72 +238,148 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
   }
   gorse(-16,17,1.43);gorse(-18,20,1.76);gorse(-18.5,17.4,.74);gorse(-20.1,19.5,1.20);
   gorse(-11.98,13.3,.67);gorse(-22.8,22,1.3);gorse(-24.4,23.5,.9);
-  for(let i=0;i<44;i++) {
-    // Wind-trained trees beyond the playing surface. Lean and tiers vary by
-    // specimen; taper the visible branches into crossed translucent crowns.
-    const z=i<30?-64-r()*66:86+r()*243, x=i<30?-142+r()*307:-101-r()*33;
-    const y=fringe(x,z)[1],h=3.0+r()*6.0, lean=(r()-.35)*h*.38;
-    const trunk=[.32,.259,.166], width=h*(.16+r()*.17), bark=scaled(trunk,.79+r()*.33);
-    const base=[x,y-.06,z], bend=[x+lean*.46,y+h*.38,z-.14], fork=[x+lean*.76,y+h*.64,z+.15];
-    bar(foliage,base,bend,.14+h*.035,bark,MAT.stone);
-    bar(foliage,bend,fork,.093+h*.021,bark,MAT.stone);
-    const tiers=7+Math.floor(r()*5);
-    for(let j=0;j<tiers;j++){
-      const a=j*2.39996+r()*.29, ht=(j+.6+r()*.56)/tiers;
-      const d=(.41+.75*Math.sin(ht*Math.PI))*width*(.69+r()*.41), sx=x+lean*(.68+ht*.54);
-      const px=sx+Math.cos(a)*d,pz=z+Math.sin(a)*d,py=y+h*(.47+ht*.45);
-      const root=ht<.4?bend:fork, mid=[(root[0]+px)*.5,py-h*.11,(root[2]+pz)*.5];
-      bar(foliage,root,mid,.044+h*.007,bark,MAT.stone);
-      bar(foliage,mid,[px,py,pz],.030+h*.004,bark,MAT.stone);
-      for(let l=0;l<5;l++){
-        const w=h*(.115+r()*.077), ang=l*TAU/5+a, o=w*(.40+r()*.51);
-        const X=px+Math.cos(ang)*o,Y=py+(r()-.34)*w*.77,Z=pz+Math.sin(ang)*o;
-        const tone=.31+ht*.34+r()*.24;
-        sprig(X,Y-w*.77,Z,w*.93,w*1.75,ang,tone,MAT.treeLeaves);
-        sprig(X,Y-w*.66,Z,w*.76,w*1.50,ang+1.54,tone*.94,MAT.treeLeaves);
+  // Rounded roots and tapered cylindrical trunks leave real gaps between
+  // branches. Separate short hawthorn, broad sycamore and open-grown pine
+  // silhouettes; groups stay outside in-play ground on this links opening.
+  const sceneryRandom=rng(784121);
+  const vine=(a,b,r0,r1,color)=>{
+    const d=b.map((v,k)=>v-a[k]),m=Math.hypot(...d);
+    if(m<.01)return;
+    const A=Math.abs(d[1])<.98*m?[0,1,0]:[1,0,0], d0=d.map(v=>v/m);
+    const cross=(v,w)=>[v[1]*w[2]-v[2]*w[1],v[2]*w[0]-v[0]*w[2],v[0]*w[1]-v[1]*w[0]];
+    const U0=cross(d0,A),un=Math.hypot(...U0),U=U0.map(v=>v/un),V=cross(d0,U),segments=r0>.17?10:7;
+    const get=(p,r,i)=>{const a=i*TAU/segments;return p.map((v,k)=>v+r*(Math.cos(a)*U[k]+Math.sin(a)*V[k]));};
+    const lower=a.map((v,k)=>v-d0[k]*r0*.43),upper=b.map((v,k)=>v+d0[k]*r1*.51);
+    for(let i=0;i<segments;i++)quad(foliage,scaled(color,.94+.11*sceneryRandom()),MAT.bark,get(lower,r0,i),get(lower,r0,i+1),get(upper,r1,i+1),get(upper,r1,i));
+  };
+  function tree(x,z,h,species){
+    const R=sceneryRandom,y=fringe(x,z)[1],lean=h*(.12+R()*.23),side=(R()-.53)*h*.16;
+    const colour=species===2?[.35,.265,.185]:species===1?[.38,.36,.28]:[.30,.277,.206];
+    const radius=h*(species===0?.025:.031),treeMat=species===2?MAT.pine:MAT.treeLeaves;
+    const track=t=>[x+lean*t*t,y+t*h,z+side*t+.22*Math.sin(t*5.7)];
+    let last=track(-.04),lr=radius*1.53;
+    for(let k=1;k<=8;k++){
+      const b=k*.123,p=track(b),w=radius*(.07+.99*Math.pow(1-b,.83));
+      vine(last,p,lr,w,colour);last=p;lr=w;
+    }
+    for(let k=0;k<4;k++){
+      const ang=k*TAU/4+R()*.65,D=h*(.047+R()*.045);
+      const X=x+Math.sin(ang)*D,Z=z+Math.cos(ang)*D;
+      vine(track(.042),[X,fringe(X,Z)[1]-.055,Z],radius*.72,.012,colour);
+    }
+    const crownBase=species===2?.37:species===1?.36:.29,n=species===2?15:13;
+    for(let j=0;j<n;j++){
+      const t=(j+.37+R()*.52)/n;
+      const a=j*2.39996+R()*.57,start=crownBase+t*(.92-crownBase),root=track(start);
+      const frame=species===2?Math.pow(1-t,.80):Math.pow(Math.sin(Math.PI*(.18+t*.82)),.61);
+      const length=(.18+.16*frame)*h*(.76+R()*.48)*(species===0?1.18:1.);
+      const vx=Math.cos(a)*length, vz=Math.sin(a)*length;
+      const end=[root[0]+vx+h*.039,root[1]+h*(species===2?.012+.064*t:.086+.085*R()),root[2]+vz];
+      const elbow=[root[0]+vx*.48,root[1]+h*(species===2?-.032:.042),root[2]+vz*.46];
+      vine(root,elbow,radius*(.40-.26*t),radius*.18,colour);
+      vine(elbow,end,radius*.18,radius*.03,colour);
+      for(let k=0;k<(species===2?5:6);k++){
+        const along=.45+R()*.67,turn=k*2.39996+a, s=h*(species===2?.115:.145)*(.71+R()*.45);
+        const X=elbow[0]+(end[0]-elbow[0])*along+Math.cos(turn)*s*.63;
+        const Y=elbow[1]+(end[1]-elbow[1])*along+R()*s*.61;
+        const Z=elbow[2]+(end[2]-elbow[2])*along+Math.sin(turn)*s*.63;
+        const shade=(species===0?.38:species===1?.46:.28)+t*.19+R()*.18;
+        sprig(X,Y-s*.45,Z,s*1.13,s*(species===2?.85:1.30),turn,shade,treeMat);
+        if(k%2===0)sprig(X,Y-s*.44,Z,s*.92,s*(species===2?.72:1.24),turn+1.57,shade*.88,treeMat);
       }
     }
   }
-
-  // Strand geometry roots into the same surface the ball uses, including at the
-  // burn edge. Small clumps are kept outside the mown playing corridors.
-  for(let i=0;i<2900;i++){
-    const z=-2+r()*384,x=(i%2?-20-r()*58:55+r()*28),s=surface(x,z);
-    if(s!=='rough'&&s!=='heavy'&&s!=='out')continue;
-    if((i%5!==0)&&Math.sin(x*.71+z*.10)+Math.cos(z*.32)<.4)continue;
-    const y=height(x,z)-.014,h=.09+r()*.41,w=.014+r()*.020;
-    for(let j=0;j<4;j++){
-      const a=r()*TAU,dx=Math.sin(a)*w,dz=Math.cos(a)*w;
-      const xx=x+(r()-.5)*.24,zz=z+(r()-.5)*.22,H=h*(.59+r()*.67),lean=H*.28;
-      const c=scaled(mix([.32,.36,.19],[.53,.465,.235],r()),.78+r()*.31);
-      const A=[xx, y+.60*H, zz],B=[xx+lean*.7, y+H, zz+lean];
-      const left=[A[0]-dx*.64,A[1],A[2]-dz*.64],right=[A[0]+dx*.64,A[1],A[2]+dz*.64];
-      reedQuad(c,[xx-dx,y,zz-dz],[xx+dx,y,zz+dz],right,left,H*.15);
-      reedTri(scaled(c,1.13),left,right,B,H*.35);pointFlex([1,2],H*.15);
-      if(i%9===0)tri(foliage,[.62,.525,.30],MAT.foliage,B,[B[0]+.018,B[1]-.02,B[2]-.005],[B[0]+.028,B[1]+.092,B[2]+.025]);
+  for(const [cx,cz,N,spread] of [[-94,26,4,10],[-106,126,5,16],[-121,239,6,16],[-138,341,4,19],[-100,-61,7,30],[12,-70,8,36],[113,-55,5,20],[122,260,5,13]]){
+    for(let i=0;i<N;i++){
+      const a=i*2.39996+sceneryRandom()*.56,d=spread*(.18+sceneryRandom()*.82),x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;
+      const kind=(i+Math.floor(sceneryRandom()*3))%3;
+      tree(x,z,(kind===0?3.2:kind===1?7.0:7.8)+sceneryRandom()*(kind===0?1.85:3.9),kind);
     }
   }
-  // Uneven shoulders collect bent dune grasses into dense overlapping tufts.
-  // Choose only existing rough/out edges; the underlying lie never changes.
-  for(const [cx,cz,rx,rz,count] of [[-13,12,16,19,1140],[16,8,16,12,820],[-22,336,19,23,730],[32,350,18,18,820],[-49,161,22,141,650],[70,215,16,137,720]]){
+
+  function windTuft(x,z,kind,size){
+    const R=sceneryRandom,y=height(x,z)-.028,mat=[MAT.grassCard,MAT.fescue,MAT.heather][kind];
+    const a=R()*TAU,sw=kind===1?.18:kind===2?.27:.22;
+    const h=size*(kind===2?.46:1.),w=size*sw*2.8;
+    const shade=(kind===0?.46:kind===1?.63:.36)+R()*.27;
+    sprig(x,y,z,w,h,a,shade,mat);
+    sprig(x,y,z,w*.93,h*(.78+R()*.28),a+1.49,shade*.91,mat);
+    if(size>.28&&R()<.52)sprig(x+(R()-.5)*size*.48,y,z+(R()-.5)*size*.48,w*.90,h*.87,a+.86,shade*.88,mat);
+  }
+  // Tight bentgrass collars just outside mown edges, followed by golden
+  // windblown fescue, darker reed pockets and patch islands of low heather.
+  // Samples are visual only and never add plants to tee, green, fairway or water.
+  const groundRough=new Set(['rough','heavy','out']);
+  const patches=[[-10.7,14,13,16,1500],[12,7,14,13,980],[-21,338,22,22,1030],[29,355,17,20,1100],
+                 [-46,121,22,111,1330],[65,135,22,122,1420],[-47,265,24,106,1080],[70,290,18,80,900]];
+  for(const [cx,cz,rx,rz,count] of patches){
     for(let i=0;i<count;i++){
-      const x=cx+(2*r()-1)*rx,z=cz+(2*r()-1)*rz;
-      if(Math.hypot((x-cx)/rx,(z-cz)/rz)>.95)continue;
-      if((x-7)**2+(z-353)**2<2.6)continue;
-      const lie=surface(x,z);
-      if(!['rough','heavy','out'].includes(lie))continue;
-      const pocket=Math.sin(x*.84+z*.37)+Math.cos(z*.53-x*.32)+.49*Math.sin(z*.92);
-      if(pocket<.52&&r()<.96)continue;
-      const y=height(x,z)-.06,a=r()*TAU,h=.15+r()*.28,w=.09+r()*.14, shade=.34+r()*.40;
-      sprig(x,y,z,w,h,a,shade,MAT.grassCard);sprig(x,y,z,w*.88,h*.94,a+1.57,shade*.95,MAT.grassCard);
+      const dx=sceneryRandom()*2-1,dz=sceneryRandom()*2-1;
+      if(dx*dx+dz*dz>.98)continue;
+      const x=cx+dx*rx,z=cz+dz*rz,lie=surface(x,z);
+      if(!groundRough.has(lie)||Math.abs(z-burnZ(x))<2.10||(x-7)**2+(z-353)**2<2.4)continue;
+      if(Math.abs(x-(94+3.5*Math.sin(z*.023)))<2.48&&z>19&&z<267)continue;
+      const [wrack,drain]=roughPattern(x,z);
+      const edge=lie==='rough'&&[surface(x-1.6,z),surface(x+1.6,z),surface(x,z+1.6),surface(x,z-1.6)].some(v=>!groundRough.has(v)&&v!=='water');
+      if(edge){
+        if(sceneryRandom()<.32&&wrack>-.52)windTuft(x,z,0,.065+.077*sceneryRandom());
+        continue;
+      }
+      const lush=drain>.22,heather=drain<-.46&&wrack<.32;
+      const kind=heather?2:lush?0:1;
+      if(sceneryRandom()>Math.min(.76,.11+.42*Math.max(0,wrack)+.24*Math.max(0,drain)+.17*Number(heather)))continue;
+      const size=(.16+.33*sceneryRandom())*(lie==='heavy'?1.31:1)*(heather?1.26:1.);
+      windTuft(x,z,kind,size);
+    }
+  }
+  // Wind lays near rough into meandering, overlapping drifts rather than
+  // isolated dots. The cut-out gaps deliberately let the ground show through.
+  for(const [x0,z0,RX,RZ] of [[-12.5,12,6.8,7.0],[12.0,12,5.2,6.9],[-30.5,27,5.7,11.0],[30.5,361,6.7,8.0],[-20.8,349,5.4,11.0]]){
+    for(let i=0;i<38;i++){
+      const a=i*2.39996+sceneryRandom()*.56,d=Math.sqrt(sceneryRandom());
+      const x=x0+Math.cos(a)*RX*d,z=z0+Math.sin(a)*RZ*d;
+      const [wrack,drain]=roughPattern(x,z);
+      if(!groundRough.has(surface(x,z))||wrack+.35*drain<-.22)continue;
+      const kind=drain>.26?0:drain<-.48?2:1, span=.53+.93*sceneryRandom();
+      for(let j=0;j<14;j++){
+        const d=Math.sqrt(sceneryRandom())*span,a=sceneryRandom()*TAU;
+        const X=x+Math.cos(a)*d,Z=z+Math.sin(a)*d*.61;
+        if(!groundRough.has(surface(X,Z))||Math.abs(Z-burnZ(X))<2.1)continue;
+        const h=kind===2?.18+sceneryRandom()*.19:.19+sceneryRandom()*.39;
+        windTuft(X,Z,kind,h);
+      }
+    }
+  }
+  // A distinct thin reed bed runs in intermittent groups along the damp Burn.
+  for(let i=0;i<460;i++){
+    const x=-55+sceneryRandom()*108,dist=(sceneryRandom()<.51?-1:1)*(1.95+sceneryRandom()*.68),z=burnZ(x)+dist;
+    const lie=surface(x,z),[wrack,wetland]=roughPattern(x,z);
+    if(x>37.5&&x<50.5||!groundRough.has(lie)||wetland+wrack<-.03)continue;
+    windTuft(x,z,0,.24+sceneryRandom()*.41);
+  }
+  // Delicate individual bent stalks break the thicker grass silhouettes.
+  for(let i=0;i<1750;i++){
+    const x=i%2?-8-sceneryRandom()*50:14+sceneryRandom()*71,z=sceneryRandom()*379, s=surface(x,z);
+    const [wrack,drain]=roughPattern(x,z);
+    if(!groundRough.has(s)||wrack+drain<-.06)continue;
+    const y=height(x,z)-.013,h=.12+sceneryRandom()*.34,w=.009+sceneryRandom()*.008;
+    for(let j=0;j<3;j++){
+      const a=sceneryRandom()*TAU,dx=Math.sin(a)*w,dz=Math.cos(a)*w;
+      const xx=x+(sceneryRandom()-.5)*.24,zz=z+(sceneryRandom()-.5)*.22,H=h*(.62+sceneryRandom()*.56),lean=H*.36;
+      const c=scaled(mix([.32,.37,.19],[.62,.527,.27],sceneryRandom()),.86+sceneryRandom()*.24);
+      const A=[xx+lean*.42,y+.58*H,zz+.05*H],B=[xx+lean,y+H,zz+.145*H];
+      const left=[A[0]-dx*.55,A[1],A[2]-dz*.55],right=[A[0]+dx*.55,A[1],A[2]+dz*.55];
+      reedQuad(c,[xx-dx,y,zz-dz],[xx+dx,y,zz+dz],right,left,H*.15);
+      reedTri(scaled(c,1.15),left,right,B,H*.35);pointFlex([1,2],H*.15);
     }
   }
 
   // Groomed grass is visible as actual strands only close to the camera.
   // Reserve taller golden blades for outside the evenly clipped tee and green.
-  const stations=[[0,8,15,17,8900],[7,353,16,16,7000],[2,8,8,10,23500],[7,353,7,9,13400]];
+  const stations=[[0,8,15,17,8900],[7,353,16,16,7000],[2,8,8,10,23500],[7,353,7,9,13400],
+                  [-15,12,11,14,6600,true],[15,11,11,14,5400,true],[-20,348,12,12,4600,true],[29,355,11,15,4300,true]];
   for(let z=39;z<328;z+=26)stations.push([16+9*Math.sin(z*.013),z,37,18,390]);
-  for(const [cx,cz,rx,rz,count] of stations){
+  for(const [cx,cz,rx,rz,count,roughOnly=false] of stations){
     for(let i=0;i<count;i++){
       const x=cx+(2*r()-1)*rx,z=cz+(2*r()-1)*rz;
       if(Math.hypot((x-cx)/rx,(z-cz)/rz)>.98)continue;
@@ -302,9 +387,13 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
       const lie=surface(x,z);
       if(lie==='water'||lie==='out')continue;
       const short=['tee','green','fairway'].includes(lie);
+      if(roughOnly&&short)continue;
+      const [wrack,drain]=roughOnly?roughPattern(x,z):[0,0];
       const damp=Math.sin(x*.72+z*.37)+Math.cos(z*.54-x*.21);
-      const y=height(x,z)-.008,h=(.016+r()*.027)*(short?1:2.34),w=.0031+r()*.0041;
-      const c=scaled(mix(short?[.274,.367,.148]:[.394,.405,.173],short?[.404,.463,.219]:[.631,.523,.247],r()),.78+r()*.36);
+      const y=height(x,z)-.008,h=(.016+r()*.027)*(short?1:2.06+.39*Math.max(0,wrack)),w=.0031+r()*.0041;
+      const dark=short?[.274,.367,.148]:drain>.22?[.294,.346,.152]:[.361,.350,.152];
+      const sun=short?[.404,.463,.219]:drain>.22?[.432,.439,.221]:[.608,.511,.241];
+      const c=scaled(mix(dark,sun,r()),.78+r()*.36);
       if(damp<-.3&&r()<.32)continue;
       for(let j=0;j<2;j++){
         const a=r()*TAU,dx=Math.sin(a)*w,dz=Math.cos(a)*w;

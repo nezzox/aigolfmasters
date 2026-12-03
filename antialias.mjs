@@ -1,4 +1,4 @@
-// Edge resolve adapted from Dangerous Waters. Only the 3D canvas is filtered.
+// Edge resolve adapted from Dangerous Waters. Keep low-contrast surface detail intact.
 export const vertex=`#version 300 es
 precision highp float;
 out vec2 uv;
@@ -13,13 +13,17 @@ vec3 nw=texture(image,uv+vec2(-1.,-1.)*pixel).rgb,ne=texture(image,uv+vec2(1.,-1
 vec3 sw=texture(image,uv+vec2(-1.,1.)*pixel).rgb,se=texture(image,uv+pixel).rgb;
 float m=luma(c),a=luma(nw),b=luma(ne),d=luma(sw),e=luma(se);
 float lo=min(m,min(min(a,b),min(d,e))),hi=max(m,max(max(a,b),max(d,e)));
-if(hi-lo<max(.045,hi*.16)){color=vec4(c,1.);return;}
+float contrast=hi-lo;
+float edge=smoothstep(max(.061,hi*.15),max(.145,hi*.28),contrast);
+float fine=clamp((m-.25*(a+b+d+e))*.25,-.021,.021)*smoothstep(.013,.041,contrast);
+vec3 crisp=c+vec3(clamp(fine,lo-m,hi-m));
+if(edge<.015){color=vec4(crisp,1.);return;}
 vec2 dir=vec2(-((a+b)-(d+e)),(a+d)-(b+e));
 float reduce=max((a+b+d+e)*.03125,.0078125);
 dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+reduce),vec2(-4.),vec2(4.))*pixel;
 vec3 narrow=.5*(texture(image,uv-dir/6.).rgb+texture(image,uv+dir/6.).rgb);
 vec3 wide=narrow*.5+.25*(texture(image,uv-dir*.5).rgb+texture(image,uv+dir*.5).rgb);
-float w=luma(wide);color=vec4(mix(c,w<lo||w>hi?narrow:wide,.65),1.);}`;
+float w=luma(wide);color=vec4(mix(crisp,w<lo||w>hi?narrow:wide,edge*.38),1.);}`;
 export function createAntialias(gl,makeProgram){
  const p=makeProgram(gl,vertex,fragment),tex=gl.createTexture(),vao=gl.createVertexArray();
  const image=gl.getUniformLocation(p,'image'),pixel=gl.getUniformLocation(p,'pixel');

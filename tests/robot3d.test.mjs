@@ -19,7 +19,7 @@ for(const swingClub of ['full','putt']){
    near(len(p.arms[0].hand,p.arms[1].hand),.09);
    for(const a of p.arms){
     near(len(a.shoulder,a.elbow),.365);
-    near(len(a.elbow,a.hand),.355);
+    near(len(a.elbow,a.wrist),.355);
    }
    for(let j=0;j<2;j++){
     near(p.legs[j].toe[0],base.legs[j].toe[0]);near(p.legs[j].toe[2],base.legs[j].toe[2]);
@@ -53,6 +53,37 @@ test('clubface stays orthogonal and turns without snapping through the whole swi
   }
   const impact=robotPose({...scene,swingClub,swingProgress:SWING_IMPACT});
   assert.ok(dot(impact.clubFace,impact.f)>.998);
+ }
+});
+test('preload shifts weight before takeaway and momentum settles after release',()=>{
+ const at=t=>robotPose({...scene,swingProgress:t});
+ const address=at(0),press=at(.057),takeaway=at(.22),wrap=at(.90),hold=at(1);
+ assert.ok(dot(press.grip,address.f)>dot(address.grip,address.f)+.015);
+ assert.ok(dot(takeaway.grip,address.f)<dot(press.grip,address.f)-.22);
+ assert.ok(dot(press.hip,address.f)>dot(address.hip,address.f)+.02);
+ assert.ok(len(wrap.grip,hold.grip)>.02);
+ assert.ok(len(at(.999).grip,hold.grip)<.00015);
+ assert.ok(len(at(.999).chest,hold.chest)<.00015);
+});
+test('strike does not reset body velocity or jerk hands and club across the ball',()=>{
+ const dt=.00025, at=t=>robotPose({...scene,swingProgress:t});
+ const diff=(a,b)=>a.map((v,i)=>v-b[i]);
+ const accel=(a,b,c)=>diff(diff(c,b),diff(b,a)).map(v=>v/(dt*dt));
+ for(const get of [p=>p.clubHead,p=>p.grip,p=>p.chest]){
+  const ts=[-2,-1,0,1,2].map(n=>get(at(SWING_IMPACT+n*dt)));
+  const left=accel(...ts.slice(0,3)),right=accel(...ts.slice(2));
+  assert.ok(len(left,right)<Math.max(3,Math.hypot(...left)*.07));
+ }
+ let previous;
+ for(let i=0;i<=1500;i++){
+  const p=at(i/1500);
+  if(previous)assert.ok(len(previous.clubFace,p.clubFace)<.040);
+  for(const a of p.arms){
+    near(dot(a.palm,p.shaft),0);
+    near(dot(a.palm,p.clubSide),Math.cos(1.64));
+    near(len(a.wrist,a.hand),.018);
+  }
+  previous=p;
  }
 });
 test('impact follows a leading hip shift and a descending shaft release; address is behind ball',()=>{

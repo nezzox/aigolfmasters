@@ -19,22 +19,24 @@ const turn=x=>[Math.sin(x),0,Math.cos(x)];
 // to set while the player's center has already started back towards the pin.
 const full=[
  [0,[-.464,.940,-.087],[.464,-.883,.011],-.025],
- [.10,[-.468,.937,-.111],[.457,-.882,-.085],-.035],
+ [.057,[-.468,.934,-.066],[.465,-.873,-.027],-.039],
+ [.127,[-.471,.939,-.142],[.455,-.877,-.128],-.11],
  [.241,[-.480,1.023,-.356],[.36,-.63,-.69],-.39],
  [.345,[-.567,1.310,-.510],[.03,.04,-1],-.75],
- [.418,[-.681,1.520,-.500],[-.28,.84,-.43],-.96],
- [.485,[-.782,1.653,-.401],[-.52,.42,.71],-1.10],
- [.518,[-.796,1.665,-.391],[-.56,.36,.72],-1.16],
- [.560,[-.750,1.561,-.464],[-.56,.75,.35],-1.08],
+ [.418,[-.681,1.520,-.500],[-.28,.84,-.39],-.90],
+ [.485,[-.782,1.653,-.401],[-.49,.53,.67],-1.07],
+ [.518,[-.796,1.665,-.391],[-.55,.47,.70],-1.10],
+ [.560,[-.750,1.561,-.464],[-.54,.75,.39],-1.05],
  [.587,[-.693,1.440,-.475],[-.29,.89,-.35],-.94],
  [.620,[-.552,1.236,-.408],[.19,.33,-.92],-.76],
- [.645,[-.483,1.027,-.272],[.43,-.50,-.74],-.36],
+ [.645,[-.484,1.023,-.236],[.43,-.46,-.73],-.32],
  [SWING_IMPACT,[-.492,.916,.023],[.492,-.861,-.023],0],
  [.708,[-.420,1.044,.250],[.45,-.58,.65],.48],
  [.761,[-.540,1.382,.484],[.30,.50,.81],.88],
  [.822,[-.747,1.649,.507],[-.13,.91,.40],1.29],
- [.897,[-.901,1.641,.352],[-.65,.71,-.27],1.81],
- [1,[-.923,1.577,.286],[-.75,.42,-.50],2.08]
+ [.890,[-.904,1.651,.363],[-.65,.68,-.31],1.82],
+ [.952,[-.931,1.595,.291],[-.79,.44,-.48],2.04],
+ [1,[-.927,1.576,.289],[-.76,.41,-.49],2.00]
 ];
 const putt=[
  [0,[-.463,.864,-.043],[.463,-.809,-.016],0],
@@ -46,34 +48,56 @@ const putt=[
  [1,[-.465,.890,.217],[.460,-.744,.326],.034]
 ];
 const hipKeys=[
- [0,.015,0,0],[.28,.24,-.064,-.021],[.47,.56,-.094,-.046],[.515,.47,-.067,-.050],
+ [0,.015,0,0],[.067,-.022,.031,-.010],[.161,.126,-.040,-.010],[.28,.24,-.064,-.021],[.47,.56,-.094,-.046],[.515,.47,-.067,-.050],
  [.571,.16,-.007,-.048],[.617,-.21,.058,-.017],[.67,-.55,.114,.021],
  [.768,-.97,.146,.039],[.89,-1.23,.158,.056],[1,-1.18,.151,.050]
 ];
 const chestKeys=[
- [0,.012,0,0],[.28,.43,-.034,-.012],[.475,1.12,-.111,-.024],[.523,1.18,-.116,-.024],
+ [0,.012,0,0],[.078,.049,-.015,-.017],[.28,.43,-.034,-.012],[.475,1.12,-.111,-.024],[.523,1.18,-.116,-.024],
  [.576,.98,-.096,-.015],[.625,.52,-.046,-.017],[.67,-.13,.050,-.012],
- [.751,-.89,.143,.045],[.86,-1.57,.156,.121],[.94,-1.65,.175,.146],[1,-1.60,.172,.143]
+ [.751,-.89,.143,.050],[.86,-1.57,.156,.121],[.936,-1.67,.175,.147],[1,-1.62,.165,.135]
 ];
 
-function segment(keys,t){
- let i=0;
- while(i<keys.length-2&&t>keys[i+1][0])i++;
- return [i,sat((t-keys[i][0])/(keys[i+1][0]-keys[i][0]))];
-}
-// Use monotone component slopes, with flat tangents on direction changes.
-function spline(keys,t,v){
- const [i,s]=segment(keys,t), j=i+1, a=v(keys[i]), b=v(keys[j]), dt=keys[j][0]-keys[i][0];
- const slope=(k,n)=>{
-  if(k===0||k===keys.length-1)return 0;
-  const d0=(v(keys[k])[n]-v(keys[k-1])[n])/(keys[k][0]-keys[k-1][0]);
-  const d1=(v(keys[k+1])[n]-v(keys[k])[n])/(keys[k+1][0]-keys[k][0]);
-  return d0*d1>0?2*d0*d1/(d0+d1):0;
+// A velocity-clamped cubic fits the poses with continuous acceleration. It
+// does not brake x, y and z independently each time a joint changes direction.
+function motionCurve(keys,values){
+ const times=keys.map(k=>k[0]), rows=keys.map(values),n=rows.length,last=n-1;
+ const dt=times.slice(1).map((t,i)=>t-times[i]);
+ const second=rows[0].map((_,axis)=>{
+   const diag=Array(n), rhs=Array(n);
+   for(let i=0;i<n;i++){
+     const a=dt[i-1]??0,b=dt[i]??0;
+     const previous=a?(rows[i][axis]-rows[i-1][axis])/a:0;
+     const next=b?(rows[i+1][axis]-rows[i][axis])/b:0;
+     const w=i?a/diag[i-1]:0;
+     diag[i]=2*(a+b)-w*a;
+     rhs[i]=6*(next-previous)-(i?w*rhs[i-1]:0);
+   }
+   const out=Array(n);
+   for(let i=last;i>=0;i--)out[i]=(rhs[i]-(i<last?dt[i]*out[i+1]:0))/diag[i];
+   return out;
+ });
+ return t=>{
+   if(t<=0)return rows[0];
+   if(t>=1)return rows[last];
+   let i=0;
+   while(i<last-1&&t>times[i+1])i++;
+   const b=sat((t-times[i])/dt[i]),a=1-b,weight=dt[i]**2/6;
+   return rows[i].map((v,j)=>a*v+b*rows[i+1][j]+weight*((a*a*a-a)*second[j][i]+(b*b*b-b)*second[j][i+1]));
  };
- const s2=s*s,s3=s2*s;
- return a.map((q,n)=>(2*s3-3*s2+1)*q+(s3-2*s2+s)*dt*slope(i,n)+(-2*s3+3*s2)*b[n]+(s3-s2)*dt*slope(j,n));
 }
-const smooth=(a,b,t)=>{const s=sat((t-a)/(b-a));return s*s*(3-2*s);};
+const smooth=(a,b,t)=>{
+ const x=sat((t-a)/(b-a));
+ return x*x*x*(x*(x*6-15)+10);
+};
+const hips=motionCurve(hipKeys,k=>k.slice(1)),chestMotion=motionCurve(chestKeys,k=>k.slice(1));
+const balance=motionCurve([
+ // Pelvis depth, chest depth, shaft-side shoulder tilt, head counter-rotation.
+ [0,0,0,.018,0],[.073,.016,.006,.035,.004],[.241,-.012,-.018,-.13,.027],
+ [.475,-.020,-.022,-.237,.061],[.542,-.012,-.007,-.191,.062],[.610,.017,.007,-.041,.033],
+ [.67,.037,.014,.142,.006],[.752,.018,-.041,.198,.001],[.84,-.016,-.140,.092,-.008],
+ [.923,-.030,-.203,-.038,-.014],[1,-.016,-.186,-.017,-.008]
+],k=>k.slice(1));
 function joint(a,b,hint,l1,l2){
  const delta=sub(b,a),line=unit(delta,[1,0,0]),reach=length(delta);
  // Actual geometric two-bone solution. The tiny resilience allowance at
@@ -94,20 +118,22 @@ function twist(v,axis,a){
 
 // Parallel-transport the face around the actual swing path. Reconstructing it
 // directly from aim crosses a singularity when the shaft lines up with aim.
-const shaftAt=(keys,t)=>unit(spline(keys,t,k=>k[2]),[0,-1,0]);
+
 function transport(side,a,b){
  const axis=cross(a,b), turning=length(axis);
  return turning<EPS?side:twist(side,mul(axis,1/turning),Math.atan2(turning,dot(a,b)));
 }
 function clubTrack(keys){
  const impact=keys.find(k=>k[0]===SWING_IMPACT)[2],count=200,mid=Math.round(SWING_IMPACT*count);
- const shafts=Array.from({length:count+1},(_,i)=>shaftAt(keys,i/count));
+ const points=motionCurve(keys,k=>[...k[1],...k[2],k[3]]);
+ const shaftAt=t=>unit(points(t).slice(3,6),[0,-1,0]);
+ const shafts=Array.from({length:count+1},(_,i)=>shaftAt(i/count));
  const sides=Array(count+1);
  sides[mid]=unit(cross(mul(shafts[mid],-1),[0,0,1]),[1,0,0]);
  for(const step of [-1,1]){
    for(let i=mid+step;i>=0&&i<=count;i+=step)sides[i]=transport(sides[i-step],shafts[i-step],shafts[i]);
  }
- return {impact,count,shafts,sides};
+ return {impact,count,shafts,sides,points};
 }
 const driverTrack=clubTrack(full),putterTrack=clubTrack(putt);
 
@@ -118,49 +144,65 @@ export function robotPose({robot,aim,swingProgress=0,swingClub='full',studio=fal
  const y0=height(...robot),base=[robot[0],y0,robot[1]];
  const at=(x,y,z)=>add(base,add(mul(xAxis,x),add(mul(up,y),mul(f,z))));
  const vec=v=>add(mul(xAxis,v[0]),add(mul(up,v[1]),mul(f,v[2])));
- const key=isPutt?putt:full;
- const grip=at(...spline(key,t,k=>k[1]));
  const track=isPutt?putterTrack:driverTrack;
- const localShaft=shaftAt(key,t),shaft=vec(localShaft),shaftLength=length(track.impact);
+ const samplePose=track.points(t);
+ const grip=at(samplePose[0],samplePose[1],samplePose[2]);
+ const localShaft=unit(samplePose.slice(3,6),[0,-1,0]),shaft=vec(localShaft),shaftLength=length(track.impact);
  const clubHead=add(grip,mul(shaft,shaftLength));
  const clubUp=mul(shaft,-1),sample=Math.round(t*track.count);
  const neutralSide=transport(track.sides[sample],track.shafts[sample],localShaft);
- const clubSide=vec(twist(neutralSide,mul(localShaft,-1),spline(key,t,k=>[k[3]])[0]));
+ const clubSide=vec(twist(neutralSide,mul(localShaft,-1),samplePose[6]));
  const clubFace=cross(clubSide,clubUp);
- const [hipYaw,hipZ,hipY]=isPutt?[.014,.016*Math.sin((t-.67)*2),0]:spline(hipKeys,t,k=>k.slice(1));
- const [chestYaw,chestZ,chestY]=isPutt?[.082*Math.sin((t-.67)*4),.034*Math.sin((t-.67)*3),.007]:spline(chestKeys,t,k=>k.slice(1));
+ const stroke=samplePose[2]+.043;
+ const [hipYaw,hipZ,hipY]=isPutt?[.014,.009*stroke,0]:hips(t);
+ const [chestYaw,chestZ,chestY]=isPutt?[.36*stroke,.109*stroke,.007]:chestMotion(t);
+ const [hipDepth,chestDepth,shoulderPitch,headCounter]=isPutt?[0,0,.29*stroke,0]:balance(t);
  const hipLine=vec(turn(hipYaw)),chestLine=vec(turn(chestYaw));
- const hip=studio?at(-.77,.91,0):at(-.825+(isPutt?0:.044*smooth(.51,.68,t)-.051*smooth(.72,1,t)),.874+hipY,hipZ);
- const chest=studio?at(-.76,1.395,0):at(-.630-(isPutt?0:.183*smooth(.70,1,t)),1.348+chestY,chestZ);
+ const hip=studio?at(-.77,.91,0):at(-.825+hipDepth,.874+hipY,hipZ);
+ const chest=studio?at(-.76,1.395,0):at(-.630+chestDepth,1.348+chestY,chestZ);
  const torsoUp=unit(sub(chest,hip)),hipFront=unit(cross(up,hipLine),xAxis);
- const shoulderPitch=isPutt?.10*Math.sin((t-SWING_IMPACT)*5):-.21*smooth(.13,.46,t)+.39*smooth(.53,.71,t)-.23*smooth(.76,.97,t);
  const shoulderLine=unit(add(chestLine,mul(up,shoulderPitch)));
  const torsoSide=unit(reject(shoulderLine,torsoUp),f);
  const torsoFront=unit(cross(torsoUp,torsoSide),xAxis);
  const neck=add(chest,mul(torsoUp,.179));
- const head=add(neck,add(mul(up,.110),mul(xAxis,.018)));
+ const head=add(neck,add(mul(up,.110),add(mul(xAxis,.018),mul(f,headCounter))));
  const tracking=at(.04,.053,.035);
- const gaze=studio?vec([.998,.043,.039]):unit(lerp(unit(sub(tracking,head)),vec([.50,-.015,.82]),isPutt?smooth(.77,1,t)*.35:smooth(.695,.94,t)));
+ const eyesDown=unit(sub(tracking,head));
+ const lookDelay=isPutt?smooth(.78,1,t)*.34:smooth(.715,1,t);
+ const eyesUp=vec([.41,.054,.91]);
+ // The neck follows the shot separately from the shoulder turn. Interpolate
+ // a rotation, not a straight normalized blend, to avoid a fast head snap.
+ const viewAxis=unit(cross(eyesDown,eyesUp),xAxis);
+ const gaze=studio?unit(vec([.998,.043,.039])):twist(eyesDown,viewAxis,
+  lookDelay*Math.atan2(length(cross(eyesDown,eyesUp)),dot(eyesDown,eyesUp)));
  const headSide=unit(cross(gaze,up),f);
  const headUp=unit(cross(headSide,gaze),up);
  const stance=isPutt?.234:.266, footGround=studio?height:groundHeight;
  const arms=[],legs=[];
  for(const sign of [1,-1]){
-   const sb=add(chest,add(mul(torsoSide,sign*.205),mul(torsoUp,.019)));
+   const carry=isPutt||studio?0:smooth(.12,.44,t)*(1-smooth(.53,.70,t));
+   const crossOver=isPutt||studio?0:smooth(.686,.86,t);
+   // Shoulder blades slide independently as the lead arm crosses the chest,
+   // then trade places after release instead of moving as a rigid crossbar.
+   const glide=sign===1?.021*carry-.014*crossOver:-.012*carry+.027*crossOver;
+   const sb=add(chest,add(mul(torsoSide,sign*(.205-.007*carry)),add(mul(torsoUp,.019+.009*carry),mul(torsoFront,glide))));
    const hand=studio?at(-.697,.78,sign*.282):add(grip,mul(shaft,sign===1?-.039:.051));
-   const folded=isPutt?0:smooth(.19,.39,t)*(1-smooth(.62,.74,t));
-   const pole=add(mul(torsoSide,sign*(sign===1?.28:.78)),mul(torsoFront,sign===1?.14+.08*folded:-.23-.23*folded));
-   const eb=joint(sb,hand,add(pole,mul(up,sign===1?-.64:-.53)),.365,.355);
-   arms.push({shoulder:sb,elbow:eb,hand});
+   const palm=studio?xAxis:twist(clubSide,shaft,sign===1?1.64:-1.64);
+   const wrist=studio?hand:add(hand,mul(palm,.018));
+   const pole=add(mul(torsoSide,sign*(sign===1?.34-.13*carry:.72-.17*carry)),
+     mul(torsoFront,sign===1?.14+.08*carry-.18*crossOver:-.20-.21*carry+.21*crossOver));
+   const eb=joint(sb,wrist,add(pole,mul(up,sign===1?-.66+.16*crossOver:-.55-.18*carry)),.365,.355);
+   arms.push({shoulder:sb,elbow:eb,hand,wrist,palm});
    const toe=at(studio?-.688:-.674,0,(studio?.189:stance)*sign);
    toe[1]=footGround(toe[0],toe[2])+.055;
-   const lift=sign===1||isPutt?0:.214*smooth(.565,.88,t);
-   const roll=sign===1||isPutt?0:.52*smooth(.635,.97,t);
+   const lift=sign===1||isPutt||studio?0:.224*smooth(.593,.865,t)-.014*smooth(.899,1,t);
+   const roll=sign===1||isPutt||studio?0:.548*smooth(.624,.935,t);
    const heel=add(toe,vec([-.229*Math.cos(roll),0,-.229*Math.sin(roll)]));
    heel[1]=footGround(heel[0],heel[2])+.062+lift;
    const ankle=add(lerp(toe,heel,.61),mul(up,.076));
    const socket=add(hip,mul(hipLine,sign*.119));
-   const knee=joint(socket,ankle,add(mul(xAxis,1),mul(f,sign*.31)),.413,.414);
+   const kneeTurn=isPutt||studio?0:(sign===1?.21:.50)*smooth(.58,.88,t);
+   const knee=joint(socket,ankle,add(mul(xAxis,1),mul(f,sign*.31+kneeTurn)),.413,.414);
    legs.push({hip:socket,knee,ankle,heel,toe});
  }
  return {grip,shaft,shaftLength,clubHead,hip,chest,neck,head,arms,legs,
@@ -386,21 +428,20 @@ export function drawRobot(arr,state,{tri,triSurface}){
    bubble(u,[0,.031,.011],[.055,.111,.051+tr],armShell,8,14,.83);
    traced([[0,-.142,.077],[.016,-.095,.087],[.025,-.054,.084],[.029,-.021,.074]]
      .map(k=>offset(u,...k)),.0030,trimArm);
-   const elbowAxis=unit(cross(sub(a.elbow,a.shoulder),sub(a.hand,a.elbow)),p.torsoSide);
+   const elbowAxis=unit(cross(sub(a.elbow,a.shoulder),sub(a.wrist,a.elbow)),p.torsoSide);
    gear(a.elbow,elbowAxis,.056,.046);
-   const v=bone(a.elbow,a.hand,unit(add(mul(p.torsoSide,sign),mul(p.torsoFront,.43))));
-   stem(a.elbow,a.hand,.039,.027,seal,9,'rubber');
+   const v=bone(a.elbow,a.wrist,unit(add(mul(p.torsoSide,sign),mul(p.torsoFront,.43))));
+   stem(a.elbow,a.wrist,.039,.027,seal,9,'rubber');
    bubble(v,[0,-.026,.039],[.060+tr,.126,.046+as.profile*.0014],armShell,11,18,.69,'ceramic');
    traced([[.014,-.086,.086],[.023,-.067,.090],[.024,.028,.080],[.014,.055,.073]]
      .map(k=>offset(v,...k)),.0031,trimArm);
    const status=offset(v,.013,-.064,.092),statusEnd=offset(v,.014,-.034,.093);
    stem(status,statusEnd,.0024,.0024,glow,6,'emissive');
-   stem(lerp(a.elbow,a.hand,.83),lerp(a.elbow,a.hand,.95),.038,.033,darkMetal,12);
+   stem(lerp(a.elbow,a.wrist,.83),lerp(a.elbow,a.wrist,.95),.038,.033,darkMetal,12);
    // Both hands physically wrap around the same handle. Keep the four
    // articulated knuckles and opposed thumb guided by the forearm direction.
-   const radial=unit(reject(sub(a.elbow,a.hand),p.shaft),p.clubSide);
-   const palmAxis=state.studio?unit(sub(a.hand,a.elbow)):p.shaft;
-   const palmFront=state.studio?unit(reject(p.xAxis,palmAxis),p.clubSide):radial;
+   const palmAxis=state.studio?unit(sub(a.wrist,a.elbow)):p.shaft;
+   const palmFront=state.studio?unit(reject(p.xAxis,palmAxis),p.clubSide):a.palm;
    const across=unit(cross(palmFront,palmAxis),p.clubFace);
    const handF=[a.hand,across,palmAxis,palmFront];
    bubble(handF,[0,.002,.025],[.025,.035,.021],seal,7,12,.72,'rubber');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ballSphere,visibleBallRadius} from '../ball3d.mjs';
+import {ballSphere,visibleBallRadius,ballRotationTrack,interpolatedBallRotation} from '../ball3d.mjs';
 
 test('golf ball is a closed outward-facing sphere with multiple latitude bands',()=>{
  const verts=ballSphere();
@@ -25,4 +25,12 @@ test('readability scale is bounded and does not change the shot data',()=>{
  assert.equal(visibleBallRadius(100,'plan'),.048);
  assert(visibleBallRadius(6,'flight')<visibleBallRadius(10,'flight'));
  assert.equal(visibleBallRadius(100,'flight'),.075);
+});
+
+test('putt paint rolls forward, stays unit length and freezes at rest',()=>{
+ const path=[{x:0,z:0},{x:0,z:.021,phase:'roll'},{x:0,z:.042,phase:'roll'},{x:0,z:.042,phase:'rest'}];
+ const track=ballRotationTrack(path);
+ assert(track[1][0]>0);assert(track[2][0]>track[1][0]);
+ assert.deepEqual(track[2],track[3]);
+ assert(Math.abs(Math.hypot(...interpolatedBallRotation(track,1,.43))-1)<1e-12);
 });
