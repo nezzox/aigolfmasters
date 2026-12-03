@@ -36,7 +36,7 @@ h1 em{font-size:.5em;display:inline-block;font-weight:400;letter-spacing:-.035em
 .glass{background:#122920b5;color:var(--cream);border-color:#e4ead479}
 .small{padding:4px 8px;font-size:.68rem}
 .weather-bar{padding:6px 8px;border:1px solid #c1ceb84d;border-radius:7px;width:fit-content;background:#0f231bb9;color:#f1f3df;font-size:.68rem;gap:5px 8px}
-.weather-bar label{font-size:.6rem;letter-spacing:.1em;font-weight:750}.weather-bar select{color:#eef2d8;background:#223a2d;border:1px solid #859b80;border-radius:4px;padding:2px 4px;max-width:122px}
+.map-weather,.aim-hint{font-size:.7rem;line-height:1.28;color:#324b40}.map-weather{font-weight:700;min-height:.9rem}.aim-hint{margin-top:-2px}
 .weather-bar button{color:#e6edba}
 #weather-text{white-space:nowrap}
 .terrain-credit{color:#e1eade;font-size:.57rem;letter-spacing:.085em;text-shadow:0 2px 6px #101e17b5}
@@ -48,7 +48,7 @@ h1 em{font-size:.5em;display:inline-block;font-weight:400;letter-spacing:-.035em
 #map{display:block;width:100%;height:clamp(120px,38vh,350px);cursor:crosshair;touch-action:none}
 .legend{display:flex;justify-content:center;gap:16px;padding:5px 0;font-size:.63rem;color:#364d3e}
 .legend i{display:inline-block;margin-right:4px;width:7px;height:7px;border-radius:50%;vertical-align:0}
-.legend-ball{background:#253d2f}.legend-carry{background:#a14d37}.legend-stop{border:1px solid #a14d37}
+.legend-ball{background:#253d2f}.legend-carry{background:#a14d37}.legend-stop{border:1px solid #215c6b}
 .plan-controls{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:7px 0 5px;display:grid;grid-template-columns:1fr 1fr;gap:5px 14px}
 .club-label{grid-column:span 2;display:flex;align-items:center;justify-content:space-between;gap:6px}
 .club-label span,.range-label>span{font-size:.64rem;letter-spacing:.1em;font-weight:800}.club-label select{background:#f8f2de;color:#20392b;border:1px solid var(--line);border-radius:4px;padding:3px 7px;font-size:.8rem;min-width:60%}
@@ -97,7 +97,6 @@ dialog::backdrop{background:#10241c9e;backdrop-filter:blur(4px)}
 @media(max-width:500px){
  .scene-hud{width:calc(100% - 2*var(--left))}
  .scene-bottom{max-width:100%}.scene-bottom small{font-size:.62rem}
- .weather-bar label{display:none}
 }
 @media(max-width:385px){
  .build-grid{grid-template-columns:1fr}.portrait{grid-row:auto;min-height:75px}.portrait canvas{height:124px}.skills{grid-column:auto}.build-footer>span{font-size:.62rem}

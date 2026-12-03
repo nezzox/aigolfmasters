@@ -11,7 +11,7 @@ test('start allocation has exactly 50 integer steps',()=>{
 test('course positions have plausible surfaces',()=>{
  assert.equal(surface(...tee),'tee'); assert.equal(surface(...pin),'green'); assert.equal(surface(0,burnZ(0)),'water');assert.equal(surface(12,168),'fairway');assert(Number.isFinite(height(...pin)));
 });
-test('target is constrained by club, skill, wind and curve',()=>{
+test('aim range is constrained by club, skill and curve',()=>{
  const l=maxCarry(tee,clubs[0],skills,calm,0);
  assert(Math.abs(limitTarget(tee,[0,700],l)[1]-tee[1]-l)<1e-8);
  assert(maxCarry(tee,clubs[0],skills,calm,45)<l);

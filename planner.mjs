@@ -15,10 +15,10 @@ export function planner(canvas){
  const screen=e=>{
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
- function draw({from,target,max,curve,shot,actual,enabled,green=false,putting=false,zoomLevel=1,centre=null}){
+ function draw({from,target,max,curve,shot,actual,enabled,hasAim=true,green=false,putting=false,zoomLevel=1,centre=null}){
    const w=canvas.width,h=canvas.height,dyke=!currentHole.hasBurn;
    const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||green;
-   const zoom=green?Math.max(.82,dist*.72+.35)/zoomLevel:near?Math.max(14,dist*1.15):0;
+   const zoom=green?Math.max(.92,dist*1.08+.55)/zoomLevel:near?Math.max(14,dist*1.15):0;
    const xMid=centre?.[0]??(near?(from[0]+pin[0])/2:6),zMid=centre?.[1]??(near?(from[1]+pin[1])/2:dyke?219:181);
    const zoomKey=[currentHole.number,w,h,zoom,xMid,zMid,green].join(',');
    if(zoomKey!==key){
@@ -96,11 +96,19 @@ export function planner(canvas){
    }
    if(enabled){
      if(!green){ctx.beginPath();ctx.arc(...tx(from),max*scale,0,Math.PI*2);ctx.strokeStyle='#778669';ctx.lineWidth=1;ctx.setLineDash([3,5]);ctx.stroke();ctx.setLineDash([]);}
+   }
+   if(enabled&&hasAim){
      const landing=tx(target);
      if(shot){
-       const end=tx(shot.end);
-       ctx.strokeStyle='#aa6848';ctx.lineWidth=1.3;ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(...landing);ctx.lineTo(...end);ctx.stroke();ctx.setLineDash([]);
-       dot(shot.end,4,'#954834');
+       ctx.strokeStyle='#215c6b';ctx.lineWidth=1.45;ctx.setLineDash([4,3]);ctx.beginPath();
+       ctx.moveTo(...tx(from));
+       const landingFrame=shot.frames.findIndex(f=>f.phase==='contact');
+       const stop=landingFrame>=0?landingFrame:shot.frames.length-1;
+       for(let i=3;i<stop;i+=3){const f=shot.frames[i];ctx.lineTo(...tx([f.x,f.z]));}
+       ctx.lineTo(...tx(shot.landing));ctx.stroke();
+       ctx.beginPath();ctx.moveTo(...tx(shot.landing));ctx.lineTo(...tx(shot.result==='water'||shot.result==='out'?shot.landing:shot.end));ctx.stroke();ctx.setLineDash([]);
+       dot(shot.landing,3.8,'#215c6b',shot.result==='water'||shot.result==='out'?'#d99252':'#f3e5cd');
+       if(shot.result==='stopped')dot(shot.end,3,'#215c6b');
      }
      let reach=Math.hypot(target[0]-from[0],target[1]-from[1]);
      ctx.beginPath();ctx.moveTo(...tx(from));

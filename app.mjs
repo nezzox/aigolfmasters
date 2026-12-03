@@ -1,4 +1,4 @@
-import {tee,pin,height,surface,burnZ,currentHole,selectHole} from './course.mjs';
+import {tee,pin,height,surface,currentHole,selectHole} from './course.mjs';
 import {clubs,skillNames,validBuild,maxCarry,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs';
 import {view3d} from './view3d.mjs';
 import {robotStudio} from './robot-studio.mjs';
@@ -8,24 +8,21 @@ import {createGolfAudio} from './audio.mjs';
 import {ballRotationTrack,interpolatedBallRotation,STILL_BALL} from './ball3d.mjs';
 
 import {holeResult,roundTotal,scoreLabel} from './round.mjs';
+import {weatherAt,windRead} from './weather.mjs';
 
 const $=id=>document.getElementById(id);
-const ui=Object.fromEntries(['scene','map','view-label','scene-title','scene-detail','skip-fly','replay-fly','fatal','weather','weather-text','open-build','club','curve','spin','curve-value','spin-value','yards','lie','swing','strokes','build','close-build','portrait','parts','skills','steps-left','balance','robot-form','start','result','rating','result-line','purse','again','shot-planner','fullscreen','sound','green-tools','zoom-in','zoom-out','zoom-fit','zoom-value','putt-tools','pace','pace-value','green-read','aim-legend','rest-legend','main-menu','open-menu','menu-home','menu-single','menu-multiplayer','menu-shop','menu-skills','menu-panel-multiplayer','menu-panel-shop','menu-panel-skills','menu-workshop','menu-close','hole-card','hole-par','hole-length','hole-icon','hole-sketch','round-score','result-kicker'].map(id=>[id,$(id)]));
+const ui=Object.fromEntries(['scene','map','view-label','scene-title','scene-detail','skip-fly','replay-fly','fatal','weather-bar','map-weather','weather-text','open-build','club','curve','spin','curve-value','spin-value','yards','lie','swing','strokes','build','close-build','portrait','parts','skills','steps-left','balance','robot-form','start','result','rating','result-line','purse','again','shot-planner','fullscreen','sound','green-tools','zoom-in','zoom-out','zoom-fit','zoom-value','putt-tools','pace','pace-value','green-read','aim-legend','rest-legend','aim-hint','main-menu','open-menu','menu-home','menu-single','menu-multiplayer','menu-shop','menu-skills','menu-panel-multiplayer','menu-panel-shop','menu-panel-skills','menu-workshop','menu-close','hole-card','hole-par','hole-length','hole-icon','hole-sketch','round-score','result-kicker'].map(id=>[id,$(id)]));
 const cl=(n,a,b)=>Math.max(a,Math.min(n,b)), distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const lieNames={tee:'Tee',fairway:'Fairway',green:'Green',rough:'Rough',heavy:'Deep rough',sand:'Bunker',water:'Water',out:'Out of bounds'};
 const skillLabels={power:'Power',control:'Control',curve:'Curve',spin:'Spin'};
 const partLabels=['Head','Arms','Torso','Legs'];
 const defaultParts=[{model:8,color:'#101820'},{model:17,color:'#17232a'},{model:3,color:'#dbe3e6'},{model:11,color:'#293641'}];
-const weatherOptions={
- breeze:{side:3.2,tail:1.6,wet:0,label:'↗ 3.6 m/s · Dry'},
- calm:{side:0,tail:0,wet:0,label:'0 m/s · Dry'},
- wet:{side:-3,tail:-5,wet:1,label:'↙ 5.8 m/s · Wet'}
-};
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('agm.'+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem('agm.'+key,JSON.stringify(value));}catch{/* private mode */}};
 let profile=read('player',null);
 if(profile&&(!validBuild(profile.skills??{})||!Array.isArray(profile.parts)||profile.parts.length!==4||profile.parts.some(x=>!Number.isInteger(x?.model)||x.model<0||x.model>49||!/^#[0-9a-f]{6}$/i.test(x.color))))profile=null;
-let parts,skills,from=[...tee],target=[0,178],aim=[0,178],strokes=0,weather=weatherOptions.breeze;
+let parts,skills,from=[...tee],target=[...tee],aim=[...pin],strokes=0;
+let season=0,weatherStart=0,lastWeather=-Infinity,weather=weatherAt(0,0);
 let phase='setup',phaseTime=performance.now(),shot,shotStart,render,snapshot=null,drag=null,lastFrame=0;
 const ROUND_LENGTH=2;
 let results=[],roundStarted=false,workshopOrigin='round',workshopStartsRound=false;
@@ -129,10 +126,11 @@ function changeZoom(index,anchor=pin){
 const max=()=>maxCarry(from,club(),profile?.skills??{power:0},weather,curve());
 function rangeUpdate(){
  const isPlan=phase==='plan',canSpin=Boolean(club().loft);
- for(const id of ['club','weather','open-build','replay-fly'])ui[id].disabled=!isPlan;
+ for(const id of ['club','open-build','replay-fly'])ui[id].disabled=!isPlan;
  ui['replay-fly'].hidden=!isPlan;
  ui['open-menu'].disabled=!isPlan;
- ui.weather.closest('.weather-bar').hidden=!isPlan;
+ ui['weather-bar'].hidden=phase==='setup'||phase==='finished';
+ ui['open-build'].hidden=!isPlan;
  ui.curve.disabled=!isPlan||!canSpin;ui.spin.disabled=!isPlan||!canSpin;
  ui.curve.closest('label').hidden=!canSpin;ui.spin.closest('label').hidden=!canSpin;
  ui['putt-tools'].hidden=canSpin;ui.pace.disabled=!isPlan||canSpin;
@@ -142,28 +140,42 @@ function rangeUpdate(){
  ui['zoom-out'].disabled=ui['zoom-fit'].disabled=zoomIndex===0;
  ui['zoom-in'].disabled=zoomIndex===zoomLevels.length-1;
  ui['zoom-value'].value=zoomLevels[zoomIndex]+'×';
- ui['aim-legend'].textContent=canSpin?'Landing':'Aim point';
- ui['rest-legend'].hidden=!canSpin;
+ ui['aim-legend'].textContent=canSpin?'Aim point':'Putt aim';
+ ui['rest-legend'].hidden=!canSpin||!snapshot?.preview;
  ui['green-read'].textContent=showZoom?'Arrows point downhill. Adjust aim and pace for the break.':'Select a line on the map and adjust the pace.';
  ui.map.setAttribute('aria-label',showZoom?'Green map. CUP marks the hole or points to it off the map. Click or tap to aim. Use arrow keys to fine-tune or scroll to zoom.':'Course map. Click or tap to aim. Use the arrow keys to fine-tune.');
  ui.swing.disabled=!isPlan||!render||distance(from,target)<minStroke();
  const c=curve(),s=spin();
  ui['curve-value'].value=c===0?'Straight':(c<0?'Draw ':'Fade ')+Math.abs(c);
  ui['spin-value'].value=s===0?'Neutral':(s<0?'Topspin ':'Backspin ')+Math.abs(s);
- ui['weather-text'].textContent=weather.label;
- ui.yards.textContent=profile?(club().loft?'Carry ':'Putt ')+distance(from,target).toLocaleString('en-GB',{maximumFractionDigits:canSpin?1:2})+' m':'—';
+ const reach=distance(from,target),hasAim=reach>=minStroke(),{speed,arrow}=windRead(weather);
+ const state=weather.rain>.7?'Rain':weather.rain>.12?'Light rain':weather.wet>.35?'Wet turf':'Dry';
+ ui['weather-text'].textContent=arrow+' '+speed.toFixed(1)+' m/s · '+state;
+ const [dx,dz]=(hasAim?target:pin).map((v,i)=>v-from[i]);
+ const d=Math.hypot(dx,dz)||1,forward=(weather.side*dx+weather.tail*dz)/d,across=(weather.side*dz-weather.tail*dx)/d;
+ const head=Math.abs(forward)<.8?'':Math.abs(forward).toFixed(1)+(forward>0?' tailwind':' headwind');
+ const side=Math.abs(across)<.8?'':Math.abs(across).toFixed(1)+(across>0?' to the right':' to the left');
+ const components=[head,side].filter(Boolean).join(' · ');
+ ui['map-weather'].textContent=arrow+' '+speed.toFixed(1)+' m/s'+(components?' · '+components:'')+' · '+state;
+ ui['aim-hint'].textContent=hasAim
+   ?(canSpin?'Solid: your aim. Dashed: estimated flight and rollout.':'Read the downhill arrows and set your pace.')
+   :(canSpin?'Choose where to aim on the map.':'Choose an aim point on the green.');
+ const estimate=snapshot?.preview;
+ ui.yards.textContent=!hasAim?'No aim set':canSpin
+   ?'Aim '+reach.toFixed(1)+' m'+(estimate?' · carry ≈ '+distance(from,estimate.landing).toFixed(1)+' m':'')
+   :'Putt '+reach.toFixed(2)+' m';
  ui.lie.textContent=lieNames[surface(...from)]+' · to the pin '+distance(from,pin).toLocaleString('en-GB',{maximumFractionDigits:1})+' m';
  ui.strokes.textContent=strokes;
 }
 function updateMap(){
  if(ui['shot-planner'].hidden)return;
  const green=greenMap(),putting=!club().loft;
- plan.draw({from,target,max:max(),curve:curve(),shot:putting?null:snapshot?.preview,enabled:true,green,putting,
+ plan.draw({from,target,max:max(),curve:curve(),shot:putting?null:snapshot?.preview,hasAim:distance(from,target)>=minStroke(),enabled:true,green,putting,
    zoomLevel:green?zoomLevels[zoomIndex]:1,centre:green?zoomCentre:null});
 }
 function adjust(raw=target){
  target=limitTarget(from,raw,max());
- if(profile&&phase==='plan')snapshot=club().loft?{preview:simulate({from,target,club:club(),curve:curve(),spin:spin(),skills:profile.skills,weather})}:null;
+ if(profile&&phase==='plan')snapshot=club().loft&&distance(from,target)>=minStroke()?{preview:simulate({from,target,club:club(),curve:curve(),spin:spin(),skills:profile.skills,weather})}:null;
  rangeUpdate();updateMap();
 }
 function chooseAtBall(){
@@ -172,24 +184,9 @@ function chooseAtBall(){
  let i=lie==='green'?4:dist<60?3:dist<105?2:dist<175?1:0;
  ui.curve.value=0;ui.spin.value=0;
  if(lie==='sand')i=3;
- if(currentHole.hasBurn&&i!==4&&dist<120&&from[1]<burnZ(from[0])-1.85){
-   // Burn: suggested carry must reach the green, not the water immediately short of it.
-   // Change the suggested club, not the player's available distances or manual aim.
-   const green=limitTarget(from,pin,Math.max(0,dist-2));
-   while(i>0&&maxCarry(from,clubs[i],profile.skills,weather)*.94<distance(from,green))i--;
-   ui.club.value=i;
-   if(distance(from,green)<=max()*.94){adjust(green);return;}
- }
  ui.club.value=i;
- const r=max();
- if(i===4) {
-   // Start with a straight reference, not a solved putting line.
-   adjust(pin);
- } else {
-   const intended=dist<r?pin:[from[0]+(pin[0]-from[0])*.65,from[1]+(pin[1]-from[1])*.65];
-   const safe=distance(from,intended)>r*.94?limitTarget(from,intended,r*.94):intended;
-   adjust(safe);
- }
+ // A starter club saves clicks, but the game never supplies a landing target.
+ adjust(from);
 }
 function syncPlanner(){
  const show=phase==='plan'&&!ui.build.open&&!ui.result.open&&!ui['main-menu'].open;
@@ -214,12 +211,14 @@ function startFly(){
 function startHole(number){
  if(number!==currentHole.number){selectHole(number);render?.setCourse();}
  from=[...tee];strokes=0;shot=null;activeSwing=null;snapshot=null;
- target=[tee[0]+(pin[0]-tee[0])*.4,tee[1]+(pin[1]-tee[1])*.4];
+ target=from.slice();
  zoomIndex=0;zoomCentre=null;ui.club.value=0;ui.curve.value=0;ui.spin.value=0;ui.pace.value=100;
  drawHoleCard();drawRoundScore();startFly();
 }
 function startRound(){
- results=[];roundStarted=true;wakeAudio();startHole(1);
+ results=[];roundStarted=true;season=crypto.getRandomValues(new Uint32Array(1))[0];
+ weatherStart=performance.now();lastWeather=weatherStart;weather=weatherAt(season,0);
+ wakeAudio();startHole(1);
 }
 const menuSections=['home','panel-multiplayer','panel-shop','panel-skills'];
 let menuReturn='single';
@@ -242,12 +241,12 @@ function ready(t){
  enter('plan',t);
  ui['scene-title'].textContent='Plan your shot';
  ui['scene-detail'].textContent=club().loft?'Click the map to aim. Drag the line to shape the shot.':'Read the green, then choose a line and pace.';
- if(strokes===0)chooseAtBall();else adjust();
+ adjust();
 }
 function lock(){
  if(phase!=='plan'||!render||distance(from,target)<minStroke())return;
  strokes++;aim=target.slice();shotStart=from.slice();
- shot=simulate({from,target,club:club(),curve:curve(),spin:spin(),skills:profile.skills,weather,pace:pace(),seed:strokes+23});
+ shot=simulate({from,target,club:club(),curve:curve(),spin:spin(),skills:profile.skills,weather,pace:pace(),seed:(season%100003)+currentHole.number*1021+strokes+23});
  const type=club().loft?'full':'putt';
  wakeAudio();audio.cue('servo');
  enter('swing');
@@ -312,6 +311,12 @@ let lastCameraTime;
 function update(now){
  const cameraDt=cl(now-(lastCameraTime??now-16.67),1,68);
  lastCameraTime=now;
+ if(roundStarted&&now-lastWeather>=750){
+  lastWeather=now;weather=weatherAt(season,(now-weatherStart)/1000);
+  audio.weather(weather);
+  if(phase==='plan')adjust();
+  else if(phase==='fly'||phase==='swing'||phase==='flight')rangeUpdate();
+ }
  if(phase==='fly'&&now-phaseTime>=9200)ready(now);
  let progress=0,swingClub='full';
  if(activeSwing&&(phase==='swing'||phase==='flight')){
@@ -327,7 +332,7 @@ function update(now){
   }
   if(phase==='flight'&&(now-phaseTime)/1000*MOTION_FPS>shot.frames.length+26)finish(now);
  }
- let eye,look,robot=from,a=target,b={x:from[0],z:from[1],y:height(...from)+MOTION_BALL_RADIUS},rotation=STILL_BALL,fly=false;
+ let eye,look,robot=from,a=distance(from,target)>1e-6?target:distance(from,pin)>1e-6?pin:[from[0],from[1]+1],b={x:from[0],z:from[1],y:height(...from)+MOTION_BALL_RADIUS},rotation=STILL_BALL,fly=false;
  if(phase==='flight'){
   const f=Math.max(0,(now-phaseTime)/1000*MOTION_FPS);
   const i=Math.min(shot.frames.length-1,Math.floor(f)),next=shot.frames[Math.min(i+1,shot.frames.length-1)],first=shot.frames[i],k=cl(f-i,0,1);
@@ -399,7 +404,7 @@ function update(now){
    const turfStrike=phase==='flight'&&swingClub==='full'&&strikeAge>=0&&strikeAge<.55&&
      activeSwing.club!=='Driver'&&surface(...shotStart)!=='tee'?{from:shotStart,aim,age:strikeAge}:null;
    render({turfStrike,eye,look,ball:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
-     wet:weather.wet,wind:weather.side,clock:now,parts:profile?.parts??defaultParts,fly});
+     wet:weather.wet,rain:weather.rain,wind:weather.side,windX:weather.side,windZ:weather.tail,clock:now,parts:profile?.parts??defaultParts,fly});
    lastFrame=now;
  }
  requestAnimationFrame(update);
@@ -439,7 +444,6 @@ ui.map.addEventListener('wheel',e=>{
 },{passive:false});
 ui.club.onchange=()=>{if(!greenMap()){zoomIndex=0;zoomCentre=null;}adjust();};
 ui.curve.oninput=ui.spin.oninput=ui.pace.oninput=()=>adjust();
-ui.weather.onchange=()=>{weather=weatherOptions[ui.weather.value];audio.weather(weather);adjust();};
 ui['skip-fly'].onclick=()=>ready(performance.now());
 ui['replay-fly'].onclick=()=>startFly();
 ui.swing.onclick=lock;

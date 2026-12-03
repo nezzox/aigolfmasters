@@ -16,10 +16,10 @@ for(const swingClub of ['full','putt']){
   for(let i=0;i<=200;i++){
    const p=robotPose({...scene,swingClub,swingProgress:i/200});
    near(len(p.grip,p.clubHead),p.shaftLength);
-   near(len(p.arms[0].hand,p.arms[1].hand),.09);
+   near(len(p.arms[0].hand,p.arms[1].hand),.073);
    for(const a of p.arms){
-    near(len(a.shoulder,a.elbow),.365);
-    near(len(a.elbow,a.wrist),.355);
+    near(len(a.shoulder,a.elbow),.350);
+    near(len(a.elbow,a.wrist),.346);
    }
    for(let j=0;j<2;j++){
     near(p.legs[j].toe[0],base.legs[j].toe[0]);near(p.legs[j].toe[2],base.legs[j].toe[2]);
@@ -78,11 +78,11 @@ test('strike does not reset body velocity or jerk hands and club across the ball
  for(let i=0;i<=1500;i++){
   const p=at(i/1500);
   if(previous)assert.ok(len(previous.clubFace,p.clubFace)<.040);
-  for(const a of p.arms){
-    near(dot(a.palm,p.shaft),0);
-    near(dot(a.palm,p.clubSide),Math.cos(1.64));
-    near(len(a.wrist,a.hand),.018);
-  }
+  p.arms.forEach((a,i)=>{
+    near(dot(a.palm,p.handleAxis),0);
+    near(dot(a.wrist.map((v,j)=>v-a.hand[j]),a.palm),.042);
+    near(dot(a.wrist.map((v,j)=>v-a.hand[j]),p.handleAxis),i===0?-.017:.012);
+  });
   previous=p;
  }
 });
@@ -154,4 +154,61 @@ test('meshes are finite, colored, stable and respect component cosmetics',()=>{
  drawRobot(b,{...scene,parts,swingProgress:.73},{tri});
  assert.ok(a.length>6000 && a.length%18===0 && a.every(Number.isFinite));
  assert.notDeepEqual(a,b);
+});
+test('all 50 choices in each cosmetic slot yield meaningfully different geometry',()=>{
+ // Quantized silhouette samples ignore shades/materials, while rejecting
+ // small size-only changes at roughly a finger's width in the workshop.
+ const baseline=scene.parts.map(p=>({...p,model:0}));
+ function footprint(parts){
+  const cells=new Set();let faces=0;
+  drawRobot([],{...scene,parts,studio:true},{
+   tri:(unused,c,...points)=>{
+    for(const [x,y,z] of points){
+     for(const [a,b,k] of [[x,y,0],[z,y,1],[x,z,2]])cells.add([k,Math.round(a/.032),Math.round(b/.032)].join(','));
+    }
+    faces++;
+   }
+  });
+  return {cells,faces};
+ }
+ for(let slot=0;slot<4;slot++){
+  const signatures=[],topologies=new Set();
+  for(let id=0;id<50;id++){
+   const parts=baseline.map((p,i)=>i===slot?{...p,model:id}:p);
+   const {cells,faces}=footprint(parts);signatures.push(cells);topologies.add(faces);
+  }
+  assert.ok(topologies.size>=12,`slot ${slot} repeats one topology with different dimensions`);
+  for(let i=0;i<50;i++)for(let j=i+1;j<50;j++){
+   let difference=0;
+   for(const k of signatures[i])if(!signatures[j].has(k))difference++;
+   for(const k of signatures[j])if(!signatures[i].has(k))difference++;
+   assert.ok(difference>=5,`slot ${slot}: models ${i} and ${j} look the same`);
+  }
+ }
+});
+test('hands center on the rendered club shaft, not a second invisible axis',()=>{
+ for(const swingClub of ['full','putt'])for(let i=0;i<=200;i++){
+  const p=robotPose({...scene,swingClub,swingProgress:i/200});
+  near(len(p.handleAxis,[0,0,0]),1);
+  for(const a of p.arms){
+   const delta=a.hand.map((v,j)=>v-p.grip[j]);
+   near(Math.abs(dot(delta,p.handleAxis)),len(a.hand,p.grip));
+   near(dot(a.palm,p.handleAxis),0);
+  }
+  const tip=p.shaftTip.map((v,j)=>v-p.grip[j]);
+  near(dot(tip,p.handleAxis),len(p.grip,p.shaftTip));
+ }
+});
+test('the only status light is seated in its chest mount',()=>{
+ const fixture={...scene,parts:scene.parts.map((p,i)=>({...p,model:i===2?0:29})),swingProgress:.48};
+ const illuminated=[],frames=[];
+ drawRobot([],{...fixture},{
+  triSurface:(unused,c,finish,ps)=>(finish==='emissive'?illuminated:frames).push(...ps),
+ });
+ assert.ok(illuminated.length>0);
+ const pose=robotPose(fixture);
+ for(const vertex of illuminated){
+  assert.ok(len(vertex,pose.chest)<.18,'status light belongs to chest mount');
+  assert.ok(frames.some(anchor=>len(vertex,anchor)<.014),'light has no adjacent mounting geometry');
+ }
 });

@@ -1,5 +1,5 @@
 import {height,surface,burnZ,tee,pin,currentHole} from './course.mjs';
-import {dykeFairway,dryStoneEdge,sharedPin} from './hole-two.mjs';
+import {dykeFairway,dryStoneEdge} from './hole-two.mjs';
 
 export const MAT={ground:1,rough:2,water:3,foliage:4,stone:5,roof:6,glass:7,paint:8,metal:9,flag:10,ball:11,leafCard:13,grassBlade:14,treeLeaves:16,grassCard:17,asphalt:18,pine:25,bark:26,fescue:27,heather:28};
 // Two continuous habitat fields, also used by the ground shader. Their long
@@ -15,7 +15,7 @@ const scaled=(c,v)=>c.map(x=>Math.max(0,Math.min(1,x*v)));
 const TAU=Math.PI*2;
 function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)/4294967296;};}
 
-export function buildWorld({tri,quad,box,bar,at,fringe}) {
+export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
   const built=[], foliage=[], water=[], flexData=[];
   const dyke=!currentHole.hasBurn;
   const nearPin=(x,z)=>((x-pin[0])**2+(z-pin[1])**2)<2.4;
@@ -50,14 +50,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
       b(x+1.5,p[1]+.045,z,2.95,.10,.26,curbs);
     }
   }
-  for(let z=20;z<267;z+=1.2) {
-    for(let i=0;i<4;i++){
-      const lo=i-2, hi=i-1;
-      const center=Z=>94+3.5*Math.sin(Z*.023);
-      const positions=[[center(z)+lo,z],[center(z)+hi,z],[center(z+1.2)+hi,z+1.2],[center(z+1.2)+lo,z+1.2]];
-      q(road,MAT.asphalt,...positions.map(([X,Z])=>[X,height(X,Z)+.047,Z]));
-    }
-  }
+
   }
   function windowAt(x,y,z,w,h,c=window) {
     b(x,y,z,w+.14,h+.14,.12,trim,MAT.stone);
@@ -222,10 +215,6 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
       b(x,y+h*.34,z+w/2,.61,h*.82,w-.035,c);
       b(x,y+h*.78,z+w/2,.66,.17,w-.047,scaled(c,1.10));z+=w;
     }
-    // A second flag shows this is a shared green. Only the white flag is live.
-    const [x,z]=sharedPin,y=height(x,z);
-    b(x,y+1.00,z,.018,2,.018,[.78,.74,.62],MAT.paint);
-    q([.47,.142,.112],MAT.flag,[x,y+1.99,z],[x+.73,y+1.94,z+.064],[x+.73,y+1.69,z+.049],[x,y+1.58,z]);
     for(const [x,z] of [[tee[0]-2,tee[1]],[tee[0]+2,tee[1]]]){
       const y=height(x,z);
       b(x,y+.050,z,.15,.13,.15,[.78,.73,.60],MAT.paint);
@@ -335,7 +324,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
   }
 
   function windTuft(x,z,kind,size){
-    const R=sceneryRandom,y=height(x,z)-.028,mat=[MAT.grassCard,MAT.fescue,MAT.heather][kind];
+    const R=sceneryRandom,y=groundHeight(x,z)-.028,mat=[MAT.grassCard,MAT.fescue,MAT.heather][kind];
     const a=R()*TAU,sw=kind===1?.18:kind===2?.27:.22;
     const h=size*(kind===2?.46:1.),w=size*sw*2.8;
     const shade=(kind===0?.46:kind===1?.63:.36)+R()*.27;
@@ -388,6 +377,26 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
       }
     }
   }
+  // Populate the fairway edges along the whole routing, not only the
+  // authored foreground patches. Stagger dense drifts and lower intervening
+  // grass so a drive that misses a fairway lands in a visibly taller lie.
+  const drift=rng(731217);
+  for(let z=32;z<(dyke?446:374);z+=5)for(const side of [-1,1]){
+    const cx=dyke?dykeFairway(z):16+9*Math.sin(z*.013);
+    for(let i=0;i<32;i++){
+      const dz=z+(drift()-.5)*7.5;
+      const x=cx+side*((dyke?21:34)+drift()*(dyke?29:27));
+      const lie=surface(x,dz);
+      if((lie!=='rough'&&lie!=='heavy')||Math.abs(dz-burnZ(x))<2.1)continue;
+      if([surface(x-.25,dz),surface(x+.25,dz),surface(x,dz-.25),surface(x,dz+.25)].includes('green'))continue;
+      const [wrack,drain]=roughPattern(x,dz);
+      const verge=lie==='rough'&&[[x-1.6,dz],[x+1.6,dz],[x,dz-1.6],[x,dz+1.6]].some(p=>surface(...p)==='fairway');
+      if(drift()>(verge?.67:.30+.26*Math.max(0,wrack)+.14*Math.max(0,drain)))continue;
+      const kind=verge||drain>.18?0:drain<-.49&&drift()<.46?2:1;
+      const size=verge?(.076+.10*drift()):(.17+.37*drift())*(lie==='heavy'?1.22:.85);
+      windTuft(x,dz,kind,size);
+    }
+  }
   // A distinct thin reed bed runs in intermittent groups along the damp Burn.
   if(!dyke)for(let i=0;i<460;i++){
     const x=-55+sceneryRandom()*108,dist=(sceneryRandom()<.51?-1:1)*(1.95+sceneryRandom()*.68),z=burnZ(x)+dist;
@@ -400,10 +409,12 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
     const x=i%2?-8-sceneryRandom()*50:14+sceneryRandom()*71,z=sceneryRandom()*(dyke?452:379), s=surface(x,z);
     const [wrack,drain]=roughPattern(x,z);
     if(!groundRough.has(s)||wrack+drain<-.06)continue;
-    const y=height(x,z)-.013,h=.12+sceneryRandom()*.34,w=.009+sceneryRandom()*.008;
+    const h=.12+sceneryRandom()*.34,w=.009+sceneryRandom()*.008;
     for(let j=0;j<3;j++){
       const a=sceneryRandom()*TAU,dx=Math.sin(a)*w,dz=Math.cos(a)*w;
       const xx=x+(sceneryRandom()-.5)*.24,zz=z+(sceneryRandom()-.5)*.22,H=h*(.62+sceneryRandom()*.56),lean=H*.36;
+      if(!groundRough.has(surface(xx+lean*.42,zz+.05*H)))continue;
+      const y=groundHeight(xx,zz)-.013;
       const c=scaled(mix([.32,.37,.19],[.62,.527,.27],sceneryRandom()),.86+sceneryRandom()*.24);
       const A=[xx+lean*.42,y+.58*H,zz+.05*H],B=[xx+lean,y+H,zz+.145*H];
       const left=[A[0]-dx*.55,A[1],A[2]-dz*.55],right=[A[0]+dx*.55,A[1],A[2]+dz*.55];
@@ -412,31 +423,37 @@ export function buildWorld({tri,quad,box,bar,at,fringe}) {
     }
   }
 
-  // Groomed grass is visible as actual strands only close to the camera.
-  // Reserve taller golden blades for outside the evenly clipped tee and green.
-  const stations=dyke?[[0,8,15,17,8900],[15,423,15,15,6900],[2,8,8,10,23500],[15,423,7,9,13400],
-    [-15,12,11,14,6600,true],[15,11,11,14,5400,true],[-32,426,12,13,4600,true],[36,426,14,19,4300,true]]:[[0,8,15,17,8900],[7,353,16,16,7000],[2,8,8,10,23500],[7,353,7,9,13400],
-                  [-15,12,11,14,6600,true],[15,11,11,14,5400,true],[-20,348,12,12,4600,true],[29,355,11,15,4300,true]];
-  for(let z=39;z<(dyke?412:328);z+=26)stations.push([dyke?dykeFairway(z):16+9*Math.sin(z*.013),z,dyke?23:37,18,390]);
+  // The putting surface is a smooth texture, not blade geometry. Short-cut
+  // fairway can show tiny leaves close up; rough has stiffer, irregular blades
+  // and a second population of taller tufts along its drainage and wind lines.
+  const stations=dyke?[[0,8,15,17,7200],[15,423,26,23,4200],
+    [-15,12,11,14,4700,true],[15,11,11,14,4400,true],[-32,426,12,13,3100,true],[36,426,14,19,3000,true]]:
+    [[0,8,15,17,7200],[7,353,22,22,4200],
+      [-15,12,11,14,4700,true],[15,11,11,14,4400,true],[-20,348,12,12,3100,true],[29,355,11,15,3000,true]];
+  for(let z=29;z<(dyke?416:332);z+=21){
+    stations.push([dyke?dykeFairway(z):16+9*Math.sin(z*.013),z,dyke?30:45,18,780]);
+  }
   for(const [cx,cz,rx,rz,count,roughOnly=false] of stations){
     for(let i=0;i<count;i++){
       const x=cx+(2*r()-1)*rx,z=cz+(2*r()-1)*rz;
       if(Math.hypot((x-cx)/rx,(z-cz)/rz)>.98)continue;
-      if((x-pin[0])**2+(z-pin[1])**2<1.6)continue;
       const lie=surface(x,z);
-      if(lie==='water'||lie==='out'||lie==='sand')continue;
-      const short=['tee','green','fairway'].includes(lie);
+      if(lie==='green'||lie==='water'||lie==='out'||lie==='sand')continue;
+      const short=lie==='tee'||lie==='fairway';
       if(roughOnly&&short)continue;
-      const [wrack,drain]=roughOnly?roughPattern(x,z):[0,0];
+      if([surface(x-.12,z),surface(x+.12,z),surface(x,z-.12),surface(x,z+.12)].includes('green'))continue;
+      const [wrack,drain]=short?[0,0]:roughPattern(x,z);
       const damp=Math.sin(x*.72+z*.37)+Math.cos(z*.54-x*.21);
-      const y=height(x,z)-.008,h=(.016+r()*.027)*(short?1:2.06+.39*Math.max(0,wrack)),w=.0031+r()*.0041;
-      const dark=short?[.274,.367,.148]:drain>.22?[.294,.346,.152]:[.361,.350,.152];
-      const sun=short?[.404,.463,.219]:drain>.22?[.432,.439,.221]:[.608,.511,.241];
-      const c=scaled(mix(dark,sun,r()),.78+r()*.36);
+      const cut=lie==='tee'?(.012+r()*.017):(.018+r()*.027);
+      const h=short?cut:cut*(3.25+.92*Math.max(0,wrack))*(lie==='heavy'?1.32:1);
+      const y=groundHeight(x,z)-.009,w=short?.005+r()*.004:.007+r()*.007;
+      const dark=short?[.31,.397,.183]:drain>.22?[.294,.346,.152]:[.361,.350,.152];
+      const sun=short?[.399,.465,.229]:drain>.22?[.432,.439,.221]:[.608,.511,.241];
+      const c=scaled(mix(dark,sun,r()),.87+r()*.27);
       if(damp<-.3&&r()<.32)continue;
-      for(let j=0;j<2;j++){
+      for(let j=0;j<(short?1:2);j++){
         const a=r()*TAU,dx=Math.sin(a)*w,dz=Math.cos(a)*w;
-        reedTri(c,[x-dx,y,z-dz],[x+dx,y,z+dz],[x+h*.32,y+h*(.82+r()*.51),z+h*.34],h*.23);
+        reedTri(c,[x-dx,y,z-dz],[x+dx,y,z+dz],[x+h*.32,y+h*(.84+r()*.35),z+h*.34],h*.23);
       }
     }
   }

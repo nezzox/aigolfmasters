@@ -3,7 +3,6 @@ export const dykeTee=[0,10], dykePin=[15,423], dykeBounds=[-89,105,-32,471];
 export const dryStoneEdge=z=>85-5*Math.sin(.014*z+.65);
 export const dykeFairway=z=>3+13*Math.sin((z-34)*.006)+2.5*Math.sin(z*.023);
 export const secondGreen=[-2,423,34,19];
-export const sharedPin=[-23,427];
 export const dykeBunkers=[
  [-18,280,8.5,6.8,1.35],
  [44,407,6.8,5.2,.92],

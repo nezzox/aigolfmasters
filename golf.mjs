@@ -7,9 +7,9 @@ export const clubs=[
 export const skillNames=['power','control','curve','spin'];
 export const validBuild=s=>skillNames.every(k=>Number.isInteger(s[k])&&s[k]>=0&&s[k]<=200)&&skillNames.reduce((n,k)=>n+s[k],0)===50;
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
-export function maxCarry(from,club,skills,w,curve=0){
+export function maxCarry(from,club,skills,_weather,curve=0){
  const lie=surface(...from),factor={tee:1,fairway:.97,green:.92,rough:.82,heavy:.63,sand:club.name==='Sand wedge'?.78:.50}[lie]??.69;
- return club.loft?Math.max(3,club.carry*(.61+.39*clamp(skills.power/200,0,1))*factor*(1-Math.abs(curve)/320)+w.tail*.9):club.carry*(.84+.16*skills.power/200)*(lie==='green'?1:.7);
+ return club.loft?Math.max(3,club.carry*(.61+.39*clamp(skills.power/200,0,1))*factor*(1-Math.abs(curve)/320)):club.carry*(.84+.16*skills.power/200)*(lie==='green'?1:.7);
 }
 export function limitTarget(from,target,r){
  const d=Math.hypot(target[0]-from[0],target[1]-from[1]),s=d>r?r/d:1;
@@ -62,11 +62,11 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
  const lateral=air?Math.min(26,dist*(.012+.103*scatter)*longFactor*lieFactor):dist*(.0012+.021*scatter)*shortPutt;
  const length=air?Math.min(16,dist*(.010+.057*scatter)*longFactor*lieFactor):dist*(.006+.066*scatter)*shortPutt;
  const missSide=seed?rand(1)*lateral:0,missLength=seed?rand(2)*length:0;
- const actual=[aimed[0]+(air?weather.side*dist/80:0)+missSide*uz+missLength*ux,
+ const actual=[aimed[0]+missSide*uz+missLength*ux,
                aimed[1]-missSide*ux+missLength*uz];
  const curveSkill=clamp(skills.curve/200,0,1);
  const shaped=air?curve*(.65+.35*curveSkill)+(seed?rand(3)*Math.abs(curve)*.20*(1-curveSkill):0):0;
- const spinApplied=spin/100*(.32+.68*clamp(skills.spin/200,0,1));
+ const spinApplied=air?clamp(spin/100,-1,1)*(.36+.64*clamp(skills.spin/200,0,1)):0;
  let x=from[0],z=from[1],y=groundY(x,z),vx=0,vz=0,vy=0,safe=from.slice(),result='stopped',landing=from.slice(),hop=0;
  const push=phase=>frames.push({x,y,z,phase});
  const record=(kind,speed,lie,frame=frames.length-1)=>events.push({kind,speed,surface:lie,frame});
@@ -113,15 +113,28 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
  }
  push(air?'air':'roll');
  if(air&&dist>.001){
-   const loft=club.loft*Math.min(1,Math.sqrt(dist/club.carry));
+   // Spin models lift during flight as well as grip on first contact.
+   const loft=club.loft*Math.min(1,Math.sqrt(dist/club.carry))*(1+.29*spinApplied);
    const airSteps=Math.max(16,Math.round(Math.sqrt(8*loft/G)*MOTION_FPS));
-   const y0=y,y1=groundY(...actual),ax0=x,az0=z;
+   const airtime=airSteps/MOTION_FPS;
+   const wx=weather.side??0,wz=weather.tail??0;
+   // Crosswind and head/tail wind use the same world vector. Drift builds
+   // gradually as the airborne ball picks up some movement with the air.
+   const drift=airtime*(.17+.12*clamp(loft/24,0,1));
+   const localCarry=.048*dist*spinApplied;
+   const endpoint=[actual[0]+ux*localCarry+wx*drift,actual[1]+uz*localCarry+wz*drift];
+   const y0=y,y1=groundY(...endpoint),ax0=x,az0=z;
    const drag=.44+clamp(dist/club.carry,0,1)*.32;
    const ease=t=>-Math.expm1(-t*drag)/-Math.expm1(-drag);
+   function flightAt(t){
+     const u=ease(t),v=t*t;
+     const [px,pz]=pathPoint([ax0,az0],actual,shaped,u);
+     return [px+ux*localCarry*u+wx*drift*v,pz+uz*localCarry*u+wz*drift*v];
+   }
    for(let j=1;j<=airSteps;j++){
-     const t=j/airSteps,end=j===airSteps,u=ease(t);
+     const t=j/airSteps,end=j===airSteps;
      const ax=x,az=z,ay=y;
-     [x,z]=pathPoint([ax0,az0],actual,shaped,u);
+     [x,z]=flightAt(t);
      // A continuous vertical arc with a slightly earlier apex than midflight.
      y=y0*(1-t)+y1*t+4*loft*t*(1-t)*(1.08-.16*t);
      const ly=groundY(x,z);
@@ -133,8 +146,8 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
        }
        // Evaluate velocity along the actual curved path; collision may be
        // between samples, which must not artificially reduce impact speed.
-       const [px,pz]=pathPoint([ax0,az0],actual,shaped,ease(Math.max(0,t-.002)));
-       const [qx,qz]=pathPoint([ax0,az0],actual,shaped,u);
+       const [px,pz]=flightAt(Math.max(0,t-.002));
+       const [qx,qz]=flightAt(t);
        const perSec=MOTION_FPS/(airSteps*.002);
        vx=(qx-px)*perSec;vz=(qz-pz)*perSec;
        vy=(y1-y0+4*loft*((1-2*t)*(1.08-.16*t)-.16*t*(1-t)))*MOTION_FPS/airSteps;
@@ -148,7 +161,7 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
      push('air');
    }
  }else{
-   const drag=(turf[startLie]??turf.rough).drag*(1+.27*wet);
+   const drag=(turf[startLie]??turf.rough).drag;
    const p=clamp(Number.isFinite(pace)?pace:1,.65,1.35);
    const [dx,dz]=[actual[0]-x,actual[1]-z];
    const nominal=Math.hypot(dx,dz);

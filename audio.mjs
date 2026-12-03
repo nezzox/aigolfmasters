@@ -27,10 +27,10 @@ export function createGolfAudio(){
  }
  function updateWeather(){
   if(!ctx)return;
-  const {side=0,tail=0,wet=0}=weatherState,windSpeed=Math.hypot(side,tail);
-  const a=.12+clamp(windSpeed/9,0,1)*.34;
+  const {side=0,tail=0,wet=0,rain=wet,gust=0}=weatherState,windSpeed=Math.hypot(side,tail);
+  const a=.09+clamp((windSpeed+.7*gust)/10,0,1)*.54;
   windGain?.gain.setTargetAtTime(a,ctx.currentTime,.7);
-  wetLoop?.gain.setTargetAtTime(wet?.14:0,ctx.currentTime,.85);
+  wetLoop?.gain.setTargetAtTime(clamp(rain,0,1)*.24,ctx.currentTime,.85);
  }
  function unlock(){
   if(!ctx){

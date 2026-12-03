@@ -71,9 +71,9 @@ export function robotStudio(canvas){
    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
    count=data.length/10;modelKey=key;
   }
-  const center=[tee[0]-.67,base+.86,tee[1]],rad=2.6;
+  const center=[tee[0]-.75,base+.953,tee[1]],rad=2.6;
   const eye=[center[0]+Math.cos(angle)*rad,center[1]+.28,center[2]+Math.sin(angle)*rad];
-  const {r,k,u}=lookAxes(eye,center),fit=Math.min(1.04,w/h*2.35);
+  const {r,k,u}=lookAxes(eye,center),fit=Math.min(.93,w/h*2.35);
   gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);gl.useProgram(program);gl.bindVertexArray(vao);
   gl.uniform3fv(loc.center,center);gl.uniform3fv(loc.rightDir,r);gl.uniform3fv(loc.upDir,u);

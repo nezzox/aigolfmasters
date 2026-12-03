@@ -34,12 +34,12 @@ test('landing reduces forward speed without a late bounce-to-roll boost',()=>{
  }
 });
 
-test('wet turf and backspin reduce rollout without changing aimed carry',()=>{
+test('wet turf keeps airborne carry; both wet turf and backspin check on landing',()=>{
  const dry=play(),wet=play({weather:{...calm,wet:1}}),spin=play({spin:100});
  assert.deepEqual(wet.landing,dry.landing);
- assert.deepEqual(spin.landing,dry.landing);
+ assert(spin.landing[1]>dry.landing[1]+1);
  assert(wet.end[1]<dry.end[1]-2);
- assert(spin.end[1]<dry.end[1]-1);
+ assert(spin.end[1]-spin.landing[1]<dry.end[1]-dry.landing[1]-2);
  assert(impacts(wet)[1].frame-impacts(wet)[0].frame<impacts(dry)[1].frame-impacts(dry)[0].frame);
 });
 

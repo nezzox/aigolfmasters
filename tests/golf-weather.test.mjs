@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {tee,pin,height} from '../course.mjs';
+import {clubs,simulate} from '../golf.mjs';
+import {weatherAt, windRead} from '../weather.mjs';
+
+const calm={side:0,tail:0,wet:0};
+const skills={power:13,control:13,curve:12,spin:12};
+const hit=(opts={})=>simulate({from:tee,target:[0,125],club:clubs[0],spin:0,curve:0,skills,weather:calm,...opts});
+const loft=s=>Math.max(...s.frames.filter(f=>f.phase==='air').map(f=>f.y-height(f.x,f.z)));
+const carry=s=>Math.hypot(s.landing[0]-tee[0],s.landing[1]-tee[1]);
+const rollout=s=>Math.hypot(s.end[0]-s.landing[0],s.end[1]-s.landing[1]);
+
+test('same round produces repeatable, gradual and changing coastal weather',()=>{
+ const samples=Array.from({length:361},(_,i)=>weatherAt(9821,i));
+ assert.deepEqual(samples[41],weatherAt(9821,41));
+ assert.notDeepEqual(samples[41],weatherAt(13854,41));
+ assert(samples.some(w=>w.rain>.7)&&samples.some(w=>w.rain<.05));
+ assert(samples.some(w=>w.wet>.7)&&samples.some(w=>w.wet<.2));
+ assert(samples.every(w=>Math.hypot(w.side,w.tail)>=2-1e-9&&Math.hypot(w.side,w.tail)<=12.1));
+ for(let i=1;i<samples.length;i++){
+  const a=samples[i-1],b=samples[i];
+  assert(Math.hypot(a.side-b.side,a.tail-b.tail)<1);
+  assert(Math.abs(a.wet-b.wet)<.16);
+ }
+ assert.equal(windRead({side:5,tail:0}).arrow,'→');
+ assert.equal(windRead({side:0,tail:-5}).arrow,'↓');
+});
+
+test('headwinds shorten carry, tailwinds extend it and crosswind actually bends flight',()=>{
+ const neutral=hit(),head=hit({weather:{...calm,tail:-7}}),tail=hit({weather:{...calm,tail:7}});
+ assert(carry(head)<carry(neutral)-4);
+ assert(carry(tail)>carry(neutral)+4);
+ const left=hit({weather:{...calm,side:-7}}),right=hit({weather:{...calm,side:7}});
+ assert(left.landing[0]<neutral.landing[0]-4&&right.landing[0]>neutral.landing[0]+4);
+ assert(right.frames[Math.floor(right.frames.length*.3)].x>1.3);
+ const reversed=hit({from:[0,180],target:[0,100],weather:{...calm,tail:7}});
+ assert(reversed.landing[1]>104,'the same northbound wind is now a headwind');
+});
+
+test('backspin climbs higher, stays up longer and checks sooner than topspin',()=>{
+ const back=hit({spin:100}),top=hit({spin:-100}),neutral=hit();
+ assert(loft(back)>loft(neutral)+.55&&loft(top)<loft(neutral)-.55);
+ assert(back.frames.findIndex(f=>f.phase==='contact')>top.frames.findIndex(f=>f.phase==='contact')+10);
+ assert(rollout(back)<rollout(top)-4);
+ const trained=hit({spin:100,skills:{...skills,spin:200}});
+ assert(loft(trained)>loft(back)+1);
+});
+
+test('wind does not push a putt but wetness reduces rolling distance',()=>{
+ const f=[pin[0]-3,pin[1]-4],t=[pin[0]+2,pin[1]-4];
+ const putt=w=>hit({from:f,target:t,club:clubs.at(-1),weather:w});
+ assert.deepEqual(putt(calm),putt({side:9,tail:-5,wet:0}));
+ // Same planned putt is nudged shorter by a wet surface.
+ assert(putt({...calm,wet:1}).end[0]<putt(calm).end[0]-.1);
+});
