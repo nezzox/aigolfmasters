@@ -1,0 +1,200 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from './index.mjs';
+import {clubs,simulate,maxCarry} from '../golf.mjs';
+import {holes,selectHole} from '../course.mjs';
+
+const origin='https://nezzox.github.io';
+const skills={power:13,control:13,curve:12,spin:12};
+const player=name=>({name,parts:[{model:8,color:'#d5b970'},{model:17,color:'#769b82'},{model:3,color:'#749377'},{model:11,color:'#758384'}],skills});
+async function harness(t,options={}){
+ const server=createServer(options);
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const base='http://127.0.0.1:'+server.address().port;
+ const request=async(path,{body,token,method=body?'POST':'GET',headers={},useOrigin=origin}={})=>{
+   const resp=await fetch(base+path,{method,headers:{...(useOrigin?{Origin:useOrigin}:{}),
+       ...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...headers},
+       body:body?JSON.stringify(body):undefined});
+   return {status:resp.status,headers:resp.headers,data:resp.status===204?null:await resp.json()};
+ };
+ async function checked(path,opts,expect){
+   const r=await request(path,opts);assert.equal(r.status,expect,JSON.stringify(r.data));return r.data;
+ }
+ const create=(name='Alice',length=6)=>checked('/api/create',{body:{player:player(name),length}},201);
+ const join=(code,name='Bob')=>checked('/api/join',{body:{code,player:player(name)}},200);
+ const read=(who,expect=200)=>checked('/api/state?code='+who.code,{token:who.token},expect);
+ const command=(who,action,details={},expect=200)=>checked('/api/command',{token:who.token,body:{code:who.code,action,...details}},expect);
+ return {request,checked,create,join,read,command};
+}
+const shot=(who,state)=>({turn:state.turn,club:4,target:[state.players.find(p=>p.id===who.playerId).ball[0]+.72,state.players.find(p=>p.id===who.playerId).ball[1]],pace:1,curve:0,spin:0});
+
+test('two independent HTTP clients play simultaneous rounds, replay in order and reset both players at hole two',async t=>{
+ const h=await harness(t),a=await h.create('Alicé'),b=await h.join(a.code.toLowerCase(),'Börje');
+ assert.equal(a.code,b.code);assert.notEqual(a.token,b.token);assert.notEqual(a.playerId,b.playerId);
+ assert.equal(a.state.canStart,false);assert.equal(b.state.canStart,true);
+ assert.equal((await h.command(b,'start',{},403)).errorCode,'host_only');
+ let {state:s}=await h.command(a,'start');assert.equal(s.phase,'planning');assert.equal(s.turn,1);
+ assert.equal((await h.read(b)).state.turn,1);
+ const cap=holes[0].par+8;
+ for(let i=1;i<=cap;i++){
+   const aPlan=shot(a,s),bPlan=shot(b,s);
+   // Guest locks first: the published replay still follows lobby seat order.
+   const locked=(await h.command(b,'shot',bPlan)).state;
+   assert.equal(locked.phase,'planning');assert.deepEqual(locked.shots,[]);
+   assert.equal(locked.players.find(p=>p.id===b.playerId).submitted,true);
+   assert.equal(locked.players.find(p=>p.id===a.playerId).submitted,false);
+   if(i===1){
+     assert.deepEqual((await h.command(b,'shot',bPlan)).state,locked);
+     assert.equal((await h.command(b,'shot',{...bPlan,pace:1.10},409)).errorCode,'shot_locked');
+   }
+   const replay=(await h.command(a,'shot',aPlan)).state;
+   assert.equal(replay.phase,'replay');assert.equal(replay.turn,i);
+   assert.deepEqual(replay.shots.map(p=>p.playerId),[a.playerId,b.playerId]);
+   assert.deepEqual((await h.read(b)).state,replay);
+   for(const event of replay.shots){
+     selectHole(replay.hole);
+     const source=replay.players.find(p=>p.id===event.playerId);
+     const motion=simulate({...event,club:clubs[event.club],skills:source.skills});
+     assert.equal(event.frameCount,motion.frames.length);
+     assert.deepEqual(event.end,motion.end);
+     assert.equal(event.result,motion.result);
+   }
+   assert.equal((await h.command(a,'ready',{turn:i})).state.phase,'replay');
+   assert.equal((await h.read(b)).state.phase,'replay');
+   s=(await h.command(b,'ready',{turn:i})).state;
+   assert.equal(s.phase,'planning');assert.equal(s.turn,i+1);
+   assert.deepEqual((await h.command(b,'ready',{turn:i})).state,s);
+ }
+ assert.equal(s.hole,2);assert.deepEqual(s.players.map(p=>p.ball),[holes[1].tee,holes[1].tee]);
+ assert.deepEqual(s.players.map(p=>p.score),[[12],[12]]);
+ assert.deepEqual(s.players.map(p=>[p.strokes,p.done]),[[0,false],[0,false]]);
+ assert.equal((await h.command(a,'shot',{...shot(a,s),turn:s.turn-1},409)).errorCode,'stale_turn');
+});
+
+test('state reads require a token, profile is bounded, and tokens are never returned in snapshots',async t=>{
+ const h=await harness(t);
+ const a=await h.create('  Ása  ');assert.equal(a.state.players[0].name,'Ása');
+ assert.equal((await h.read({code:a.code},401)).errorCode,'unauthorized');
+ assert.equal((await h.read({code:a.code,token:'Z'.repeat(32)},401)).errorCode,'unauthorized');
+ assert.equal((await h.request('/api/state?code='+a.code+'&token='+a.token)).status,400);
+ assert(!JSON.stringify((await h.read(a)).state).includes(a.token));
+ const conflict=await h.request('/api/command',{token:a.token,body:{code:a.code,action:'start',token:'a'.repeat(32)}});
+ assert.equal(conflict.status,401);
+ const badLength=await h.request('/api/create',{body:{player:player('Alice'),length:3}});
+ const badName=await h.request('/api/create',{body:{player:player('A\u202EBc'),length:6}});
+ const badBuild=await h.request('/api/join',{body:{code:a.code,player:{...player('Invalid'),skills:{...skills,power:200}}}});
+ assert.deepEqual([badLength.status,badName.status,badBuild.status],[400,400,400]);
+ assert.equal((await h.command(a,'start',{},409)).errorCode,'needs_players');
+ await h.join(a.code,'Bob');
+ await h.command(a,'start');
+ assert.equal((await h.request('/api/join',{body:{code:a.code,player:player('Carl')}})).data.errorCode,'room_started');
+ const invalid=await h.command(a,'shot',{turn:1,club:0,target:[0,1e15]},400);
+ assert.equal(invalid.errorCode,'invalid_request');
+ assert.equal((await h.command(a,'ready',{turn:1},409)).errorCode,'stale_turn');
+});
+
+test('large targets clamp and signed input cannot fake a server outcome',async t=>{
+ const h=await harness(t),a=await h.create(),b=await h.join(a.code);
+ const {state:s}=await h.command(a,'start');
+ await h.command(a,'shot',{turn:s.turn,club:0,target:[0,750],curve:10,spin:4,pace:1.35,
+   seed:0,from:[0,353],result:'holed',end:[0,353],strokes:0});
+ const replay=(await h.command(b,'shot',shot(b,s))).state;
+ const event=replay.shots[0],player=replay.players[0];selectHole(1);
+ assert.deepEqual(event.from,holes[0].tee);
+ assert(Math.hypot(event.target[0]-event.from[0],event.target[1]-event.from[1])<=maxCarry(holes[0].tee,clubs[0],skills,s.weather,10)+1e-8);
+ assert.equal(event.pace,1);assert(event.seed>0);assert.notEqual(event.result,'holed');assert(player.strokes>0);
+});
+
+test('reload preserves an unexpired seat; hard offline timeout releases a locked round',async t=>{
+ let time=1_000;
+ const h=await harness(t,{clock:()=>time}),a=await h.create(),b=await h.join(a.code);
+ const {state:s}=await h.command(a,'start');
+ await h.command(a,'shot',shot(a,s));
+ time+=60_000;
+ assert.equal((await h.read(a)).state.players[0].id,a.playerId);
+ assert.equal((await h.read(b)).state.players[1].id,b.playerId);
+ time+=70_000;
+ assert.equal((await h.read(a)).state.phase,'planning');
+ time+=51_000;
+ const replay=(await h.read(a)).state;
+ assert.equal(replay.phase,'replay');
+ assert.equal(replay.players[1].active,false);
+ assert.equal(replay.players[1].holeReason,'connection_lost');
+ assert.equal((await h.read(b)).state.players[1].connected,false);
+ assert.equal((await h.command(a,'ready',{turn:1})).state.turn,2);
+});
+
+test('explicit departure transfers host, removes blocking seats and invalidates their tokens',async t=>{
+ const h=await harness(t),a=await h.create(),b=await h.join(a.code),c=await h.join(a.code,'Carl');
+ const left=(await h.command(a,'leave')).state;
+ assert.equal(left.hostId,b.playerId);assert.deepEqual(left.players.map(x=>x.id),[b.playerId,c.playerId]);
+ assert.equal((await h.read(a,401)).errorCode,'unauthorized');
+ const {state:s}=await h.command(b,'start');
+ await h.command(b,'shot',shot(b,s));
+ const replay=(await h.command(c,'leave')).state;
+ assert.deepEqual(replay.shots.map(x=>x.playerId),[b.playerId]);
+ assert.equal((await h.command(b,'ready',{turn:1})).state.turn,2);
+});
+
+test('strict CORS allows Pages and opted-in dev, with health, size and rate limits',async t=>{
+ const h=await harness(t,{origins:['http://127.0.0.1:8000']});
+ const ok=await h.request('/api/health');
+ assert.deepEqual(ok.data,{ok:true,protocol:'1'});
+ assert.equal(ok.headers.get('x-agm-protocol'),'1');
+ assert.equal(ok.headers.get('cache-control'),'no-store');
+ assert.equal(ok.headers.get('access-control-allow-origin'),origin);
+ const local=await h.request('/api/command',{useOrigin:'http://127.0.0.1:8000',method:'OPTIONS',headers:{'Access-Control-Request-Method':'POST'}});
+ assert.equal(local.status,204);assert.match(local.headers.get('access-control-allow-headers'),/Authorization/);
+ const denied=await h.request('/api/health',{useOrigin:'https://elsewhere.test'});
+ assert.equal(denied.status,403);assert.equal(denied.headers.get('access-control-allow-origin'),null);
+ const huge=await h.request('/api/join',{body:{code:'ABCDEF',player:player('A'.repeat(4400))}});
+ assert.equal(huge.status,413);
+ for(let i=1;i<=8;i++){
+   const r=await h.request('/api/create',{body:{player:player('User'+i),length:6}});
+   assert.equal(r.status,i===8?429:201);
+   if(i===8)assert(r.headers.get('retry-after'));
+ }
+});
+
+test('stale and finished rooms are evicted, and capacity is bounded',async t=>{
+ let time=0;
+ const h=await harness(t,{clock:()=>time,maxRooms:1}),a=await h.create();
+ assert.equal((await h.request('/api/create',{body:{player:player('Carol'),length:6}})).status,503);
+ await h.command(a,'leave');
+ time+=21*60_000;
+ assert.equal((await h.read(a,404)).errorCode,'room_not_found');
+ assert.equal((await h.create()).state.phase,'lobby');
+});
+
+test('two rooms interleave Burn and Dyke without sharing course or turn weather',async t=>{
+ let time=10_000;
+ const h=await harness(t,{clock:()=>time}),a=await h.create('First host'),b=await h.join(a.code,'First guest');
+ const c=await h.create('Second host'),d=await h.join(c.code,'Second guest');
+ let sa=(await h.command(a,'start')).state;
+ const sc=(await h.command(c,'start')).state;
+ const originalWeather=sc.weather;
+ // Advance room A to Dyke while room B stays on Burn.
+ for(let i=0;i<12;i++){
+  await h.command(a,'shot',shot(a,sa));await h.command(b,'shot',shot(b,sa));
+  await h.command(a,'ready',{turn:sa.turn});sa=(await h.command(b,'ready',{turn:sa.turn})).state;
+ }
+ assert.equal(sa.hole,2);
+ time+=25_000;
+ await h.command(a,'shot',shot(a,sa));
+ await h.command(c,'shot',shot(c,sc));
+ const ra=(await h.command(b,'shot',shot(b,sa))).state;
+ const rc=(await h.command(d,'shot',shot(d,sc))).state;
+ assert.equal(ra.hole,2);assert.equal(rc.hole,1);
+ assert.deepEqual(rc.weather,originalWeather);
+ for(const room of [rc,ra]){
+  for(const event of room.shots){
+   selectHole(room.hole);
+   const p=room.players.find(p=>p.id===event.playerId);
+   const predicted=simulate({...event,club:clubs[event.club],skills:p.skills});
+   assert.deepEqual(predicted.end,event.end);
+   assert.equal(predicted.frames.length,event.frameCount);
+   assert.deepEqual(event.weather,room.weather);
+  }
+ }
+});

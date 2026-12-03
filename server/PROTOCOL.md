@@ -1,0 +1,129 @@
+# AI Golf Masters multiplayer protocol v1
+
+The static client polls an independent JSON service. The server alone resolves
+actions and scores, using the same course and shot simulation modules as the
+client. It never trusts a client-provided ball position, seed, weather,
+outcome, score, or ready state. No socket library, database, or Node modules are
+needed. The API does not serve game files.
+
+## Run and test
+
+```sh
+node --test server/*.test.mjs
+AGM_PORT=8793 AGM_HOST=127.0.0.1 AGM_ALLOWED_ORIGINS=http://127.0.0.1:8000 node server/index.mjs
+```
+
+Use Node 22+ (tested with Node 24). Run from the desired checked-out release,
+including the root modules. Using the same commit for GitHub Pages and the API
+keeps deterministic playback compatible. Default bind is `127.0.0.1:8793`.
+The only default browser origin is `https://nezzox.github.io`; extra comma
+separated *exact origins*, not URLs with paths or wildcards, can be supplied via
+`AGM_ALLOWED_ORIGINS`. No cookies or cross-origin credentials are used.
+Unspecified Origin is supported for CLI/health clients.
+
+For the existing RareCloud Nginx, use a dedicated path and upstream, for example:
+
+```nginx
+location ^~ /ai-golf/ {
+    client_max_body_size 4k;
+    proxy_pass http://127.0.0.1:8793/;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_read_timeout 15s;
+}
+```
+
+An explicit `AGM_TRUST_PROXY=1` trusts the overwritten X-Real-IP from an exact
+loopback peer only; do not enable it unless the reverse proxy sets this header
+and untrusted clients cannot reach the backend's loopback. Keep the public
+endpoint on HTTPS with an origin already used by the static client. This
+service has no relationship to Dangerous Waters' process, database, rooms,
+or ports.
+
+`GET /api/health` responds `{"ok":true,"protocol":"1"}`. Every response carries
+`X-AGM-Protocol: 1` and `Cache-Control: no-store`. There is no room-list endpoint.
+
+## Endpoints
+
+- `POST /api/create` (201): `{"player":{"name":"Alice","parts":[...],"skills":{...}},"length":6}`.
+- `POST /api/join` (200): `{"code":"ABCDEF","player":{...}}`. Only open lobbies
+  accept new players. Codes are case-insensitive, six uppercase letters or
+  digits without I/O/0/1.
+- Create/join return `{code,token,playerId,state}`. Store the session in the
+  browser, not in a URL. Never share the token with the other players.
+- `GET /api/state?code=ABCDEF` (200): send `Authorization: Bearer <token>`.
+  Returns `{state}`. The only allowed query parameter is `code`. Poll about
+  once per second while connected. Reloading with the unexpired saved token
+  reclaims the same seat without creating a player.
+- `POST /api/command` (200): send `Authorization: Bearer <token>`, and JSON
+  containing `code`, `action` and action fields below. A legacy JSON `token`
+  is also accepted, but prefer the bearer header. A conflicting pair is
+  rejected. Returns `{state}`.
+- Errors use standard HTTP statuses and `{error,errorCode}`. Callers should
+  not retry a rejected payload automatically. Ambiguous network failures can
+  be retried with the identical shot/ready payload. `429` also includes
+  `Retry-After`.
+
+A player has four cosmetic `parts`, each `{model,color}` (index 0–49 and
+`#rrggbb`), and four integer `skills` (`power,control,curve,spin`), allocating
+exactly 50 points. Player name is trimmed, NFC-normalized, and must be 2–24
+Unicode characters without invisible control characters; names are unique in
+each open lobby case-insensitively. The accepted round lengths are 6, 9, 12 and
+18.
+
+## Commands and phase machine
+
+- `start`: only the current host, when the lobby includes 2–6 active players.
+  Begin hole 1, `turn:1`. Thereafter `turn` strictly increases across holes.
+- `shot`: `{turn,club,target:[x,z],curve,spin,pace}`. Only still-playing
+  players lock a shot, at most once in the current planning turn. `club` is a
+  zero-based index of the shared `clubs` list; coordinates are in local meters;
+  curve ranges −55–55, spin −100–100, and putter pace 0.65–1.35. Putter curve and
+  spin become 0; non-putter pace becomes 1. Server clamps target to legal
+  carry, rejects shots too close to the ball, and uses the frozen turn weather.
+- When every active player still playing that hole has locked, the server
+  simulates and publishes them in seat order, *not* lock order. Each client
+  displays each golfer's replay. Pending plans are never visible to anyone.
+- `ready`: `{turn}`. Every active viewer acknowledges after their replay,
+  including any who had already completed the hole. Then the next planning
+  turn starts, or if all remaining players have holed/been capped, append
+  scores and start the next tee. Finish when the selected length is reached.
+- `leave`: withdraw, revoke that token and remove pending/ready blockers.
+  The earliest remaining active player becomes host when needed. A single
+  remaining golfer can finish a round that already started.
+
+There is a per-hole stroke cap of par + 8 to avoid indefinite play; water
+and out-of-bounds apply one penalty stroke as part of the simulated shot.
+The server holds weather fixed for each planning/replay turn, then picks a
+new snapshot for the next turn. Clients should not update multiplayer weather
+on their own clock. Each replay receives the authoritative end lie, score and
+result; clients reproduce animation using the inputs, shared geometry and
+seed rather than receiving hundreds of positions over the network.
+
+Brief reload/disconnect recovery holds the same seat for up to 120 seconds
+since the last authenticated request. Beyond that it withdraws the player so
+no live round stalls. A withdrawn in-round player can still read via the old
+token until the room expires, but not submit. Planning lasts at most 180 s if
+a connected player never locks; the non-submitting player is withdrawn. Replay
+has a 100 s fallback if an active viewer never acknowledges. The hard room
+lifetime is six hours, with shorter lobby, idle and finished expiry. All
+sessions are intentionally in memory and disappear on service restart.
+
+## Snapshot
+
+`state` contains:
+
+- `code,phase,hostId,length,hole,turn,revision,par,meters,weather,deadline,
+  canStart,finishedReason`. Phases are `lobby | planning | replay | finished`;
+  `hole` is 1-based, `turn` is 0 in the lobby and 1+ during play. `deadline`
+  is epoch milliseconds in the current planning/replay window, otherwise null.
+- `players[]` contains `{id,name,parts,skills,ball,strokes,done,score,active,
+  holeReason,connected,submitted,ready}`. IDs are opaque and scores are
+  strokes on completed holes, with null for a hole not completed after
+  withdrawal. `ball,strokes,done` already hold the authoritative result *during*
+  replay, so use each shot's `from` for its starting position.
+- `shots[]` is empty outside replay. Descriptors are
+  `{playerId,from,target,club,curve,spin,pace,seed,weather,end,result,landing,
+  strokes,done,penalty,frameCount}`. Simulate with that player's snapshotted
+  skills and the snapshot's hole; the same module and seed reproduce the
+  exact path. Use the authoritative `end` and result state rather than
+  advancing off a speculative local simulation.
