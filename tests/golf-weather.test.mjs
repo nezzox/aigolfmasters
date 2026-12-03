@@ -54,3 +54,13 @@ test('wind does not push a putt but wetness reduces rolling distance',()=>{
  // Same planned putt is nudged shorter by a wet surface.
  assert(putt({...calm,wet:1}).end[0]<putt(calm).end[0]-.1);
 });
+
+test('a single geographic wind follows course orientation between holes',async ()=>{
+ const {windOnHole}=await import('../weather.mjs');
+ const north={side:0,tail:8,wet:.2};
+ const east=windOnHole(north,90),south=windOnHole(north,180),west=windOnHole(north,270);
+ assert(Math.abs(east.tail)<1e-10);assert.equal(east.side,-8);
+ assert(Math.abs(south.side)<1e-10);assert.equal(south.tail,-8);
+ assert(Math.abs(west.tail)<1e-10);assert.equal(west.side,8);
+ assert.equal(east.wet,.2);
+});

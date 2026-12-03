@@ -7,7 +7,8 @@ test('Dyke switches the playable course and its hazards, and Burn is reversible'
  const original={tee:C.tee,pin:C.pin,bounds:C.bounds,water:C.burnZ(0),toGreen:C.height(...C.pin)};
  try{
   C.selectHole(2);
-  assert.deepEqual(C.currentHole,{number:2,name:'Dyke',par:4,length:413,hasBurn:false});
+  const {number,name,par,length,hasBurn}=C.currentHole;
+  assert.deepEqual({number,name,par,length,hasBurn},{number:2,name:'Dyke',par:4,length:413,hasBurn:false});
   assert.equal(C.surface(...C.tee),'tee');
   assert.equal(C.surface(...C.pin),'green');
   assert(Math.abs(Math.hypot(C.pin[0]-C.tee[0],C.pin[1]-C.tee[1])-413)<1);

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
-  <meta name="description" content="Plan your shots on a course sketch and let your robot play the first two holes at the Old Course.">
+  <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
@@ -47,11 +47,11 @@
         <span id="weather-text"></span>
         <button type="button" class="glass small" id="open-build">Robot</button>
       </div>
-      <footer class="terrain-credit">LiDAR terrain · prototype</footer>
+      <footer class="terrain-credit"><span id="terrain-source">Scottish LiDAR terrain</span><span class="terrain-separator"> · </span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></footer>
     </section>
     <div id="fatal" class="fatal" role="alert" hidden></div>
     <aside id="shot-planner" class="planner" aria-labelledby="planner-title" hidden>
-      <header><div><p id="hole-sketch" class="eyebrow">01 / COURSE SKETCH</p><h2 id="planner-title">Plan your shot</h2></div><div class="compass" aria-hidden="true">N<br>↑</div></header>
+      <header><div><p id="hole-sketch" class="eyebrow">01 / COURSE SKETCH</p><h2 id="planner-title">Plan your shot</h2></div><div class="compass" aria-hidden="true"><span id="map-north">N<br>↑</span></div></header>
         <div id="map-weather" class="map-weather" aria-label="Wind and ground conditions"></div>
         <div class="paper-map"><canvas id="map" width="424" height="398" tabindex="0" aria-label="Course sketch: click or tap to set a landing point. Use the arrow keys to move it."></canvas></div>
         <div class="legend"><span><i class="legend-ball"></i>Ball</span><span><i class="legend-carry"></i><span id="aim-legend">Aim point</span></span><span id="rest-legend"><i class="legend-stop"></i>Estimated rest</span></div>
@@ -105,6 +105,12 @@
         </div>
       </div>
       <section id="menu-home" class="menu-page" aria-label="Game modes">
+        <div class="round-setup" id="round-setup">
+          <div><strong>THE OLD COURSE</strong><small>ST ANDREWS · SCOTLAND</small></div>
+          <label for="round-length">Round length <select id="round-length">
+            <option value="6">6 holes</option><option value="9">9 holes</option><option value="12">12 holes</option><option value="18" selected>18 holes</option>
+          </select></label>
+        </div>
         <div class="menu-choices">
           <button id="menu-single" class="menu-choice menu-choice-primary" type="button" autofocus>
             <span class="menu-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 20V4l11 3.5L7 12m-4 8h10" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -123,6 +129,7 @@
             <span><strong>Skills</strong><small>Build your robot golfer</small></span><span class="menu-arrow" aria-hidden="true">↗</span>
           </button>
         </div>
+        <button class="menu-back" type="button" id="new-round" hidden>Start a new round</button>
       </section>
       <section id="menu-panel-multiplayer" class="menu-page menu-detail" aria-labelledby="menu-multiplayer-title" hidden>
         <button class="menu-back" type="button" data-menu-back>← Main menu</button>
@@ -171,6 +178,10 @@
       <h2 id="rating">Par.</h2>
       <p id="result-line"></p>
       <p class="purse" id="purse"></p>
+      <details class="scorecard" id="scorecard">
+        <summary>Round scorecard</summary>
+        <div class="scorecard-scroll" id="scorecard-body"></div>
+      </details>
       <button id="again" class="primary" type="button">Play hole again <span>↗</span></button>
     </div>
   </dialog>

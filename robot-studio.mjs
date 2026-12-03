@@ -24,17 +24,22 @@ out vec4 outColor;
 void main(){
  vec3 N=dot(n,n)>.001?normalize(n):normalize(cross(dFdx(p),dFdy(p)));
  if(dot(N,eyeDir)<0.)N=-N;
- vec3 key=normalize(eyeDir*.79-rightDir*.71+upDir*1.14);
- vec3 blue=normalize(rightDir*.93-eyeDir*.68+upDir*.42);
- float lambert=max(.0,dot(N,key)), rim=max(0.,dot(N,blue));
- float f=pow(1.-clamp(dot(N,eyeDir),0.,1.),3.);
- float sharp=surfaceType==0?100.:surfaceType==1?66.:surfaceType==2?13.:44.;
+ // Long softboxes separate gloss from dark elastomer and reveal how the
+ // curved shells change as the player turns the preview.
+ vec3 key=normalize(eyeDir*.83-rightDir*.72+upDir*1.14);
+ vec3 rimLight=normalize(rightDir*.93-eyeDir*.68+upDir*.42);
+ float lambert=max(.0,dot(N,key)), rim=max(0.,dot(N,rimLight));
+ float fresnel=pow(1.-clamp(dot(N,eyeDir),0.,1.),3.);
+ float sharp=surfaceType==0?105.:surfaceType==1?57.:surfaceType==2?13.:62.;
  float spec=pow(max(0.,dot(N,normalize(key+eyeDir))),sharp);
- float soft=pow(max(0.,dot(N,normalize(blue+eyeDir))),11.);
- float sheen=surfaceType==2?.09:surfaceType==1?.38:.66;
+ float soft=pow(max(0.,dot(N,normalize(rimLight+eyeDir))),11.);
+ vec3 reflected=reflect(-eyeDir,N);
+ float strip=smoothstep(.35,.68,dot(reflected,key))*
+   exp(-17.*pow(dot(reflected,normalize(rightDir*.89+eyeDir*.30))+.34,2.));
+ float sheen=surfaceType==2?.09:surfaceType==1?.40:.70;
  vec3 base=pow(clamp(c,0.,1.),vec3(2.2));
- vec3 lit=base*(vec3(.23,.29,.34)+vec3(1.38,1.27,1.16)*lambert+vec3(.18,.30,.42)*rim);
- lit+=sheen*(vec3(1.,.92,.74)*spec*.75+vec3(.42,.68,.89)*(.15*soft+.135*f));
+ vec3 lit=base*(vec3(.27,.32,.37)+vec3(1.34,1.26,1.18)*lambert+vec3(.18,.30,.42)*rim);
+ lit+=sheen*(vec3(1.,.92,.81)*(.68*spec+.34*strip)+vec3(.40,.63,.89)*(.17*soft+.115*fresnel));
  if(surfaceType==4)lit+=base*.65;
  outColor=vec4(pow(lit/(1.+.18*lit),vec3(1./2.2)),1.);
 }`;
@@ -56,7 +61,7 @@ export function robotStudio(canvas){
  const loc=Object.fromEntries(['center','rightDir','upDir','eyeDir','scale'].map(k=>[k,gl.getUniformLocation(program,k)]));
  gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
  [3,3,3,1].forEach((size,i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,gl.FLOAT,false,40,i*12);});
- let parts,angle=.53,rotation=null,pending=false,modelKey='',count=0;
+ let parts,angle=.43,rotation=null,pending=false,modelKey='',count=0;
  const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(render);}};
  function render(){
   pending=false;

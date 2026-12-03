@@ -212,3 +212,18 @@ test('the only status light is seated in its chest mount',()=>{
   assert.ok(frames.some(anchor=>len(vertex,anchor)<.014),'light has no adjacent mounting geometry');
  }
 });
+test('factory armor options are curved shells rather than broad flat plates',()=>{
+ for(const id of [1,3,6,9,13,31,44,49]){
+  let counted=0, flat=0;
+  const sleek={...scene,studio:true,parts:scene.parts.map(part=>({...part,model:id}))};
+  drawRobot([],sleek,{
+   triSurface:(unused,c,finish,ps,ns)=>{
+    if(!['ceramic','lacquer'].includes(finish)||Math.max(len(ps[0],ps[1]),len(ps[1],ps[2]),len(ps[2],ps[0]))<.04)return;
+    counted++;
+    if(ns.every(n=>len(n,ns[0])<.001))flat++;
+   },
+  });
+  assert.ok(counted>=400,`variant ${id} has almost no full-size shell triangles`);
+  assert.ok(flat/counted<.04,`variant ${id} still has ${flat} large flat armor triangles out of ${counted}`);
+ }
+});

@@ -21,3 +21,9 @@ export function windRead({side,tail}){
  const arrow=['↑','↗','→','↘','↓','↙','←','↖'][Math.round(angle/TAU*8)%8];
  return {speed,arrow};
 }
+
+// Rotate geographic east/north into a hole's local right/forward axes.
+export function windOnHole(weather,bearing=0){
+ const a=bearing*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+ return {...weather,side:weather.side*c-weather.tail*s,tail:weather.side*s+weather.tail*c};
+}

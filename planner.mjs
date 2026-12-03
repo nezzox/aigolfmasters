@@ -1,7 +1,7 @@
-import {surface,height,burnZ,tee,pin,currentHole} from './course.mjs';
+import {surface,height,burnZ,tee,pin,bounds,currentHole} from './course.mjs';
 import {dykeBunkers,dryStoneEdge} from './hole-two.mjs';
 import {pathPoint} from './golf.mjs';
-const ink={out:'#e0d9bd',heavy:'#c5c6a4',rough:'#cfceb0',fairway:'#daddb9',green:'#c6d3a8',tee:'#c0caa1',water:'#92b0aa',sand:'#c09f72'};
+const ink={out:'#e0d9bd',heavy:'#c5c6a4',rough:'#cfceb0',fairway:'#daddb9',green:'#c6d3a8',tee:'#c0caa1',water:'#92b0aa',sand:'#c09f72',gravel:'#afa891'};
 const random=n=>{const x=Math.sin(n*12.9898)*43758.5453;return x-Math.floor(x);};
 export function cupMarkerPosition(x,y,w,h){
  const inset=26,cx=w/2,cy=h/2,dx=x-cx,dy=y-cy;
@@ -16,14 +16,15 @@ export function planner(canvas){
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
  function draw({from,target,max,curve,shot,actual,enabled,hasAim=true,green=false,putting=false,zoomLevel=1,centre=null}){
-   const w=canvas.width,h=canvas.height,dyke=!currentHole.hasBurn;
+   const w=canvas.width,h=canvas.height,dyke=currentHole.number===2,burn=currentHole.number===1;
+   const [x0,x1,z0,z1]=bounds;
    const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||green;
    const zoom=green?Math.max(.92,dist*1.08+.55)/zoomLevel:near?Math.max(14,dist*1.15):0;
-   const xMid=centre?.[0]??(near?(from[0]+pin[0])/2:6),zMid=centre?.[1]??(near?(from[1]+pin[1])/2:dyke?219:181);
+   const xMid=centre?.[0]??(near?(from[0]+pin[0])/2:burn||dyke?6:(x0+x1)/2),zMid=centre?.[1]??(near?(from[1]+pin[1])/2:dyke?219:burn?181:(z0+z1)/2);
    const zoomKey=[currentHole.number,w,h,zoom,xMid,zMid,green].join(',');
    if(zoomKey!==key){
     key=zoomKey;
-    scale=green?Math.min(h-40,w-34)/(zoom*2):zoom?(h-54)/(zoom*2):Math.min((h-45)/(dyke?465:377),(w-32)/195);
+    scale=green?Math.min(h-40,w-34)/(zoom*2):zoom?(h-54)/(zoom*2):Math.min((h-45)/(dyke?465:burn?377:z1-z0),(w-32)/(burn||dyke?195:x1-x0));
     tx=([x,z])=>[w/2+(x-xMid)*scale,h/2-(z-zMid)*scale];
     inverse=([x,y])=>[xMid+(x-w/2)/scale,zMid-(y-h/2)/scale];
     base.width=w;base.height=h;
@@ -31,7 +32,7 @@ export function planner(canvas){
     const step=2;
     for(let j=0;j<h;j+=step)for(let i=0;i<w;i+=step){
       const [x,z]=inverse([i,j]),s=surface(x,z);
-      if(!zoom&&(z<-13||z>(dyke?452:382)||Math.abs(x)>95)) continue;
+      if(!zoom&&(burn||dyke?(z<-13||z>(dyke?452:382)||Math.abs(x)>95):(z<z0||z>z1||x<x0||x>x1)))continue;
       paper.globalAlpha=.72+.23*random(i*231+j);
       paper.fillStyle=ink[s];paper.fillRect(i,j,step,step);
       if(j%8===0&&i%10===0){
@@ -46,7 +47,7 @@ export function planner(canvas){
       paper.beginPath();
       for(let z=-13;z<=452;z+=5){const p=tx([dryStoneEdge(z),z]);z===-13?paper.moveTo(...p):paper.lineTo(...p);}
       paper.stroke();
-    }else{
+    }else if(burn){
       const b=tx([-64,-14]),c=tx([83,381]);paper.strokeRect(b[0],c[1],c[0]-b[0],b[1]-c[1]);
     }
     paper.setLineDash([]);
@@ -78,9 +79,17 @@ export function planner(canvas){
       label('Double green (2 / 16)',[-18,438],-42,-8);
       label('Gorse',[56,160],3,1);label('Second tee',tee,11,0);
      }
-    }else{
+    }else if(burn){
      label('Swilcan Burn',[16,burnZ(16)],8,-8,'#315d61');
      if(!zoom){label('Burn',[23,353],9,-9);label('Shared fairway',[-2,175],-3,3);label('First tee',tee,11,0);label('Rough',[-46,232],-8,0);}
+    }
+    if(!burn&&!dyke&&!zoom){
+     for(const [name,x,z] of currentHole.landmarks??[]){
+      const [px,py]=tx([x,z]);paper.font='italic 13px Georgia';
+      const offset=px+paper.measureText(name).width+11<w?7:-paper.measureText(name).width-7;
+      if(py>15&&py<h-16)label(name,[x,z],offset,-5);
+     }
+     label('Tee',tee,11,0);
     }
     const bar=green?([20,10,5,2,1,.5,.25,.1,.05].find(v=>v*scale<=w*.24)??.025):zoom?10:50,sx=14,sy=h-11;
     paper.strokeStyle='#58694e';paper.beginPath();paper.moveTo(sx,sy-3);paper.lineTo(sx,sy);paper.lineTo(sx+bar*scale,sy);paper.lineTo(sx+bar*scale,sy-3);paper.stroke();

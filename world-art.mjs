@@ -1,7 +1,7 @@
-import {height,surface,burnZ,tee,pin,currentHole} from './course.mjs';
+import {height,surface,burnZ,tee,pin,bounds,currentHole} from './course.mjs';
 import {dykeFairway,dryStoneEdge} from './hole-two.mjs';
 
-export const MAT={ground:1,rough:2,water:3,foliage:4,stone:5,roof:6,glass:7,paint:8,metal:9,flag:10,ball:11,leafCard:13,grassBlade:14,treeLeaves:16,grassCard:17,asphalt:18,pine:25,bark:26,fescue:27,heather:28};
+export const MAT={ground:1,rough:2,water:3,foliage:4,stone:5,roof:6,glass:7,paint:8,metal:9,flag:10,ball:11,leafCard:13,grassBlade:14,treeLeaves:16,grassCard:17,asphalt:18,pine:25,bark:26,fescue:27,heather:28,gorse:29};
 // Two continuous habitat fields, also used by the ground shader. Their long
 // axes and smaller pockets make the rough follow wind and drainage, not rows.
 export function roughPattern(x,z){
@@ -15,9 +15,48 @@ const scaled=(c,v)=>c.map(x=>Math.max(0,Math.min(1,x*v)));
 const TAU=Math.PI*2;
 function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)/4294967296;};}
 
+// A compact instance field rather than hundreds of thousands of individual
+// triangles in the course mesh. Each patch has a stable world-coordinate seed
+// so camera moves and repeated shots see the same blades.
+export const roughTileSize=12;
+export function roughTile(col,row,lieAt=surface,groundHeight=height){
+  const cell=roughTileSize, seed=Math.imul(col+137,79811)+Math.imul(row+431,13873)+192517;
+  const r=rng(seed), rootX=col*cell,rootZ=row*cell,instances=[];
+  const span=30;
+  for(let j=0;j<span;j++)for(let i=0;i<span;i++){
+    const x=rootX+(i+.07+.86*r())*cell/span;
+    const z=rootZ+(j+.07+.86*r())*cell/span;
+    const lie=lieAt(x,z);
+    if(lie!=='rough'&&lie!=='heavy')continue;
+    if(lieAt(x-.23,z)==='green'||lieAt(x+.23,z)==='green'||lieAt(x,z-.23)==='green'||lieAt(x,z+.23)==='green')continue;
+    const [wrack,drain]=roughPattern(x,z);
+    // Broad windrows overlap much smaller, irregular tussocks. A shorter
+    // undergrowth remains between the tall islands and changes colour in wet
+    // pockets; the landscape is not a uniform plantation of upright blades.
+    const drape=.55*Math.sin(x*1.28+z*.52)+.28*Math.sin(z*1.46-x*.72)+.17*Math.sin(x*2.7+z*.91);
+    const tuft=.64*wrack+.35*drain+drape*.44;
+    const thick=tuft>(lie==='heavy'?-.37:-.13);
+    const density=thick?.92:Math.max(.39,.61+tuft*.25);
+    if(r()>density)continue;
+    const tall=thick&&r()>(lie==='heavy'?.27:.51);
+    const h=tall?
+       (.22+r()*(lie==='heavy'?.44:.26))*(.82+.29*Math.max(.1,tuft+.5)):
+       (.054+r()*(lie==='heavy'?.22:.14))*(.86+.25*Math.max(.1,tuft+.7));
+    const damp=drain>.18,straw=!damp&&(wrack>-.46||tall);
+    const species=damp?.02+.25*r():straw?.57+.42*r():.25+.32*r();
+    instances.push(x,groundHeight(x,z)-.009,z,h,r(),species);
+  }
+  return new Float32Array(instances);
+}
+
 export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
   const built=[], foliage=[], water=[], flexData=[];
-  const dyke=!currentHole.hasBurn;
+  const classicBurn=currentHole.number===1;
+  const dyke=currentHole.number===2;
+  const other=!classicBurn&&!dyke;
+  const layoutLength=pin[1]-tee[1];
+  const fairCentre=currentHole.fairway??(dyke?dykeFairway:classicBurn?(z=>16+9*Math.sin(z*.013)):
+    (z=>tee[0]+(pin[0]-tee[0])*(z-tee[1])/Math.max(1,layoutLength)));
   const nearPin=(x,z)=>((x-pin[0])**2+(z-pin[1])**2)<2.4;
   const pointFlex=(inds,v)=>{
     for(const i of inds)flexData[(foliage.length/7-i)*4-1]=v;
@@ -35,7 +74,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
   const q=(c,m,...p)=>quad(built,c,m,...p);
   const t=(c,m,...p)=>tri(built,c,m,...p);
   const road=[.28,.28,.272], curbs=[.47,.45,.42], beige=[.60,.55,.44], painted=[.78,.74,.62], slates=[.23,.25,.246], window=[.25,.32,.35], trim=[.32,.30,.275];
-  if(!dyke){
+  if(classicBurn){
   // Long bands continue into the scene instead of ending at the tee-sheet boundary.
   for(let x=-156;x<151;x+=3) {
     const a=at(x,-14.5),b2=at(x+3,-14.5),c=at(x+3,-8.2),d=at(x,-8.2);
@@ -116,32 +155,10 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
       windowAt(Cx,y+h*.56,cz+.64,1.85,1.72);
     }
   }
-  if(!dyke){
-  house(-24,-24,24,11.8,11.7,4);
-  for(const [i,x] of [-98,-84,-68,-53,-41,-5,9,22,35,49,61,73].entries()) house(x,-22-i%3*.71,9.3+r()*2.2,8.5+r()*1.7,6.6+r()*3.2,i%4);
-  for(let x=-155;x<172;x+=14) house(x,-40-r()*4,8+r()*4,9,6+r()*5,Math.round(r()*3));
-  for(let x=-79;x<=72;x+=12.6) {
-    const z=-10.4,y=height(x,z),dark=[.22,.26,.23];
-    b(x,y+.19,z,.36,.33,.35,curbs);
-    bar(built,[x,y+.1,z],[x,y+3.25,z],.085,dark,MAT.metal);
-    b(x,y+3.36,z,.25,.26,.25,[.78,.73,.60],MAT.glass);b(x,y+3.51,z,.33,.065,.33,dark,MAT.metal);
-  }
-
-  // Long rough-stone boundary wall by the town. Each cap meets its neighbors,
-  // but alternating sizes and colours prevent the uniform barrier silhouette.
-  for(let i=0,x=-129;x<112;i++){
-    const W=.69+r()*.81, z=-15.82;
-    if((x< -31||x> -16)&&(x< -1.6||x>2.65)&&(x<59||x>64)){
-      const y=height(x,z), h=.55+Math.sin(x*.087)*.07+r()*.10, c=scaled([.52,.49,.42],.87+r()*.34);
-      b(x+W*.5,y+h*.31,z,W-.036,h*.83,.52,c);
-      b(x+W*.5,y+h*.67,z,W-.017,.15,.61,scaled(c,1.09));
-    }
-    x+=W;
-  }
-
   // A low masonry arch with real thickness, a continuous paved crown and
   // buried abutments. Paths, lies and ball collision do not use this mesh.
-  const bx=44,bz=burnZ(bx),left=height(bx,bz-5.0)+.03,right=height(bx,bz+5.0)+.03;
+  function stoneBridge(bx,bz){
+  const left=height(bx,bz-5.0)+.03,right=height(bx,bz+5.0)+.03;
   const bridgeAt=z=>{
     const d=z-bz, u=d/5;
     return (left*(1-u)+right*(1+u))*.5+.89*Math.pow(Math.max(0,1-u*u),1.25);
@@ -168,6 +185,31 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
       }
     }
   }
+  }
+  if(classicBurn){
+  house(-24,-24,24,11.8,11.7,4);
+  for(const [i,x] of [-98,-84,-68,-53,-41,-5,9,22,35,49,61,73].entries()) house(x,-22-i%3*.71,9.3+r()*2.2,8.5+r()*1.7,6.6+r()*3.2,i%4);
+  for(let x=-155;x<172;x+=14) house(x,-40-r()*4,8+r()*4,9,6+r()*5,Math.round(r()*3));
+  for(let x=-79;x<=72;x+=12.6) {
+    const z=-10.4,y=height(x,z),dark=[.22,.26,.23];
+    b(x,y+.19,z,.36,.33,.35,curbs);
+    bar(built,[x,y+.1,z],[x,y+3.25,z],.085,dark,MAT.metal);
+    b(x,y+3.36,z,.25,.26,.25,[.78,.73,.60],MAT.glass);b(x,y+3.51,z,.33,.065,.33,dark,MAT.metal);
+  }
+
+  // Long rough-stone boundary wall by the town. Each cap meets its neighbors,
+  // but alternating sizes and colours prevent the uniform barrier silhouette.
+  for(let i=0,x=-129;x<112;i++){
+    const W=.69+r()*.81, z=-15.82;
+    if((x< -31||x> -16)&&(x< -1.6||x>2.65)&&(x<59||x>64)){
+      const y=height(x,z), h=.55+Math.sin(x*.087)*.07+r()*.10, c=scaled([.52,.49,.42],.87+r()*.34);
+      b(x+W*.5,y+h*.31,z,W-.036,h*.83,.52,c);
+      b(x+W*.5,y+h*.67,z,W-.017,.15,.61,scaled(c,1.09));
+    }
+    x+=W;
+  }
+
+  stoneBridge(44,burnZ(44));
   function shoreRock(x,z,radius,clr){
     const y=height(x,z)-radius*.16, points=[], caps=[];
     const width=radius*(.86+r()*.25),length=radius*(.56+r()*.40), skew=r()*.4;
@@ -199,7 +241,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
     b(x,y+.43,z,.082,.054,.082,[.89,.865,.77],MAT.paint);
   }
 
-  }else{
+  }else if(dyke){
     // Dyke opens onto linksland. Low cottages sit behind and to the left of the tee.
     house(-84,-44,17,13,7.8,3);
     for(let i=0;i<8;i++)house(-142+i*13,-55-i%3*3,9+r()*2,8+r()*2,6+r()*3,i%4);
@@ -218,6 +260,77 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
     for(const [x,z] of [[tee[0]-2,tee[1]],[tee[0]+2,tee[1]]]){
       const y=height(x,z);
       b(x,y+.050,z,.15,.13,.15,[.78,.73,.60],MAT.paint);
+    }
+  }
+
+  function approachHouse(x,z,w,d,h,kind){
+    const from=built.length;
+    house(x,z,w,d,h,kind);
+    for(let i=from;i<built.length;i+=7)built[i+2]=2*z-built[i+2];
+  }
+  if(currentHole.theme==='road'){
+    const [x,z]=[34,52];
+    const y=groundHeight(x,z);
+    // Recessed windows, wings of different heights and a sandstone corner
+    // plinth give the Road Hole a recognisable obstacle from the tee.
+    approachHouse(x+19,z+8,26,22,12.4,4);
+    approachHouse(x+30,z+15,19,23,11.0,3);
+    approachHouse(x+48,z+23,20,19,12,4);
+    approachHouse(x+27,z+33,28,21,13.7,4);
+    b(x+19,y+.52,z-2.8,27.5,1.08,1.05,[.59,.503,.40]);
+    for(let i=0;i<45;i++){
+      const wx=x+6.6+i*.98,wz=z-4.1-.25*Math.cos(i*.24),hy=groundHeight(wx,wz);
+      b(wx,hy+.29,wz,.94,.59,.56,scaled([.52,.46,.352],.84+r()*.21));
+    }
+  }
+  if(currentHole.theme==='town'){
+    const [base,width,skew]=currentHole.water??[0,0,0];
+    const atBurn=currentHole.burnAt??(x=>base+skew*x+2.6*Math.sin(x*.065));
+    if(width>0){
+      const x0=bounds[0]+3,x1=bounds[1]-3,w=width*.47;
+      const ribbon=(x,z)=>Math.min(groundHeight(x,z-width*.83),groundHeight(x,z+width*.83))-.12;
+      for(let x=x0;x<x1;x+=.57){
+        const x2=Math.min(x1,x+.57),z=atBurn(x),z2=atBurn(x2);
+        const y=ribbon(x,z),g=ribbon(x2,z2);
+        quad(water,[.32,.42,.42],MAT.water,[x,y,z-w],[x2,g,z2-w],[x2,g,z2+w],[x,y,z+w]);
+        if(r()<.48)for(const side of [-1,1]){
+          const xx=x+(r()-.5)*.51,Z=z+side*(w+.15+r()*.32),h=.09+r()*.22;
+          b(xx,groundHeight(xx,Z)+h*.13,Z,h*(.65+r()),h*.7,h*.67,scaled([.49,.47,.40],.83+r()*.24));
+        }
+      }
+      stoneBridge(41,atBurn(41));
+    }
+    const skylineZ=pin[1]+34;
+    approachHouse(pin[0]-18,skylineZ+2,24,16,12.1,4);
+    for(let i=0;i<13;i++){
+      const x=pin[0]-104+i*15;
+      if(Math.abs(x-(pin[0]-18))<15)continue;
+      approachHouse(x,skylineZ+8+r()*7,11+r()*3,11+r()*4,7.2+r()*4,i%4);
+    }
+    for(let i=0;i<10;i++){
+      const x=pin[0]-57+i*13,z=skylineZ-5,height=groundHeight(x,z);
+      bar(built,[x,height+.19,z],[x,height+3.45,z],.086,[.25,.25,.23],MAT.metal);
+      b(x,height+3.51,z,.28,.29,.26,[.71,.66,.49],MAT.glass);
+      b(x,height+3.7,z,.36,.078,.31,[.28,.26,.21],MAT.metal);
+    }
+  }
+  if(other){
+    // Use the active hole's authored layout. Never transplant hole 2's
+    // cottages, landmarks or out-of-bounds fences onto another tee.
+    for(const [x,z] of [[tee[0]-2,tee[1]],[tee[0]+2,tee[1]]]){
+      const y=groundHeight(x,z);
+      b(x,y+.045,z,.17,.10,.17,[.79,.165,.08],MAT.paint);
+      b(x,y+.10,z,.145,.019,.145,[.89,.86,.75],MAT.paint);
+    }
+    const driftSeed=rng(4041+currentHole.number*171);
+    for(let i=0;i<70;i++){
+      const side=i%2?-1:1, z=tee[1]+(layoutLength+18)*driftSeed()-7, x=fairCentre(z)+side*(18+48*driftSeed());
+      if((surface(x,z)!=='heavy'&&surface(x,z)!=='out')||nearPin(x,z))continue;
+      if(driftSeed()<.28){
+        const scale=.20+.38*driftSeed(),y=groundHeight(x,z);
+        const ash=[.47,.45,.39];
+        b(x,y+scale*.12,z,scale,scale*.33,scale*.80,scaled(ash,.77+.38*driftSeed()));
+      }
     }
   }
 
@@ -245,24 +358,26 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
       const A=a+r()*.62;
       const s=.45+r()*.28, up=size*(.04+r()*.26);
       const tint=.29+r()*.44;
-      sprig(X,height(X,Z)+up*.57,Z,size*s*.51,size*(.45+r()*.33),A,tint);
-      if(i%3!==0)sprig(X,height(X,Z)+up*.29,Z,size*s*.42,size*(.45+r()*.32),A+1.54,tint*.95);
-      if(i%3===0)sprig(X,height(X,Z)-.09,Z,size*s*.42,size*(.28+r()*.16),A+.76,tint*.68);
+      sprig(X,height(X,Z)+up*.57,Z,size*s*.51,size*(.45+r()*.33),A,tint,MAT.gorse);
+      if(i%3!==0)sprig(X,height(X,Z)+up*.29,Z,size*s*.42,size*(.45+r()*.32),A+1.54,tint*.95,MAT.gorse);
+      if(i%3===0)sprig(X,height(X,Z)-.09,Z,size*s*.42,size*(.28+r()*.16),A+.76,tint*.68,MAT.gorse);
     }
   }
-  for(let i=0;i<126;i++){
-    const z=8+r()*(dyke?430:385), x=dyke?(i%4===0?-49-r()*28:dykeFairway(z)+37+r()*29):(i%2?-44-r()*34:72+r()*18);
-    if(['fairway','green','tee','water','sand'].includes(surface(x,z))) continue;
-    // Unplanted viewpoints and views close to the putting surface.
-    if(z>(dyke?391:329)&&z<(dyke?447:372)&&x>-32&&x<(dyke?56:50))continue;
-    gorse(x,z,.65+r()*1.66);
+  const gorseRng=rng(44173+currentHole.number*375);
+  for(let i=0;i<(other?108:126);i++){
+    const z=other?tee[1]+gorseRng()*layoutLength:8+gorseRng()*(dyke?430:385);
+    const x=other?fairCentre(z)+(i%2?-1:1)*(29+gorseRng()*49):
+      dyke?(i%4===0?-49-gorseRng()*28:dykeFairway(z)+37+gorseRng()*29):(i%2?-44-gorseRng()*34:72+gorseRng()*18);
+    if(!['heavy','out','rough'].includes(surface(x,z)))continue;
+    if(Math.hypot(x-pin[0],z-pin[1])<29)continue;
+    gorse(x,z,.64+gorseRng()*1.60);
   }
   if(dyke){
     for(const [x,z,r] of [[36,26,1.35],[40,39,1.90],[43,45,2.1],[48,41,1.60],[49,55,1.72],[51,60,1.3],[56,67,1.8],[54,78,1.8],[60,84,1.5],[58,101,2.2],[64,117,1.83],[61,133,2.42],[55,172,1.60],[62,192,1.9]])
       if(['rough','heavy'].includes(surface(x,z)))gorse(x,z,r);
-  }else{
-  gorse(-16,17,1.43);gorse(-18,20,1.76);gorse(-18.5,17.4,.74);gorse(-20.1,19.5,1.20);
-  gorse(-11.98,13.3,.67);gorse(-22.8,22,1.3);gorse(-24.4,23.5,.9);
+  }else if(classicBurn){
+    gorse(-16,17,1.43);gorse(-18,20,1.76);gorse(-18.5,17.4,.74);gorse(-20.1,19.5,1.20);
+    gorse(-11.98,13.3,.67);gorse(-22.8,22,1.3);gorse(-24.4,23.5,.9);
   }
   // Rounded roots and tapered cylindrical trunks leave real gaps between
   // branches. Separate short hawthorn, broad sycamore and open-grown pine
@@ -315,7 +430,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
       }
     }
   }
-  for(const [cx,cz,N,spread] of dyke?[[-92,-12,4,14],[-118,96,7,21],[-128,321,7,25],[114,-38,5,21]]:[[-94,26,4,10],[-106,126,5,16],[-121,239,6,16],[-138,341,4,19],[-100,-61,7,30],[12,-70,8,36],[113,-55,5,20],[122,260,5,13]]){
+  for(const [cx,cz,N,spread] of other?[[bounds[0]-15,tee[1]-16,4,14],[bounds[0]-20,tee[1]+layoutLength*.46,5,21],[bounds[1]+22,pin[1]+39,4,23]]:dyke?[[-92,-12,4,14],[-118,96,7,21],[-128,321,7,25],[114,-38,5,21]]:[[-94,26,4,10],[-106,126,5,16],[-121,239,6,16],[-138,341,4,19],[-100,-61,7,30],[12,-70,8,36],[113,-55,5,20],[122,260,5,13]]){
     for(let i=0;i<N;i++){
       const a=i*2.39996+sceneryRandom()*.56,d=spread*(.18+sceneryRandom()*.82),x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;
       const kind=(i+Math.floor(sceneryRandom()*3))%3;
@@ -336,7 +451,12 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
   // windblown fescue, darker reed pockets and patch islands of low heather.
   // Samples are visual only and never add plants to tee, green, fairway or water.
   const groundRough=new Set(['rough','heavy','out']);
-  const patches=dyke?[[-16,18,16,24,1350],[21,13,14,21,1450],[-36,112,20,115,1570],[49,120,21,114,1550],
+  const patches=other?[
+    [tee[0]-16,tee[1]+10,18,22,1450],[tee[0]+15,tee[1]+7,17,20,1320],
+    [pin[0]-25,pin[1],19,25,1320],[pin[0]+24,pin[1]+4,18,26,1320],
+    [fairCentre(tee[1]+layoutLength*.39)-34,tee[1]+layoutLength*.39,37,layoutLength*.29,1740],
+    [fairCentre(tee[1]+layoutLength*.53)+35,tee[1]+layoutLength*.53,36,layoutLength*.31,1740],
+  ]:dyke?[[-16,18,16,24,1350],[21,13,14,21,1450],[-36,112,20,115,1570],[49,120,21,114,1550],
     [-39,291,19,114,1480],[52,333,22,101,1390],[-36,433,16,23,980],[46,440,17,24,1090]]:[[-10.7,14,13,16,1500],[12,7,14,13,980],[-21,338,22,22,1030],[29,355,17,20,1100],
                  [-46,121,22,111,1330],[65,135,22,122,1420],[-47,265,24,106,1080],[70,290,18,80,900]];
   for(const [cx,cz,rx,rz,count] of patches){
@@ -345,7 +465,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
       if(dx*dx+dz*dz>.98)continue;
       const x=cx+dx*rx,z=cz+dz*rz,lie=surface(x,z);
       if(!groundRough.has(lie)||Math.abs(z-burnZ(x))<2.10||nearPin(x,z))continue;
-      if(!dyke&&Math.abs(x-(94+3.5*Math.sin(z*.023)))<2.48&&z>19&&z<267)continue;
+      if(classicBurn&&Math.abs(x-(94+3.5*Math.sin(z*.023)))<2.48&&z>19&&z<267)continue;
       const [wrack,drain]=roughPattern(x,z);
       const edge=lie==='rough'&&[surface(x-1.6,z),surface(x+1.6,z),surface(x,z+1.6),surface(x,z-1.6)].some(v=>!groundRough.has(v)&&v!=='water');
       if(edge){
@@ -361,7 +481,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
   }
   // Wind lays near rough into meandering, overlapping drifts rather than
   // isolated dots. The cut-out gaps deliberately let the ground show through.
-  for(const [x0,z0,RX,RZ] of dyke?[[-13,16,7,9],[13,13,9,10],[35,43,9,11],[37,112,7,15],[-43,428,7,11],[49,442,8,7]]:[[-12.5,12,6.8,7.0],[12.0,12,5.2,6.9],[-30.5,27,5.7,11.0],[30.5,361,6.7,8.0],[-20.8,349,5.4,11.0]]){
+  for(const [x0,z0,RX,RZ] of other?[[tee[0]-16,tee[1]+7,9,13],[tee[0]+15,tee[1]+14,10,12],[pin[0]-26,pin[1]+1,8,11],[pin[0]+26,pin[1]+4,8,12]]:dyke?[[-13,16,7,9],[13,13,9,10],[35,43,9,11],[37,112,7,15],[-43,428,7,11],[49,442,8,7]]:[[-12.5,12,6.8,7.0],[12.0,12,5.2,6.9],[-30.5,27,5.7,11.0],[30.5,361,6.7,8.0],[-20.8,349,5.4,11.0]]){
     for(let i=0;i<38;i++){
       const a=i*2.39996+sceneryRandom()*.56,d=Math.sqrt(sceneryRandom());
       const x=x0+Math.cos(a)*RX*d,z=z0+Math.sin(a)*RZ*d;
@@ -381,11 +501,11 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
   // authored foreground patches. Stagger dense drifts and lower intervening
   // grass so a drive that misses a fairway lands in a visibly taller lie.
   const drift=rng(731217);
-  for(let z=32;z<(dyke?446:374);z+=5)for(const side of [-1,1]){
-    const cx=dyke?dykeFairway(z):16+9*Math.sin(z*.013);
+  for(let z=tee[1]+22;z<pin[1]+22;z+=5)for(const side of [-1,1]){
+    const cx=fairCentre(z);
     for(let i=0;i<32;i++){
       const dz=z+(drift()-.5)*7.5;
-      const x=cx+side*((dyke?21:34)+drift()*(dyke?29:27));
+      const x=cx+side*((dyke?21:other?13:34)+drift()*(other?42:dyke?29:27));
       const lie=surface(x,dz);
       if((lie!=='rough'&&lie!=='heavy')||Math.abs(dz-burnZ(x))<2.1)continue;
       if([surface(x-.25,dz),surface(x+.25,dz),surface(x,dz-.25),surface(x,dz+.25)].includes('green'))continue;
@@ -398,7 +518,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
     }
   }
   // A distinct thin reed bed runs in intermittent groups along the damp Burn.
-  if(!dyke)for(let i=0;i<460;i++){
+  if(classicBurn)for(let i=0;i<460;i++){
     const x=-55+sceneryRandom()*108,dist=(sceneryRandom()<.51?-1:1)*(1.95+sceneryRandom()*.68),z=burnZ(x)+dist;
     const lie=surface(x,z),[wrack,wetland]=roughPattern(x,z);
     if(x>37.5&&x<50.5||!groundRough.has(lie)||wetland+wrack<-.03)continue;
@@ -406,7 +526,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
   }
   // Delicate individual bent stalks break the thicker grass silhouettes.
   for(let i=0;i<1750;i++){
-    const x=i%2?-8-sceneryRandom()*50:14+sceneryRandom()*71,z=sceneryRandom()*(dyke?452:379), s=surface(x,z);
+    const z=tee[1]+sceneryRandom()*(pin[1]-tee[1]+24),x=other?fairCentre(z)+(i%2?-1:1)*(13+sceneryRandom()*57):i%2?-8-sceneryRandom()*50:14+sceneryRandom()*71,s=surface(x,z);
     const [wrack,drain]=roughPattern(x,z);
     if(!groundRough.has(s)||wrack+drain<-.06)continue;
     const h=.12+sceneryRandom()*.34,w=.009+sceneryRandom()*.008;
@@ -426,12 +546,16 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
   // The putting surface is a smooth texture, not blade geometry. Short-cut
   // fairway can show tiny leaves close up; rough has stiffer, irregular blades
   // and a second population of taller tufts along its drainage and wind lines.
-  const stations=dyke?[[0,8,15,17,7200],[15,423,26,23,4200],
+  const stations=other?[
+    [tee[0],tee[1],15,17,6300],[pin[0],pin[1],26,23,4100],
+    [tee[0]-15,tee[1],12,14,3900,true],[tee[0]+15,tee[1],12,14,3900,true],
+    [pin[0]-25,pin[1],14,17,2700,true],[pin[0]+25,pin[1],14,17,2700,true],
+  ]:dyke?[[0,8,15,17,7200],[15,423,26,23,4200],
     [-15,12,11,14,4700,true],[15,11,11,14,4400,true],[-32,426,12,13,3100,true],[36,426,14,19,3000,true]]:
     [[0,8,15,17,7200],[7,353,22,22,4200],
       [-15,12,11,14,4700,true],[15,11,11,14,4400,true],[-20,348,12,12,3100,true],[29,355,11,15,3000,true]];
-  for(let z=29;z<(dyke?416:332);z+=21){
-    stations.push([dyke?dykeFairway(z):16+9*Math.sin(z*.013),z,dyke?30:45,18,780]);
+  for(let z=tee[1]+19;z<pin[1]-(classicBurn?21:7);z+=21){
+    stations.push([fairCentre(z),z,dyke?30:other?36:45,18,780]);
   }
   for(const [cx,cz,rx,rz,count,roughOnly=false] of stations){
     for(let i=0;i<count;i++){

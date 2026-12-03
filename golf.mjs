@@ -8,7 +8,7 @@ export const skillNames=['power','control','curve','spin'];
 export const validBuild=s=>skillNames.every(k=>Number.isInteger(s[k])&&s[k]>=0&&s[k]<=200)&&skillNames.reduce((n,k)=>n+s[k],0)===50;
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 export function maxCarry(from,club,skills,_weather,curve=0){
- const lie=surface(...from),factor={tee:1,fairway:.97,green:.92,rough:.82,heavy:.63,sand:club.name==='Sand wedge'?.78:.50}[lie]??.69;
+ const lie=surface(...from),factor={tee:1,fairway:.97,green:.92,rough:.82,heavy:.63,gravel:.90,sand:club.name==='Sand wedge'?.78:.50}[lie]??.69;
  return club.loft?Math.max(3,club.carry*(.61+.39*clamp(skills.power/200,0,1))*factor*(1-Math.abs(curve)/320)):club.carry*(.84+.16*skills.power/200)*(lie==='green'?1:.7);
 }
 export function limitTarget(from,target,r){
@@ -33,7 +33,7 @@ export function cupCaptureRadius(speed){
 const turf={
  tee:{rebound:.22,drag:2.6,roll:.79},fairway:{rebound:.25,drag:2.7,roll:1},
  green:{rebound:.28,drag:.79,roll:1},rough:{rebound:.15,drag:4.7,roll:.43},
- heavy:{rebound:.07,drag:7.7,roll:.16},sand:{rebound:.045,drag:10,roll:.10},
+ heavy:{rebound:.07,drag:7.7,roll:.16},sand:{rebound:.045,drag:10,roll:.10},gravel:{rebound:.42,drag:1.55,roll:1.49},
 };
 const groundY=(x,z)=>height(x,z)+MOTION_BALL_RADIUS;
 function grade(x,z){
@@ -55,7 +55,7 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
  const scatter=(1-mastery)**1.55;
  const ux=dist?(aimed[0]-from[0])/dist:0,uz=dist?(aimed[1]-from[1])/dist:0;
  const startLie=surface(...from), loftClub=club.carry>170?'long':club.carry>80?'mid':'short';
- const lieFactor={tee:1,fairway:1,green:1,rough:1.35,heavy:1.68,sand:1.60}[startLie]??1.4;
+ const lieFactor={tee:1,fairway:1,green:1,rough:1.35,heavy:1.68,sand:1.60,gravel:1.23}[startLie]??1.4;
  const longFactor={long:1,mid:.87,short:.66}[loftClub];
  const shortPutt=clamp((dist-.42)/.55,0,1);
  // Skill reduces execution error, not the distance the planner lets you aim.

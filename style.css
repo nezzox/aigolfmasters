@@ -88,7 +88,7 @@ dialog::backdrop{background:#10241c9e;backdrop-filter:blur(4px)}
  [data-state="plan"] .scene-bottom{order:3;padding:4px 6px}
  [data-state="plan"] .scene-bottom .scene-icon,[data-state="plan"] .scene-bottom small{display:none}
  [data-state="plan"] .scene-bottom strong{font:600 .64rem var(--font)}
- [data-state="plan"] .terrain-credit{display:none}
+ [data-state="plan"] .terrain-source,[data-state="plan"] .terrain-separator,[data-state="plan"] #terrain-source{display:none}
  .planner{left:var(--left);width:auto;right:var(--left);padding:9px 11px;max-height:calc(100% - 165px)}
  .planner h2{font-size:1.61rem}.planner .eyebrow{font-size:.55rem}
  #map{height:clamp(98px,27vh,260px)}.paper-map{margin-top:5px}
@@ -182,3 +182,21 @@ dialog::backdrop{background:#10241c9e;backdrop-filter:blur(4px)}
  .weather-bar{gap:4px;padding-inline:5px}
  .planner{max-height:calc(100% - 212px)}
 }
+
+.round-setup{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:8px 11px;background:#1a3027;border:1px solid #aebf9e48;border-radius:6px;color:#e4eed0}
+.round-setup strong,.round-setup small{display:block;letter-spacing:.11em}
+.round-setup strong{font-size:.64rem}.round-setup small{color:#acbdad;font-size:.52rem;margin-top:3px}
+.round-setup label{display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:.69rem}
+.round-setup select{padding:4px 6px;background:#253e31;color:#f0f3db;border:1px solid #8a9b79;border-radius:4px}
+#map-north{display:inline-block}
+.scorecard{border-block:1px solid #b6c09f;margin:-2px 0 15px;padding:7px 0}
+.scorecard summary{font-weight:750;font-size:.82rem;cursor:pointer}
+.scorecard-scroll{max-height:min(290px,38vh);overflow:auto;margin-top:5px}
+.scorecard table{width:100%;border-collapse:collapse;font-size:.79rem;line-height:1.55;font-variant-numeric:tabular-nums}
+.scorecard thead{position:sticky;top:0;background:var(--cream)}
+.scorecard th,.scorecard td{padding:3px 6px;border-bottom:1px solid #b6c09f66;text-align:right}
+.scorecard th:first-child{text-align:left}
+.scorecard .unplayed{color:#546553}
+#result .result-wrap h2{font-size:clamp(2.35rem,8vw,3.9rem)}
+
+.terrain-credit a{color:inherit;pointer-events:auto;text-underline-offset:2px}
