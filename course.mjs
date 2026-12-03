@@ -1,3 +1,4 @@
+import {measuredHeight} from './course-elevation.mjs';
 export const tee=[0,10],pin=[7,353],bounds=[-96,113,-32,404];
 export const burnZ=x=>333+3.2*Math.sin(x*.068)-.075*x;
 const ellipse=(x,z,a,b,rx,rz)=>((x-a)/rx)**2+((z-b)/rz)**2;
@@ -11,8 +12,9 @@ export function surface(x,z){
  return Math.abs(x-c)>47?'heavy':'rough';
 }
 export function height(x,z){
- const a=.52*Math.sin(x*.057)+.52*Math.sin(z*.054)+.24*Math.cos((x+z)*.11);
+ const a=measuredHeight(x,z);
+ const greenBase=measuredHeight(5,353);
  const k=Math.exp(-ellipse(x,z,5,353,22,17));
- return a*(1-.82*k)+k*(.72+(z-351)*.022)+.95*Math.exp(-ellipse(x,z,-45,227,21,59))-.65*Math.exp(-((z-burnZ(x))**2)/8);
+ return a*(1-.70*k)+k*(.70*greenBase+.18+(z-351)*.016)-.72*Math.exp(-((z-burnZ(x))**2)/7);
 }
 export const palette={tee:[.32,.42,.18],fairway:[.36,.45,.22],green:[.45,.54,.27],rough:[.38,.40,.22],heavy:[.37,.35,.20],out:[.30,.33,.23],water:[.16,.33,.36]};
