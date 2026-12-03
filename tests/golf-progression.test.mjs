@@ -71,3 +71,10 @@ test('reading the green and aiming uphill can hole a putt that pin aiming misses
  assert.equal(read.result,'holed');
  assert(read.events.find(e=>e.kind==='cup').speed<.65);
 });
+
+test('ball settling slowly over the opening drops instead of showing as a lie',()=>{
+ const settled=putt([6.934,352.984],[6.95,353]);
+ assert.equal(settled.result,'holed');
+ assert.equal(settled.events.find(e=>e.kind==='cup').speed,0);
+ assert.deepEqual(settled.end,pin);
+});

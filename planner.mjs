@@ -2,6 +2,12 @@ import {surface,height,burnZ,tee,pin} from './course.mjs';
 import {pathPoint} from './golf.mjs';
 const ink={out:'#e0d9bd',heavy:'#c5c6a4',rough:'#cfceb0',fairway:'#daddb9',green:'#c6d3a8',tee:'#c0caa1',water:'#92b0aa'};
 const random=n=>{const x=Math.sin(n*12.9898)*43758.5453;return x-Math.floor(x);};
+export function cupMarkerPosition(x,y,w,h){
+ const inset=26,cx=w/2,cy=h/2,dx=x-cx,dy=y-cy;
+ if(x>=12&&x<=w-12&&y>=12&&y<=h-12)return {x,y,off:false};
+ const t=Math.min((cx-inset)/Math.abs(dx),(cy-inset)/Math.abs(dy));
+ return {x:cx+dx*t,y:cy+dy*t,off:true,angle:Math.atan2(dy,dx)};
+}
 export function planner(canvas){
  const ctx=canvas.getContext('2d'),base=document.createElement('canvas'),paper=base.getContext('2d');
  let tx=p=>p,inverse=p=>p,key='',scale=1;
@@ -69,8 +75,7 @@ export function planner(canvas){
      const [x,y]=tx(p);ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=1.5;ctx.strokeStyle=stroke;ctx.stroke();}
    };
    const flag=tx(pin);
-   if(green)dot(pin,3,'#722f29','#f7f0d7');
-   else{
+   if(!green){
      ctx.strokeStyle='#722f29';ctx.fillStyle='#a04f34';ctx.lineWidth=1.1;ctx.beginPath();ctx.moveTo(flag[0],flag[1]+3);ctx.lineTo(flag[0],flag[1]-11);ctx.lineTo(flag[0]+9,flag[1]-8);ctx.lineTo(flag[0],flag[1]-5);ctx.stroke();ctx.fill();
    }
    if(enabled){
@@ -89,6 +94,24 @@ export function planner(canvas){
      if(putting){
       ctx.strokeStyle='#932e24';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(landing[0]-4,landing[1]);ctx.lineTo(landing[0]+4,landing[1]);ctx.moveTo(landing[0],landing[1]-4);ctx.lineTo(landing[0],landing[1]+4);ctx.stroke();
      }else dot(target,4.7,'#f8eaca','#a64f35');
+   }
+   if(green){
+     const m=cupMarkerPosition(...flag,w,h);
+     ctx.save();ctx.translate(m.x,m.y);
+     if(m.off){
+       ctx.save();ctx.rotate(m.angle);
+       ctx.fillStyle='#192e36';ctx.strokeStyle='#fbf6df';ctx.lineWidth=1.5;
+       ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-2,-5.7);ctx.lineTo(-2,5.7);ctx.closePath();ctx.fill();ctx.stroke();
+       ctx.restore();
+     }else{
+       ctx.beginPath();ctx.arc(0,0,6.8,0,Math.PI*2);ctx.strokeStyle='#fbf6df';ctx.lineWidth=3.5;ctx.stroke();
+       ctx.strokeStyle='#192e36';ctx.lineWidth=1.6;ctx.stroke();
+     }
+     const hoverY=m.y<33?12:-22;
+     const bx=Math.min(w-m.x-34,Math.max(3-m.x,-14)),by=hoverY;
+     ctx.fillStyle='#192e36';ctx.fillRect(bx,by,31,13);
+     ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+     ctx.fillStyle='#fff9e8';ctx.fillText('CUP',bx+15.5,by+6.7);ctx.restore();
    }
    dot(actual||from,4.8,'#fdf1da','#243e2e');
  }

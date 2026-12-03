@@ -196,6 +196,10 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
    if(hazard(next,speed))return finish();
    safe=[x,z];vx=nx;vz=nz;
  }
- y=groundY(x,z);push('rest');
+ y=groundY(x,z);
+ // If the ball settles with its centre over the opening, let it drop even
+ // when the final integration step slowed it below the rolling threshold.
+ if(surface(x,z)==='green'&&capture(x,z,0))return finish();
+ push('rest');
  return finish();
 }

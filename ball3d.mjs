@@ -1,3 +1,5 @@
+import {PHYSICAL_BALL_RADIUS} from './golf.mjs';
+
 // Outward triangle list for a smooth spherical silhouette even in a close shot.
 export function ballSphere(segments=40,rings=20){
  const circle=Array.from({length:segments},(_,j)=>{
@@ -22,8 +24,12 @@ export function ballSphere(segments=40,rings=20){
 }
 
 // Keep the small ball readable in the follow camera, without changing simulation.
-export function visibleBallRadius(distance,phase){
- return phase==='flight'?Math.min(.075,Math.max(.049,distance*.0073)):.048;
+export function visibleBallRadius(distance,phase,distanceToCup=Infinity){
+ const readable=phase==='flight'?Math.min(.075,Math.max(.049,distance*.0073)):.048;
+ const t=Math.max(0,Math.min(1,(distanceToCup-.65)/2.0)),mix=t*t*(3-2*t);
+ // At the lip, the picture must show exactly the same ball/cup proportions
+ // as capture physics. Only distant shots get the readability boost.
+ return PHYSICAL_BALL_RADIUS+(readable-PHYSICAL_BALL_RADIUS)*mix;
 }
 
 export const STILL_BALL=Object.freeze([0,0,0,1]);

@@ -1,5 +1,5 @@
 import {tee,pin,height,surface,burnZ} from './course.mjs';
-import {clubs,skillNames,validBuild,maxCarry,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS} from './golf.mjs';
+import {clubs,skillNames,validBuild,maxCarry,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs';
 import {view3d} from './view3d.mjs';
 import {robotStudio} from './robot-studio.mjs';
 import {planner} from './planner.mjs';
@@ -121,7 +121,7 @@ function rangeUpdate(){
  ui['aim-legend'].textContent=canSpin?'Landing':'Aim point';
  ui['rest-legend'].hidden=!canSpin;
  ui['green-read'].textContent=showZoom?'Arrows point downhill. Adjust aim and pace for the break.':'Select a line on the map and adjust the pace.';
- ui.map.setAttribute('aria-label',showZoom?'Green map. Click or tap to aim. Use the arrow keys to fine-tune or scroll to zoom.':'Course map. Click or tap to aim. Use the arrow keys to fine-tune.');
+ ui.map.setAttribute('aria-label',showZoom?'Green map. CUP marks the hole or points to it off the map. Click or tap to aim. Use arrow keys to fine-tune or scroll to zoom.':'Course map. Click or tap to aim. Use the arrow keys to fine-tune.');
  ui.swing.disabled=!isPlan||!render||distance(from,target)<minStroke();
  const c=curve(),s=spin();
  ui['curve-value'].value=c===0?'Straight':(c<0?'Draw ':'Fade ')+Math.abs(c);
@@ -201,7 +201,7 @@ function lock(){
  wakeAudio();audio.cue('servo');
  enter('swing');
  activeSwing={type,club:club().name,duration:type==='putt'?1500:2450,start:phaseTime,whoosh:false,
-   nextEvent:0,rotation:ballRotationTrack(shot.frames,spin(),MOTION_BALL_RADIUS),heading:null};
+   nextEvent:0,rotation:ballRotationTrack(shot.frames,spin(),PHYSICAL_BALL_RADIUS),heading:null};
  lastDistance=-1;
  ui['scene-title'].textContent='Stroke '+strokes;
  ui['scene-detail'].textContent=club().name+' · Executing planned shot';

@@ -1,5 +1,5 @@
 import {height,surface,bounds,burnZ,pin} from './course.mjs';
-import {MOTION_BALL_RADIUS} from './golf.mjs';
+import {MOTION_BALL_RADIUS,CUP_RADIUS} from './golf.mjs';
 import {drawRobot} from './robot3d.mjs';
 import {ballSphere,visibleBallRadius,STILL_BALL} from './ball3d.mjs';
 import {createAntialias} from './antialias.mjs';
@@ -38,6 +38,7 @@ in vec4 groundData;
 uniform vec3 eye, rightDir, upDir, forwardDir, sun;
 uniform vec4 golfBall;
 uniform vec4 golfBallShadow;
+uniform vec2 cupCentre;
 uniform vec4 golfBallRotation;
 uniform float wet, elapsed, skyPass, robotShadowOn;
 uniform vec2 size, rayScale;
@@ -125,6 +126,7 @@ void main(){
  float rough=.82, metal=0., foliage=0.;
  bool lawn=material==1||material==2;
  bool trueGround=material==1;
+ if(trueGround&&distance(pos.xz,cupCentre)<${CUP_RADIUS})discard;
  if(lawn){
    vec2 p=pos.xz;
    vec2 a=p*1.35,b=vec2(p.x*.8-p.y*.6,p.x*.6+p.y*.8)*.64;
@@ -492,7 +494,7 @@ export function view3d(canvas){
  const scene=makeProgram(gl,vertex,fragment),depth=makeProgram(gl,depthVertex,depthFragment);
  const resolveEdges=createAntialias(gl,makeProgram);
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','eye','rightDir','upDir','forwardDir','sun','wet','elapsed','skyPass','robotShadowOn','size','rayScale','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','cupCentre','eye','rightDir','upDir','forwardDir','sun','wet','elapsed','skyPass','robotShadowOn','size','rayScale','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024);
@@ -639,8 +641,18 @@ export function view3d(canvas){
    const b=shoreAt(z)-7,c=shoreAt(z+11)-7;
    quad(sea,[.29,.44,.49],15,[b,-5.38,z],[b+980,-5.38,z],[c+980,-5.38,z+11],[c,-5.38,z+11]);
  }
- const hy=height(...pin);
- concentric(aesthetics.built,tri,pin[0],hy+.017,pin[1],.17,[.09,.098,.061],MAT.paint);
+ const hy=renderedGround(...pin),floorY=hy-.147;
+ concentric(aesthetics.built,tri,pin[0],floorY,pin[1],CUP_RADIUS,[.065,.070,.062],MAT.paint);
+ for(let i=0;i<32;i++){
+   const rim=t=>{
+     const x=pin[0]+Math.cos(t)*CUP_RADIUS,z=pin[1]+Math.sin(t)*CUP_RADIUS;
+     return [x,renderedGround(x,z)+.0003,z];
+   };
+   const a=rim(i*Math.PI/16),b=rim((i+1)*Math.PI/16);
+   const innerA=[a[0],a[1]-.014,a[2]],innerB=[b[0],b[1]-.014,b[2]];
+   quad(aesthetics.built,[.57,.58,.52],MAT.paint,a,b,innerB,innerA);
+   quad(aesthetics.built,[.23,.25,.21],MAT.paint,innerA,innerB,[b[0],floorY,b[2]],[a[0],floorY,a[2]]);
+ }
  box(aesthetics.built,pin[0],hy+1.07,pin[1],.020,2.14,.020,[.79,.766,.628],MAT.paint);
  const geometry={
    terrain:mesh(land,gl.STATIC_DRAW,landNormal),structures:mesh(aesthetics.built),plants:mesh(plantTiles.packed,gl.STATIC_DRAW,plantTiles.normals),water:mesh(aesthetics.water),sea:mesh(sea),
@@ -730,6 +742,7 @@ export function view3d(canvas){
    gl.useProgram(scene);
    gl.uniform1f(loc.wet,wet);gl.uniform1f(loc.elapsed,clock/1000);gl.uniform2f(loc.size,w,h);
    gl.uniform3fv(loc.eye,eye);
+   gl.uniform2fv(loc.cupCentre,pin);
    gl.uniform1f(loc.robotShadowOn,lastShadowRobot?1:0);gl.uniformMatrix4fv(loc.robotLight,false,rm);
    const {v,k,r,u}=lookAxes(eye,look), half=Math.tan(.82*.5),q=1/half,n=.055,g=1340;
    const p=[q*h/w,0,0,0,0,q,0,0,0,0,(g+n)/(n-g),-1,0,0,2*g*n/(n-g),0];
@@ -738,7 +751,7 @@ export function view3d(canvas){
    gl.disable(gl.DEPTH_TEST);gl.uniform1f(loc.skyPass,1);gl.uniformMatrix4fv(loc.vp,false,ident);draw(geometry.backdrop);
    gl.enable(gl.DEPTH_TEST);gl.uniform1f(loc.skyPass,0);gl.uniformMatrix4fv(loc.vp,false,mul(p,v));
    if(!fly&&ball){
-     const radius=visibleBallRadius(Math.hypot(ball.x-eye[0],ball.y-eye[1],ball.z-eye[2]),phase);
+     const radius=visibleBallRadius(Math.hypot(ball.x-eye[0],ball.y-eye[1],ball.z-eye[2]),phase,Math.hypot(ball.x-pin[0],ball.z-pin[1]));
      const lift=ball.y-height(ball.x,ball.z)-MOTION_BALL_RADIUS;
      const y=renderedGround(ball.x,ball.z)+radius+lift;
      const air=Math.max(0,lift);
