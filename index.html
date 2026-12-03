@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172821">
+  <meta name="description" content="Planera slaget på papper. Låt din robot spela hål 1 på Old Course.">
+  <title>AI Golf Masters · Old Course</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <strong class="brand"><i aria-hidden="true">◈</i> AI GOLF MASTERS</strong>
+    <div class="edition">THE LINKS COLLECTION <span>01 / SCOTLAND</span></div>
+  </header>
+  <main>
+    <section class="course-head" aria-labelledby="course-title">
+      <div>
+        <p class="eyebrow"><span class="live-dot"></span> PROTOTYP · SOLORUNDA</p>
+        <h1 id="course-title">Old Course <em>St Andrews</em></h1>
+      </div>
+      <dl class="facts">
+        <div><dt>HÅL</dt><dd>01 <small>Burn</small></dd></div>
+        <div><dt>PAR</dt><dd>4</dd></div>
+        <div><dt>LÄNGD</dt><dd>343 <small>m</small></dd></div>
+        <div><dt>SLAG</dt><dd id="strokes">0</dd></div>
+      </dl>
+    </section>
+    <section class="game-grid" aria-label="Spelvy">
+      <article class="view-card">
+        <div class="scene">
+          <canvas id="scene" aria-label="3D-vy över golfbanan"></canvas>
+          <div class="scene-top"><span id="view-label">01 / BANVY</span><button type="button" class="glass small" id="replay-fly">Flyover</button></div>
+          <div id="scene-overlay" class="scene-bottom" aria-live="polite">
+            <div class="scene-icon">01</div><div><strong id="scene-title">Burn</strong><small id="scene-detail">St Andrews · Fife</small></div>
+            <button type="button" class="glass small" id="skip-fly" hidden>Hoppa över</button>
+          </div>
+          <div id="fatal" class="fatal" hidden></div>
+        </div>
+        <div class="weather-bar">
+          <label for="weather">VÄDER</label>
+          <select id="weather"><option value="breeze">Bris från kusten</option><option value="calm">Stilla</option><option value="wet">Regn och motvind</option></select>
+          <span id="weather-text"></span>
+          <button type="button" class="text-btn" id="open-build">Robot</button>
+        </div>
+      </article>
+      <aside class="planner" aria-label="Skissblock">
+        <header><div><p class="eyebrow">01 / SHOT BOOK</p><h2>Skissblock</h2></div><div class="compass" aria-hidden="true">N<br>↑</div></header>
+        <div class="paper-map"><canvas id="map" width="424" height="398" tabindex="0" aria-label="Banskiss: klicka för att sätta landningspunkt. Piltangenter flyttar punkten."></canvas></div>
+        <div class="legend"><span><i class="legend-ball"></i>Boll</span><span><i class="legend-carry"></i>Landning</span><span><i class="legend-stop"></i>Stopp</span></div>
+        <div class="plan-controls">
+          <label class="club-label" for="club"><span>KLUBBA</span><select id="club"></select></label>
+          <label class="range-label" for="curve"><span>KURVA <output id="curve-value">Rak</output></span><input id="curve" type="range" min="-55" max="55" value="0"></label>
+          <label class="range-label" for="spin"><span>SPIN <output id="spin-value">Neutral</output></span><input id="spin" type="range" min="-100" max="100" value="0"></label>
+        </div>
+        <div class="shot-footer"><div><strong id="yards">—</strong><small id="lie">Utgångsläge</small></div><button id="swing" class="primary" type="button">Lås slaget <span>↗</span></button></div>
+      </aside>
+    </section>
+    <footer class="site-footer"><span>AI GOLF MASTERS / 01</span><span>Handbyggd prototyp · ej inmätt terräng</span></footer>
+  </main>
+
+  <dialog id="build">
+    <form id="robot-form" class="build-wrap">
+      <header class="build-head">
+        <div><p class="eyebrow">AI GOLF MASTERS / VERKSTAD</p><h2>Bygg din spelare.</h2><p>Du planerar. Roboten slår.</p></div>
+        <button id="close-build" class="icon-btn" type="button" aria-label="Stäng verkstaden" hidden>×</button>
+      </header>
+      <div class="build-grid">
+        <div class="portrait"><svg id="portrait" viewBox="0 0 220 205" role="img" aria-label="Förhandsvisning av din robot"></svg><span>PLAYER 01 / LINK SERIES</span></div>
+        <div class="parts"><h3>Kosmetik</h3><div id="parts"></div></div>
+        <div class="skills"><h3>Färdigheter <strong id="steps-left"></strong></h3><div id="skills"></div><button class="text-btn" id="balance" type="button">Fördela jämnt</button></div>
+      </div>
+      <footer class="build-footer"><span>Kosmetiken påverkar inte spelet.</span><button id="start" type="submit" class="primary">Starta rundan <span>↗</span></button></footer>
+    </form>
+  </dialog>
+  <dialog id="result">
+    <div class="result-wrap">
+      <p class="eyebrow">OLD COURSE · HÅL 01</p>
+      <h2 id="rating">Par.</h2>
+      <p id="result-line"></p>
+      <p class="purse" id="purse"></p>
+      <button id="again" class="primary" type="button">Spela hålet igen <span>↗</span></button>
+    </div>
+  </dialog>
+</body>
+</html>
