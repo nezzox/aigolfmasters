@@ -1,5 +1,6 @@
 import {height,surface,tee,pin} from './course.mjs';
 import {bagSlots,starterClubs,clubBrands} from './equipment.mjs';
+import {screenFace} from './robot-face.mjs';
 
 export const SWING_IMPACT=.67;
 export const CLUB_PICKUP_MS=2800;
@@ -497,10 +498,10 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
 }
 
 const armorBase=[.150,.176,.183],seal=[.075,.089,.092],metal=[.56,.63,.64],darkMetal=[.245,.288,.305];
-const glow=[.34,.66,.82],lens=[.025,.060,.074];
+const glow=[.34,.66,.82];
 const mix=(a,b,t)=>lerp(a,b,t);
 const hex=(s,fallback)=>/^#[0-9a-f]{6}$/i.test(s??'')?s.slice(1).match(/../g).map(x=>parseInt(x,16)/255):fallback;
-const defaults=['#101820','#17232a','#dbe3e6','#293641'];
+const defaults=['#dfded6','#e4e6e1','#e6e4dc','#d6dbd8'];
 const keys=['head','arms','torso','legs'];
 // Profile rings from lower tip to upper tip. Values on each row describe
 // width, depth and forward sweep at three stations on a closed contour.
@@ -609,7 +610,7 @@ function style(parts,i){
  const p=Array.isArray(parts)?parts[i]:parts?.[keys[i]];
  const id=Math.max(0,Math.min(49,Number(p?.model)||0))|0;
  const hue=hex(p?.color,hex(defaults[i]));
- return {profile:id%10,trim:Math.floor(id/10),hue,sheen:mix(hue,[.88,.94,.96],.36),shadow:mix(hue,seal,.62)};
+ return {id,profile:id%10,trim:Math.floor(id/10),hue,sheen:mix(hue,[.88,.94,.96],.36),shadow:mix(hue,seal,.62)};
 }
 
 // Component templates are shared by all poses; the per-frame work is only
@@ -803,16 +804,22 @@ export function drawRobot(arr,state,{tri,triSurface}){
      else quadSmooth(c,finish,a[i],a[n],b[n],b[i]);
    }
    if(glaze){
-     const rows=Array.from({length:12},(_,i)=>{
-       const u=i/5.5-1,span=Math.abs(u),a=Math.PI/2+glaze.wrap*u;
-       return Array.from({length:5},(_,j)=>{
-         const lo=glaze.lower+.09*span**2,hi=glaze.upper-glaze.arc*span**2;
-         return place(sample(lo+(hi-lo)*j/4,a),.0025);
-       });
-     });
-     for(let i=1;i<rows.length;i++)for(let j=1;j<5;j++){
+     const surface=(x,v,lift=.004)=>{
+       const edge=Math.abs(x)**3,lo=glaze.lower+.32*edge,hi=glaze.upper-.34*edge;
+       return place(sample(lo+(hi-lo)*(v+1)*.5,Math.PI/2+glaze.wrap*x),lift);
+     };
+     const rows=Array.from({length:25},(_,i)=>Array.from({length:11},(_,j)=>surface(i/12-1,j/5-1)));
+     for(let i=1;i<rows.length;i++)for(let j=1;j<11;j++){
        const a=rows[i-1],b=rows[i];
-       quadSmooth(j===4?glaze.rim:glaze.color,'lacquer',a[j-1],a[j],b[j],b[j-1]);
+       const bezel=i===1||i===24||j===1||j===10;
+       quadSmooth(bezel?glaze.rim:glaze.color,'lacquer',a[j-1],a[j],b[j],b[j-1]);
+     }
+     for(const stroke of glaze.face.strokes){
+       const rows=stroke.map(pair=>pair.map(([x,v])=>surface(x,v,.0058)));
+       for(let i=1;i<rows.length;i++){
+         const a=rows[i-1],b=rows[i];
+         quadSmooth(glaze.face.color,'emissive',a[0],a[1],b[1],b[0]);
+       }
      }
    }
    return sample;
@@ -854,27 +861,42 @@ export function drawRobot(arr,state,{tri,triSurface}){
      return smooth(-.09,.22,threshold)*.93;
    },
  });
- // One inset indicator on an integral mount, seated against the local normal.
- if(!ts.trim){
-   const lamp=chestSurface(.080,Math.PI/2),face=offset(torsoF,...lamp.p);
-   const origin=[[0,0,0],...torsoF.slice(1)],normal=offset(origin,...lamp.n);
-   const a=t=>add(face,mul(normal,t));
-   stem(a(-.012),a(.001),.0165,.015,seal,16);
-   stem(a(-.002),a(.0025),.012,.011,alloy,16);
-   stem(a(.0015),a(.0040),.006,.0053,glow,10,'emissive');
+ // Split ceramic fascia with dark panel gaps that follow the actual
+ // chest loft, plus an inset status bar across the collar.
+ function inlay(frame,sample,points,half,color,finish='rubber',lift=.003){
+   const zero=[[0,0,0],...frame.slice(1)];
+   const at=(y,a)=>{
+     const {p,n}=sample(y,a);
+     return {p:offset(frame,...add(p,mul(n,lift))),n:offset(zero,...n)};
+   };
+   const rows=points.map(([y,a])=>[at(y-half,a),at(y+half,a)]);
+   for(let i=1;i<rows.length;i++){
+     const [a,b]=rows[i-1], [c,d]=rows[i];
+     quadSmooth(color,finish,a,b,d,c);
+   }
  }
+ const fascia=(radius,curve,base)=>Array.from({length:19},(_,i)=>{
+   const u=i/9-1;return [base+curve*u*u,Math.PI/2+radius*u];
+ });
+ inlay(torsoF,chestSurface,fascia(1.09,.28,-.43),.014,carbon);
+ inlay(torsoF,chestSurface,fascia(.91,.18,.51),.019,carbon);
+ inlay(torsoF,chestSurface,fascia(.32,.08,.51),.010,glow,'emissive',.0048);
  stem(lerp(p.chest,p.neck,.44),p.neck,.057,.052,carbon,12,'rubber');
- // Neck rotates into the helmet; a short integrated collar hides the seam.
  const collarF=[p.neck,p.torsoSide,p.torsoUp,p.torsoFront];
- bubble(collarF,[0,-.010,0],[.071,.041,.067],ts.shadow,8,14,.91,'ceramic');
+ bubble(collarF,[0,-.013,0],[.076,.042,.071],ts.shadow,8,14,.91,'ceramic');
+ const neckAxis=unit(sub(p.head,p.neck),p.torsoUp);
+ for(const d of [.007,.026,.045]){
+   const at=add(p.neck,mul(neckAxis,d));
+   stem(at,add(at,mul(neckAxis,.010)),.051-d*.18,.049-d*.18,carbon,16,'rubber');
+ }
 
  const headF=[p.head,p.headSide,p.headUp,p.gaze];
  const hp=hs.profile,helmet=makeProfile('head',hp,hs.trim,helmetProfiles[hp]);
  const crown=helmetHeight[hp]*[1,.92,1.08,.94,1.05][hs.trim];
- const visor=[1.11,1.26,.90,1.15,.88,1.41,1.11,.98,1.24,1.25][hp]+[-.04,.04,.16,-.03,.00][hs.trim];
- const glass=mix(lens,hs.hue,.17),rim=mix(glass,alloy,.18);
- skin(headF,helmet,crown,hs.hue,hs.shadow,{
-   lat:16+hs.profile%4,lon:28+2*hs.trim,finish:'lacquer',
+ const visor=[1.11,1.26,.98,1.15,.98,1.36,1.11,1.00,1.24,1.25][hp]+[-.04,.04,.12,-.03,.00][hs.trim];
+ const glass=[.023,.031,.042],rim=mix(glass,alloy,.51);
+ const helmetSurface=skin(headF,helmet,crown,hs.hue,hs.shadow,{
+   lat:18+hs.profile%4,lon:32+2*hs.trim,finish:'ceramic',
    zone:(y,a)=>{
      const front=Math.sin(a);
      const threshold=hs.trim===1?y-.68:
@@ -883,10 +905,17 @@ export function drawRobot(arr,state,{tri,triSurface}){
        hs.trim===4?Math.min(.16-front,front+.43,y+.36,.49-y):-1;
      return smooth(-.08,.22,threshold);
    },
-   glaze:{wrap:visor,arc:[.16,.045,.15,.046,.16,.07,.17,.047,.16,.10][hp],
-     lower:[-.57,-.44,-.68,-.54,-.58,-.38,-.47,-.62,-.51,-.47][hp],
-     upper:[.32,.29,.45,.28,.35,.32,.36,.38,.38,.31][hp],rim,color:glass},
+   glaze:{wrap:visor,lower:-.76,upper:.71,rim,color:glass,face:screenFace(hs.id)},
  });
+ // Side modules are partly recessed rather than bolted on to the front.
+ for(const sign of [-1,1]){
+   const ear=helmetSurface(-.05,sign<0?Math.PI:0);
+   const anchor=offset(headF,...ear.p),axis=mul(p.headSide,sign);
+   const at=d=>add(anchor,mul(axis,d));
+   stem(at(-.011),at(.012),.044,.044,carbon,20,'rubber');
+   stem(at(.010),at(.025),.040,.033,alloy,24);
+   stem(at(.024),at(.029),.025,.024,hs.shadow,20,'lacquer');
+ }
  const bone=(a,b,hint=p.xAxis)=>{
    const v=unit(sub(b,a)),w=unit(reject(hint,v),p.torsoFront),u=unit(cross(v,w),p.torsoSide);
    return [lerp(a,b,.5),u,v,w];
@@ -896,7 +925,7 @@ export function drawRobot(arr,state,{tri,triSurface}){
    const leg=slot==='leg',boost=leg?(station===0?1.19:1.04):station===0?1.00:.89;
    const rows=limbShapes[shape].map(([w,d,z])=>[w*boost,d*.86*boost,z*.79]);
    const profile=makeProfile(slot+station,id,trim,rows);
-   skin(frame,profile,length,style.hue,style.shadow,{
+   const surface=skin(frame,profile,length,style.hue,style.shadow,{
      lat:10+id%3,lon:16+2*trim,finish,
      zone:(y,a)=>{
        const front=Math.sin(a);
@@ -908,6 +937,11 @@ export function drawRobot(arr,state,{tri,triSurface}){
        return smooth(-.09,.24,threshold);
      },
    });
+   const trimLine=Array.from({length:15},(_,i)=>{
+     const a=-.34+i*.18;
+     return [(station===0?.34:-.35)+.14*Math.sin(a),a];
+   });
+   inlay(frame,surface,trimLine,.012,carbon,'rubber',.0028);
  }
  const trimArm=mix(as.hue,alloy,.39);
  const legShell=ls.hue,lightBoot=mix(ls.hue,alloy,.21);
@@ -917,6 +951,8 @@ export function drawRobot(arr,state,{tri,triSurface}){
    const elbowAxis=unit(cross(sub(a.elbow,a.shoulder),sub(a.wrist,a.elbow)),p.torsoSide);
    const v=bone(a.elbow,a.wrist,unit(add(mul(p.torsoSide,sign),mul(p.torsoFront,.43))));
    pivot(a.shoulder,p.torsoSide,.060,.038);
+   const shoulderF=[a.shoulder,p.torsoSide,p.torsoUp,p.torsoFront];
+   bubble(shoulderF,[sign*.018,.021,.009],[.074,.070,.066],as.hue,12,22,.80,'ceramic');
    pivot(a.elbow,elbowAxis,.047,.032);
    stem(a.shoulder,a.elbow,.038,.035,seal,10,'rubber');
    stem(a.elbow,a.wrist,.034,.023,seal,9,'rubber');

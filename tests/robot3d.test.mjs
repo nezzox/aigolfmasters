@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {robotPose,drawRobot,SWING_IMPACT} from '../robot3d.mjs';
+import {headModelLabel,screenFace} from '../robot-face.mjs';
 import {height} from '../course.mjs';
 
 const len=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
@@ -245,18 +246,31 @@ test('full swing sets a right-handed overlapping grip; putting reverses the over
   assert.ok(swingClub==='full'?pinkyRadius>.03:pinkyRadius<.022,'the full-swing pinky overlaps rather than grips');
  }
 });
-test('the only status light is seated in its chest mount',()=>{
- const fixture={...scene,parts:scene.parts.map((p,i)=>({...p,model:i===2?0:29})),swingProgress:.48};
- const illuminated=[],frames=[];
- drawRobot([],{...fixture},{
-  triSurface:(unused,c,finish,ps)=>(finish==='emissive'?illuminated:frames).push(...ps),
- });
- assert.ok(illuminated.length>0);
- const pose=robotPose(fixture);
- for(const vertex of illuminated){
-  assert.ok(len(vertex,pose.chest)<.18,'status light belongs to chest mount');
-  assert.ok(frames.some(anchor=>len(vertex,anchor)<.014),'light has no adjacent mounting geometry');
+test('all 50 screen faces and chest lights are seated on their underlying surfaces',()=>{
+ const labels=new Set(),faces=new Set();
+ for(let id=0;id<50;id++){
+  const fixture={...scene,parts:scene.parts.map((p,i)=>({...p,model:id})),swingProgress:.48};
+  const head=[],chest=[],frames=[],normals=[],face=screenFace(id);
+  drawRobot([],fixture,{triSurface:(unused,c,finish,ps,ns)=>{
+   (finish!=='emissive'?frames:c===face.color?head:chest).push(...ps);
+   if(c===face.color)normals.push(...ns);
+  }});
+  const pose=robotPose(fixture);
+  const close=frames.filter(vertex=>len(vertex,pose.head)<.20||len(vertex,pose.chest)<.24);
+  assert.ok(head.length>160,'screen contains eyes and mouth');
+  assert.ok(chest.length>40,'chest indicator present');
+  assert.ok(normals.every(n=>dot(n,pose.gaze)>.28),'screen faces the viewer: '+id);
+  for(const [vertices,isFace] of [[head,true],[chest,false]]){
+   const unique=new Map(vertices.map(point=>[point.map(x=>x.toFixed(5)).join(),point]));
+   for(const vertex of unique.values()){
+    if(isFace)assert.ok(len(vertex,pose.head)<.21,'screen stays within the helmet frame: '+id);
+    else assert.ok(len(vertex,pose.chest)<.24,'status light belongs to chest mount');
+    assert.ok(close.some(anchor=>len(vertex,anchor)<.024),'light has no adjacent mounting geometry: '+id);
+   }
+  }
+  labels.add(headModelLabel(id));faces.add(JSON.stringify(screenFace(id)));
  }
+ assert.equal(labels.size,50);assert.equal(faces.size,50);
 });
 test('factory armor options are curved shells rather than broad flat plates',()=>{
  for(const id of [1,3,6,9,13,31,44,49]){

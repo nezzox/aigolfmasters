@@ -1,3 +1,4 @@
+import {headModelLabel} from './robot-face.mjs';
 import {mountBuildUpdate} from './build-update.mjs';
 import {tee,pin,bounds,height,surface,currentHole,currentCourse,selectHole,holes,loadCourse,getCourse,OLD_COURSE_ID,COURSE_CATALOG} from './course.mjs';
 import {makeSurveyFlyover} from './course-flight.mjs';
@@ -40,7 +41,7 @@ const cl=(n,a,b)=>Math.max(a,Math.min(n,b)), distance=(a,b)=>Math.hypot(a[0]-b[0
 const lieNames={tee:'Tee',fairway:'Fairway',green:'Green',rough:'Rough',heavy:'Deep rough',sand:'Bunker',gravel:'Path / hardpan',water:'Water',out:'Out of bounds'};
 const skillLabels={power:'Power',control:'Control',curve:'Curve',spin:'Spin'};
 const partLabels=['Head','Arms','Torso','Legs'];
-const defaultParts=[{model:8,color:'#101820'},{model:17,color:'#17232a'},{model:3,color:'#dbe3e6'},{model:11,color:'#293641'}];
+const defaultParts=[{model:8,color:'#dfded6'},{model:17,color:'#e4e6e1'},{model:3,color:'#e6e4dc'},{model:11,color:'#d6dbd8'}];
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(savePrefix+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem(savePrefix+key,JSON.stringify(value));}catch{/* private mode */}};
 let profile=read('player',null);
@@ -224,7 +225,7 @@ function options(){
    const line=document.createElement('div');line.className='part-line';
    const label=document.createElement('label');label.htmlFor='part-'+i;label.textContent=partLabels[i];
    const s=document.createElement('select');s.id=label.htmlFor;s.setAttribute('aria-label',partLabels[i]+' model');
-   for(let j=0;j<50;j++)s.add(new Option(String(j+1).padStart(2,'0'),j));
+   for(let j=0;j<50;j++)s.add(new Option(i===0?headModelLabel(j):String(j+1).padStart(2,'0'),j));
    const c=document.createElement('input');c.type='color';c.id='color-'+i;c.setAttribute('aria-label',partLabels[i]+' colour');
    s.addEventListener('change',()=>{parts[i].model=Number(s.value);paintBuild();});
    c.addEventListener('input',()=>{parts[i].color=c.value;paintBuild();});
@@ -243,7 +244,15 @@ function options(){
 }
 const used=()=>skillNames.reduce((n,k)=>n+skills[k],0);
 const pct=x=>(x*.5).toLocaleString('en-GB')+'%';
-let paintStudio;
+let paintStudio,faceCloseUp=false;
+const zoomPortrait=$('portrait-zoom');
+function setFaceCloseUp(value){
+ faceCloseUp=value;
+ zoomPortrait.setAttribute('aria-pressed',String(value));
+ zoomPortrait.textContent=value?'Full body':'Face close-up';
+ paintStudio?.(parts,faceCloseUp);
+}
+zoomPortrait.onclick=()=>setFaceCloseUp(!faceCloseUp);
 function paintBuild(){
  for(let i=0;i<4;i++){$('part-'+i).value=parts[i].model;$('color-'+i).value=parts[i].color;}
  const remaining=50-used();
@@ -253,9 +262,9 @@ function paintBuild(){
  ui['steps-left'].textContent=remaining+' / 50 points left';ui.start.disabled=remaining!==0||!render;
  if(paintStudio===undefined){
   try{paintStudio=robotStudio(ui.portrait);}
-  catch{paintStudio=null;ui.portrait.hidden=true;}
+  catch{paintStudio=null;ui.portrait.hidden=true;zoomPortrait.hidden=true;}
  }
- paintStudio?.(parts);
+ paintStudio?.(parts,faceCloseUp);
 
 }
 function showBuild(origin='round',startsRound=false){
@@ -264,7 +273,7 @@ function showBuild(origin='round',startsRound=false){
  skills=profile?{...profile.skills}:{power:0,control:0,curve:0,spin:0};
  ui['close-build'].hidden=false;
  ui.start.firstChild.textContent=startsRound?'Start round ':'Save robot ';
- paintBuild();ui.build.showModal();syncPlanner();
+ setFaceCloseUp(false);paintBuild();ui.build.showModal();syncPlanner();
 }
 const club=()=>availableClubs()[Number(ui.club.value)]||availableClubs()[0];
 const curve=()=>club().loft?Number(ui.curve.value):0;

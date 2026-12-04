@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-4">
+  <meta name="agm-build" content="true-courses-5">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-4">
+  <link rel="stylesheet" href="./style.css?v=true-courses-5">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./releases/true-courses-4/app.mjs"></script>
+  <script type="module" src="./releases/true-courses-5/app.mjs"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -287,7 +287,7 @@
         <button id="close-build" class="icon-btn" type="button" aria-label="Close workshop" hidden>×</button>
       </header>
       <div class="build-grid">
-        <div class="portrait"><canvas id="portrait" tabindex="0" role="img" aria-label="3D preview. Drag or use the arrow keys to rotate the robot."></canvas><span>DRAG TO ROTATE</span></div>
+        <div class="portrait"><canvas id="portrait" tabindex="0" role="img" aria-label="3D preview. Drag or use the arrow keys to rotate the robot."></canvas><span>DRAG TO ROTATE</span><button id="portrait-zoom" type="button" aria-pressed="false">Face close-up</button></div>
         <div class="parts"><h3>Appearance</h3><div id="parts"></div></div>
         <div class="skills"><h3>Skills <strong id="steps-left"></strong></h3><div id="skills"></div><button class="text-btn" id="balance" type="button">Distribute evenly</button></div>
       </div>

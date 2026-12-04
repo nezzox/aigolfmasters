@@ -61,7 +61,7 @@ export function robotStudio(canvas){
  const loc=Object.fromEntries(['center','rightDir','upDir','eyeDir','scale'].map(k=>[k,gl.getUniformLocation(program,k)]));
  gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
  [3,3,3,1].forEach((size,i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,gl.FLOAT,false,40,i*12);});
- let parts,angle=.43,rotation=null,pending=false,modelKey='',count=0;
+ let parts,faceCloseUp=false,angle=.43,rotation=null,pending=false,modelKey='',count=0;
  const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(render);}};
  function render(){
   pending=false;
@@ -76,9 +76,9 @@ export function robotStudio(canvas){
    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
    count=data.length/10;modelKey=key;
   }
-  const center=[tee[0]-.75,base+.953,tee[1]],rad=2.6;
+  const center=[tee[0]-.75,base+(faceCloseUp?1.57:.953),tee[1]],rad=2.6;
   const eye=[center[0]+Math.cos(angle)*rad,center[1]+.28,center[2]+Math.sin(angle)*rad];
-  const {r,k,u}=lookAxes(eye,center),fit=Math.min(.93,w/h*2.35);
+  const {r,k,u}=lookAxes(eye,center),fit=Math.min(.93,w/h*2.35)*(faceCloseUp?3.2:1);
   gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);gl.useProgram(program);gl.bindVertexArray(vao);
   gl.uniform3fv(loc.center,center);gl.uniform3fv(loc.rightDir,r);gl.uniform3fv(loc.upDir,u);
@@ -89,5 +89,5 @@ export function robotStudio(canvas){
  for(const e of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(e,()=>{rotation=null;});
  canvas.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();angle+=e.key==='ArrowLeft'?-.20:.20;schedule();});
  new ResizeObserver(schedule).observe(canvas);
- return next=>{parts=next;schedule();};
+ return (next,close=false)=>{parts=next;faceCloseUp=close;schedule();};
 }
