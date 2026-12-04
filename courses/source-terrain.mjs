@@ -60,7 +60,7 @@ export function pointInRing(ring,x,y){
  return inside;
 }
 
-const SURFACE_ORDER=['water','green','tee','sand','fairway','rough','beach','bare_rock','rock','wetland','heath','scrub','wood','grassland','short-grass','building'];
+export const SURFACE_ORDER=Object.freeze(['water','green','tee','sand','fairway','rough','beach','bare_rock','rock','wetland','heath','scrub','wood','grassland','short-grass','building']);
 const BIN=64;
 function extent(ring){
  let [w,s]=ring[0], e=w, n=s;

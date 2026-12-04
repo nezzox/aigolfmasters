@@ -1,0 +1,1053 @@
+import {height,surface,tee,pin} from './course.mjs';
+import {bagSlots,starterClubs,clubBrands} from './equipment.mjs';
+
+export const SWING_IMPACT=.67;
+export const CLUB_PICKUP_MS=2800;
+export const SWING_SIDE=1; // Right-handed golfer stands on the left of the ball in the map-aligned view.
+const EPS=1e-7;
+const up=[0,1,0];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const sub=(a,b)=>a.map((x,i)=>x-b[i]);
+const add=(a,b)=>a.map((x,i)=>x+b[i]);
+const mul=(a,s)=>a.map(x=>x*s);
+const length=a=>Math.hypot(...a);
+const unit=(a,fallback=up)=>{const d=length(a);return d>EPS?mul(a,1/d):fallback;};
+const lerp=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
+const sat=x=>Math.max(0,Math.min(1,x));
+const turn=x=>[Math.sin(x),0,Math.cos(x)];
+
+// Keyframes in the stance frame (x towards the ball, z along the target line).
+// Wrist directions are keyed independently of the grip: the shaft continues
+// to set while the player's center has already started back towards the pin.
+const full=[
+ [0,[-.464,.940,-.087],[.464,-.883,.011],-.025],
+ [.057,[-.468,.934,-.066],[.465,-.873,-.027],-.039],
+ [.127,[-.471,.939,-.142],[.455,-.877,-.128],-.11],
+ [.241,[-.480,1.023,-.356],[.36,-.63,-.69],-.39],
+ [.345,[-.567,1.310,-.510],[.03,.04,-1],-.75],
+ [.418,[-.681,1.520,-.500],[-.28,.84,-.39],-.90],
+ [.485,[-.782,1.653,-.401],[-.49,.53,.67],-1.07],
+ [.518,[-.796,1.665,-.391],[-.55,.47,.70],-1.10],
+ [.560,[-.750,1.561,-.464],[-.54,.75,.39],-1.05],
+ [.587,[-.693,1.440,-.475],[-.29,.89,-.35],-.94],
+ [.620,[-.552,1.236,-.408],[.19,.33,-.92],-.76],
+ [.645,[-.484,1.023,-.236],[.43,-.46,-.73],-.32],
+ [SWING_IMPACT,[-.492,.916,.023],[.492,-.861,-.023],0],
+ [.708,[-.420,1.044,.250],[.45,-.58,.65],.48],
+ [.761,[-.540,1.382,.484],[.30,.50,.81],.88],
+ [.822,[-.747,1.649,.507],[-.13,.91,.40],1.29],
+ [.890,[-.904,1.651,.363],[-.65,.68,-.31],1.82],
+ [.952,[-.931,1.595,.291],[-.79,.44,-.48],2.04],
+ [1,[-.927,1.576,.289],[-.76,.41,-.49],2.00]
+];
+const putt=[
+ [0,[-.463,.864,-.043],[.463,-.809,-.016],0],
+ [.18,[-.470,.866,-.071],[.465,-.807,-.074],-.013],
+ [.46,[-.468,.871,-.210],[.466,-.781,-.245],-.040],
+ [.52,[-.466,.871,-.224],[.465,-.778,-.263],-.041],
+ [SWING_IMPACT,[-.460,.852,-.035],[.460,-.797,.035],0],
+ [.87,[-.461,.881,.203],[.460,-.754,.306],.027],
+ [1,[-.465,.890,.217],[.460,-.744,.326],.034]
+];
+const hipKeys=[
+ [0,.015,0,0],[.067,-.022,.031,-.010],[.161,.126,-.040,-.010],[.28,.24,-.064,-.021],[.47,.56,-.094,-.046],[.515,.47,-.067,-.050],
+ [.571,.16,-.007,-.048],[.617,-.21,.058,-.017],[.67,-.55,.114,.021],
+ [.768,-.97,.146,.039],[.89,-1.23,.158,.056],[1,-1.18,.151,.050]
+];
+const chestKeys=[
+ [0,.012,0,0],[.078,.049,-.015,-.017],[.28,.43,-.034,-.012],[.475,1.12,-.111,-.024],[.523,1.18,-.116,-.024],
+ [.576,.98,-.096,-.015],[.625,.52,-.046,-.017],[.67,-.13,.050,-.012],
+ [.751,-.89,.143,.050],[.86,-1.57,.156,.121],[.936,-1.67,.175,.147],[1,-1.62,.165,.135]
+];
+
+// A velocity-clamped cubic fits the poses with continuous acceleration. It
+// does not brake x, y and z independently each time a joint changes direction.
+function motionCurve(keys,values){
+ const times=keys.map(k=>k[0]), rows=keys.map(values),n=rows.length,last=n-1;
+ const dt=times.slice(1).map((t,i)=>t-times[i]);
+ const second=rows[0].map((_,axis)=>{
+   const diag=Array(n), rhs=Array(n);
+   for(let i=0;i<n;i++){
+     const a=dt[i-1]??0,b=dt[i]??0;
+     const previous=a?(rows[i][axis]-rows[i-1][axis])/a:0;
+     const next=b?(rows[i+1][axis]-rows[i][axis])/b:0;
+     const w=i?a/diag[i-1]:0;
+     diag[i]=2*(a+b)-w*a;
+     rhs[i]=6*(next-previous)-(i?w*rhs[i-1]:0);
+   }
+   const out=Array(n);
+   for(let i=last;i>=0;i--)out[i]=(rhs[i]-(i<last?dt[i]*out[i+1]:0))/diag[i];
+   return out;
+ });
+ return t=>{
+   if(t<=0)return rows[0];
+   if(t>=1)return rows[last];
+   let i=0;
+   while(i<last-1&&t>times[i+1])i++;
+   const b=sat((t-times[i])/dt[i]),a=1-b,weight=dt[i]**2/6;
+   return rows[i].map((v,j)=>a*v+b*rows[i+1][j]+weight*((a*a*a-a)*second[j][i]+(b*b*b-b)*second[j][i+1]));
+ };
+}
+const smooth=(a,b,t)=>{
+ const x=sat((t-a)/(b-a));
+ return x*x*x*(x*(x*6-15)+10);
+};
+const hips=motionCurve(hipKeys,k=>k.slice(1)),chestMotion=motionCurve(chestKeys,k=>k.slice(1));
+const balance=motionCurve([
+ // Pelvis depth, chest depth, shaft-side shoulder tilt, head counter-rotation.
+ [0,0,0,.018,0],[.073,.016,.006,.035,.004],[.241,-.012,-.018,-.13,.027],
+ [.475,-.020,-.022,-.237,.061],[.542,-.012,-.007,-.191,.062],[.610,.017,.007,-.041,.033],
+ [.67,.037,.014,.142,.006],[.752,.018,-.041,.198,.001],[.84,-.016,-.140,.092,-.008],
+ [.923,-.030,-.203,-.038,-.014],[1,-.016,-.186,-.017,-.008]
+],k=>k.slice(1));
+function joint(a,b,hint,l1,l2){
+ const delta=sub(b,a),line=unit(delta,[1,0,0]),reach=length(delta);
+ // Actual geometric two-bone solution. The tiny resilience allowance at
+ // full extension keeps the elbow stable on very steep or uneven ground.
+ const extension=Math.max(1,(reach+.001)/(l1+l2));
+ l1*=extension;l2*=extension;
+ const d=Math.max(reach,Math.abs(l1-l2)+.001);
+ const along=(l1*l1-l2*l2+d*d)/(2*d);
+ const h=Math.sqrt(Math.max(0,l1*l1-along*along));
+ const pole=unit(sub(hint,mul(line,dot(hint,line))),[0,0,1]);
+ return add(add(a,mul(line,along)),mul(pole,h));
+}
+function reject(v,normal){return sub(v,mul(normal,dot(v,normal)));}
+function twist(v,axis,a){
+ const c=Math.cos(a);
+ return add(add(mul(v,c),mul(cross(axis,v),Math.sin(a))),mul(axis,dot(axis,v)*(1-c)));
+}
+
+// Parallel-transport the face around the actual swing path. Reconstructing it
+// directly from aim crosses a singularity when the shaft lines up with aim.
+
+function transport(side,a,b){
+ const axis=cross(a,b), turning=length(axis);
+ return turning<EPS?side:twist(side,mul(axis,1/turning),Math.atan2(turning,dot(a,b)));
+}
+function clubTrack(keys){
+ const impact=keys.find(k=>k[0]===SWING_IMPACT)[2],count=200,mid=Math.round(SWING_IMPACT*count);
+ const points=motionCurve(keys,k=>[...k[1],...k[2],k[3]]);
+ const shaftAt=t=>unit(points(t).slice(3,6),[0,-1,0]);
+ const shafts=Array.from({length:count+1},(_,i)=>shaftAt(i/count));
+ const sides=Array(count+1);
+ sides[mid]=unit(cross(mul(shafts[mid],-1),[0,0,1]),[1,0,0]);
+ for(const step of [-1,1]){
+   for(let i=mid+step;i>=0&&i<=count;i+=step)sides[i]=transport(sides[i-step],shafts[i-step],shafts[i]);
+ }
+ return {impact,count,shafts,sides,points};
+}
+const driverTrack=clubTrack(full),putterTrack=clubTrack(putt);
+
+// Coaching reference: a right-handed draw works inside-to-out with a closing
+// face; a fade works across the line and holds the face open. See
+// https://www.titleist.com/videos/instruction/draw-ingredients
+// https://www.titleist.com/videos/instruction/fade-ingredients
+// https://www.titleist.com/videos/instruction/higher-softer-pitch-shots
+// Curves alter the approach/release path, never the impact point or clock.
+export function swingAnimation({from,target,club,curve=0,spin=0}){
+ if(!club?.loft)return 'putt';
+ if(surface(...from)==='sand')return 'bunker';
+ if(curve>=36)return 'slice';
+ if(curve<=-36)return 'hook';
+ if(curve>=10)return 'fade';
+ if(curve<=-10)return 'draw';
+ const distance=Math.hypot(target[0]-from[0],target[1]-from[1]);
+ if(distance<18&&club.carry<=130)return 'chip';
+ if(distance<56&&club.loft>=24)return spin>=45?'lob':'pitch';
+ if(spin<=-65&&distance<125)return 'punch';
+ return 'full';
+}
+const shapedTracks=Object.fromEntries(Object.entries({
+ draw:[-.09,.07,.07],hook:[-.16,.11,.14],
+ fade:[.10,-.05,-.10],slice:[.17,-.09,-.18],
+ pitch:[0,.015,0,.61,.69],chip:[0,0,0,.30,.40],
+ lob:[0,.125,.11,.77,.89],bunker:[.065,.105,-.105,.77,.90],
+ punch:[-.025,-.18,-.21,.68,.59]
+}).map(([name,[across,lift,roll,back=1,exit=1]])=>[name,clubTrack(full.map(([t,g,d,r])=>{
+ if(t===SWING_IMPACT||t===0)return [t,g,d,r];
+ const pre=t<SWING_IMPACT,anchor=pre?full[0]:full.find(k=>k[0]===SWING_IMPACT);
+ const held=pre?back:exit,phase=pre?Math.sin(Math.PI*t/SWING_IMPACT):smooth(SWING_IMPACT,.84,t);
+ // Preserve tangent direction through impact with a signed, small lateral path.
+ const crossPath=across*(pre?phase*.85:(t-SWING_IMPACT)*2.65);
+ const grip=add(lerp(anchor[1],g,held),[crossPath,lift*phase,0]);
+ const direction=unit(lerp(anchor[2],d,held),[0,-1,0]);
+ return [t,grip,twist(direction,[0,0,1],-crossPath*.85),r*held+roll*phase];
+}))]));
+function clubKind(club,swingClub='full'){
+ if(!club)return swingClub==='putt'?'putter':'driver';
+ if(!club.loft)return 'putter';
+ if(club.kind)return club.kind;
+ return /driver/i.test(club.name)?'driver':/wood|hybrid/i.test(club.name)?'wood':/wedge/i.test(club.name)?'wedge':'iron';
+}
+function clubLength(club,defaultLength){
+ const kind=clubKind(club);
+ if(kind==='driver'||!club)return defaultLength;
+ if(kind==='putter')return .918;
+ if(kind==='wood'||kind==='fairway-wood'||kind==='hybrid')return .96;
+ return kind==='wedge'?.866:.912;
+}
+
+// One club-space Vardon grip: the shaft crosses each hand diagonally,
+// and the right pinky rides over the left index instead of making a second fist.
+function golfGlove(sign,isPutt,hand,axis,palm,face){
+ const lead=sign===1, across=unit(cross(palm,axis),face);
+ const point=(x,y,r)=>add(hand,add(mul(across,x),add(mul(axis,y),mul(palm,r))));
+ const curl=(a,y,r)=>point(sign*Math.sin(a)*r,y,Math.cos(a)*r);
+ const cant=lead?.30:-.25;
+ const palmY=unit(add(axis,mul(across,cant)));
+ const palmX=unit(cross(palm,palmY),across);
+ const wrist=point(lead?-.010:.012,lead?-.032:-.021,.044);
+ const palmBase=point(lead?-.006:.008,lead?-.015:-.012,.032);
+ const gripRadius=.016;
+ const fingers=Array.from({length:4},(_,i)=>{
+   const y=-.024+i*.015;
+   if(!isPutt&&!lead&&i===0){
+     return [curl(.03,y,.037),curl(.54,y-.006,.036),
+       curl(1.05,y-.016,.034),curl(1.48,y-.020,.036),curl(1.85,y-.016,.041)];
+   }
+   const leadIndex=lead&&i===3, trailIndex=!lead&&i===3;
+   const angle=trailIndex?2.12:2.52-(i===0?.14:0);
+   const lengthwise=lead?.021:.017;
+   const reverseOverlap=isPutt&&leadIndex;
+   return [
+     curl(.06,y-.003,.035),
+     curl(.69,y+.003,.029),
+     curl(1.27,y+lengthwise*.52,.025),
+     curl(1.82,y+lengthwise*.82,.023),
+     curl(angle,y+lengthwise+(reverseOverlap?.017:0),gripRadius+.0045)
+   ];
+ });
+ const thumb=lead?[curl(-.18,-.018,.037),curl(-.84,-.010,.033),
+   curl(-1.40,.013,.025),curl(-2.16,.035,.025),curl(isPutt?-2.55:-2.75,.057,.023)]:
+   [curl(-.18,-.018,.037),curl(-.84,-.010,.033),curl(-1.22,.013,.024),curl(-1.64,.046,.022)];
+ return {wrist,palmBase,palmFrame:[point(0,-.004,.029),palmX,palmY,palm],fingers,thumb};
+}
+
+
+// The authored arc stands on the old side of the ball. Reflect the render
+// around the vertical shot plane, not the aim, club travel or ball physics.
+function stanceMirror({robot,aim,studio}){
+ if(studio||SWING_SIDE===1)return null;
+ const dx=aim[0]-robot[0],dz=aim[1]-robot[1],d=Math.hypot(dx,dz);
+ const nx=d>EPS?dz/d:1,nz=d>EPS?-dx/d:0;
+ const a=1-2*nx*nx,b=-2*nx*nz,c=1-2*nz*nz;
+ const [ox,oz]=robot;
+ const point=([x,y,z])=>[ox+a*(x-ox)+b*(z-oz),y,oz+b*(x-ox)+c*(z-oz)];
+ const vector=([x,y,z])=>[a*x+b*z,y,b*x+c*z];
+ const ground=fn=>(x,z)=>fn(ox+a*(x-ox)+b*(z-oz),oz+b*(x-ox)+c*(z-oz));
+ return {point,vector,ground};
+}
+// The caddie parks relative to the hole and ball lie, not the movable shot target.
+const BAG_X=-.84,BAG_Z=-1.52;
+const BAG_RIM=.900,BAG_SLOT_PITCH=.056,CLUB_BUTT=.126;
+const pickupTravel=t=>smooth(.015,.38,t)*(1-smooth(.65,.956,t));
+export function bagFacing(robot){
+ const [x,,z]=unit([pin[0]-tee[0],0,pin[1]-tee[1]],[0,0,1]);
+ return [robot[0]+x,robot[1]+z];
+}
+function bagBasis({robot,groundHeight=height},mirror){
+ const facing=bagFacing(robot);
+ const f=unit([facing[0]-robot[0],0,facing[1]-robot[1]],[0,0,1]),xAxis=[f[2],0,-f[0]];
+ const shifted=add([robot[0],0,robot[1]],add(mul(xAxis,BAG_X),mul(f,BAG_Z)));
+ const origin=mirror?mirror.point(shifted):shifted;
+ shifted[1]=groundHeight(origin[0],origin[2]);
+ return [shifted,xAxis,up,f];
+}
+export function bagCameraFocus(robot,pickupProgress){
+ const state={robot,aim:bagFacing(robot)},mirror=stanceMirror(state),[c]=bagBasis(state,mirror);
+ const bag=mirror?mirror.point(c):c;
+ // Center on a point between the golfer and caddy while it is being used.
+ const weight=.52*smooth(0,.35,pickupProgress)*(1-smooth(.70,1,pickupProgress));
+ return lerp(robot,[bag[0],bag[2]],weight);
+}
+// Numbering is supplied in the equipment catalog. Older multiplayer replays
+// without a catalog still map the original five club names to their slots.
+const starterSlots=bagSlots.map(slot=>starterClubs.find(club=>club.slot===slot));
+const brandPaint=Object.fromEntries(clubBrands.map(b=>[b.id,b.color]));
+function bagSlot(club){
+ return Math.max(0,bagSlots.indexOf(club?.slot??starterClubs.find(c=>c.name===club?.name)?.slot));
+}
+// Dividers act as each shaft's fulcrum. Heads fan towards the edges,
+// while the slope brings the lowest portion back toward the bag centre.
+const fanBias=[
+ [-.016,-.024],[-.021,-.021],[-.013,-.024],[-.009,-.018],
+ [-.030,-.018],[-.025,-.006],[-.016,-.013],[-.009,-.011],
+ [-.034,-.010],[-.030,-.005],[-.017,-.009],[-.010,-.002],
+ [-.030,.002],[-.027,.001],
+];
+const crownHeight=[1.265,1.171,1.241,1.173,1.142,1.219,1.128,1.200,1.243,1.124,1.210,1.140,1.177,1.239];
+const headYaw=[-.45,-.66,.57,.53,-.42,-.33,.24,.31,-.34,-.81,.61,.27,-.63,.88];
+const clubSocket=(side,bladeUp,bladeF)=>add(mul(side,-.044),add(mul(bladeUp,.023),mul(bladeF,-.048)));
+function storedClub([origin,x,_,z],index,profile){
+ const col=index%4,row=Math.floor(index/4);
+ const u=(col-1.5)*BAG_SLOT_PITCH,v=(row-1.5)*BAG_SLOT_PITCH;
+ const opening=add(origin,add(mul(up,BAG_RIM),add(mul(x,u),mul(z,v))));
+ const [fanX,fanZ]=fanBias[index];
+ const shaft=unit(add(up,add(mul(x,u*.30+fanX-.024),mul(z,v*.31+fanZ-.019))));
+ const reach=clubLength(profile,.998);
+ const crown=Math.max(crownHeight[index],.052+(reach+CLUB_BUTT)*shaft[1]);
+ const shaftTip=add(opening,mul(shaft,(crown-BAG_RIM)/shaft[1]));
+ const grip=sub(shaftTip,mul(shaft,reach));
+ const outward=unit(add(mul(x,u),mul(z,v)),x);
+ const side=unit(reject(twist(outward,up,headYaw[index]),shaft),x),bladeUp=mul(shaft,-1),bladeF=unit(cross(side,bladeUp),z);
+ return {grip,shaftTip,handleAxis:shaft,clubHead:sub(shaftTip,clubSocket(side,bladeUp,bladeF)),clubSide:side,bladeUp,bladeF};
+}
+const pickupGripAt=.47;
+function pickupPose(state,p,mirror){
+ const {robot,selectedClub,pickupProgress,phase,studio,groundHeight=height}=state;
+ p.showClub=!studio;
+ if(studio||!selectedClub)return p;
+ const t=pickupProgress??(phase==='plan'?0:null);
+ if(t===null)return p;
+ const bag=bagBasis(state,mirror),[,x,,f]=bag,base=[robot[0],height(...robot),robot[1]];
+ const at=(a,b,c)=>add(base,add(mul(x,a),add(mul(up,b),mul(f,c))));
+ const ground=mirror?mirror.ground(groundHeight):groundHeight;
+ const caddieStance=authoredPose({...state,aim:bagFacing(robot)},mirror);
+ const idx=bagSlot(selectedClub),stored=storedClub(bag,idx,selectedClub);
+ const travel=pickupTravel(t),settle=smooth(.875,1,t),setTurn=smooth(.02,.30,t)*(1-smooth(.715,.96,t));
+ const reachArm=smooth(.31,.47,t)*(1-smooth(.66,.88,t));
+ const rootZ=-1.108*travel, root=at(-.825,0,rootZ);
+ const yaw=-Math.PI*.50*setTurn,forward=unit(add(mul(x,Math.cos(yaw)),mul(f,Math.sin(yaw))),x);
+ const side=unit(add(mul(f,Math.cos(yaw)),mul(x,-Math.sin(yaw))),f);
+ const walk=smooth(.02,.075,t)*(1-smooth(.32,.385,t))+smooth(.64,.705,t)*(1-smooth(.88,.947,t));
+ const bob=.025*Math.sin(t*56)*walk,tilt=.085*reachArm;
+ const offsetY=ground(root[0],root[2])-base[1];
+ const core=add(root,mul(up,offsetY+bob));
+ const buildHip=add(core,mul(up,.907)),buildChest=add(core,add(mul(forward,.054+tilt),mul(up,1.394-tilt*.30)));
+ const h=lerp(buildHip,p.hip,settle),c=lerp(buildChest,p.chest,settle);
+ const front=unit(lerp(forward,p.torsoFront,settle),x),s=unit(lerp(side,p.torsoSide,settle),f),u=unit(sub(c,h));
+ const neck=lerp(add(buildChest,mul(up,.174)),p.neck,settle);
+ const head=lerp(add(buildChest,add(mul(up,.291),mul(forward,.029))),p.head,settle);
+ const lookTarget=stored.shaftTip;
+ const look=unit(lerp(unit(add(forward,mul(up,-.08))),unit(sub(lookTarget,head)),reachArm));
+ const gaze=unit(lerp(look,p.gaze,settle),p.gaze),headSide=unit(cross(gaze,up),s),headUp=unit(cross(headSide,gaze),up);
+ const targetRig={...p,hip:h,chest:c,neck,head,gaze,headSide,headUp,
+  hipLine:s,hipFront:front,torsoSide:s,torsoUp:u,torsoFront:front};
+ const heldLength=length(sub(stored.shaftTip,stored.grip));
+ const rim=bag[0][1]+BAG_RIM;
+ // Reach for exposed steel, not a grip point below the rim. Withdraw along
+ // the shaft's axis and only move across the bag after the butt is clear.
+ const grabT=Math.max(.82,(rim+.085-stored.grip[1])/(stored.handleAxis[1]*heldLength));
+ const grab=lerp(stored.grip,stored.shaftTip,grabT);
+ const lift=smooth(pickupGripAt,.651,t);
+ const apart=smooth(.652,.697,t),withdraw=smooth(.680,.741,t),transfer=smooth(.735,.932,t);
+ const holdT=grabT*(1-transfer)+.02*transfer;
+ const buttHeight=stored.grip[1]-CLUB_BUTT*stored.handleAxis[1];
+ const liftDistance=(rim+.078-buttHeight)/stored.handleAxis[1];
+ const extracted=add(grab,add(mul(stored.handleAxis,liftDistance*lift),add(mul(f,.38*withdraw),mul(x,-.32*apart))));
+ const carry=add(core,add(mul(up,1.095),add(mul(forward,.20),add(mul(side,-.19),mul(x,-.32)))));
+ // Carry outside the shoulder, then go around the waist before the
+ // hands meet at address. Neither a shaft nor its small cap cuts the torso.
+ const aroundWaist=smooth(.855,.884,t)*(1-smooth(.930,.974,t));
+ const carryClearance=add(mul(up,-.30),add(mul(front,.10),mul(s,-.17)));
+ const heldHand=add(lerp(extracted,carry,transfer),mul(carryClearance,aroundWaist));
+ const halfTurn=twist(stored.handleAxis,unit(cross(up,f),x),transfer*2.68);
+ const getShaft=unit(halfTurn,stored.handleAxis);
+ const getSide=unit(reject(lerp(stored.clubSide,s,transfer),getShaft),s);
+ const getGrip=sub(heldHand,mul(getShaft,holdT*heldLength)),getTip=add(getGrip,mul(getShaft,heldLength));
+ const [grip,shaftTip]=[lerp(getGrip,p.grip,settle),lerp(getTip,p.shaftTip,settle)];
+ const axis=unit(sub(shaftTip,grip),p.handleAxis),clubSide=unit(reject(lerp(getSide,p.clubSide,settle),axis),p.clubSide);
+ const bladeUp=unit(lerp(mul(getShaft,-1),p.bladeUp,settle),p.bladeUp),bladeF=unit(cross(clubSide,bladeUp),p.bladeF);
+ const clubHead=sub(shaftTip,clubSocket(clubSide,bladeUp,bladeF));
+ Object.assign(targetRig,{grip,shaftTip,clubHead,clubSide,bladeUp,bladeF,handleAxis:axis,showClub:t>=pickupGripAt});
+ targetRig.arms=p.arms.map((arm,i)=>{
+   const sign=i===0?1:-1;
+   const shoulder=lerp(add(c,add(mul(s,.203*sign),mul(up,.016))),arm.shoulder,settle);
+   const idle=add(core,add(mul(up,.735),add(mul(s,sign*.263),mul(front,.095+sign*walk*.105*Math.sin(t*49)))));
+   const shaftPalm=twist(clubSide,axis,i===0?1.15:-1.36);
+   const hold=i===1?smooth(.31,pickupGripAt,t):smooth(.845,.981,t);
+   const point=i===1?heldHand:add(grip,mul(axis,-.043));
+   const hand=lerp(lerp(idle,point,hold),arm.hand,settle);
+   const palm=unit(lerp(front,shaftPalm,hold),shaftPalm);
+   const glove=t>=pickupGripAt&&(i===1||hold>=.6)?golfGlove(sign,state.swingClub==='putt',hand,axis,palm,bladeF):null;
+   const wrist=glove?.wrist??hand;
+   // At rest the forearm folds forward; the elbow points behind it. The
+   // previous forward pole pushed the elbows in front of hanging hands.
+   const relaxedPole=add(mul(front,-.88),add(mul(s,sign*.18),mul(up,-.12)));
+   const reachPole=add(mul(front,-.38),add(mul(s,sign*.54),mul(up,-.71)));
+   const pole=lerp(relaxedPole,reachPole,hold);
+   const elbow=joint(shoulder,wrist,lerp(pole,sub(arm.elbow,shoulder),settle),.350,.346);
+   return {shoulder,hand,wrist,palm,elbow,glove};
+ });
+ // Alternating planted steps; each shoe moves only during its own stride.
+ targetRig.legs=p.legs.map((leg,i)=>{
+   const sign=i===0?1:-1;
+   const gait=(times,progress)=>times.reduce((m,[a,b,d])=>m+d*smooth(a,b,progress),0);
+   const stride=i===0?[[.09,.20,-.44],[.26,.38,-.50],[.66,.768,.48],[.825,.944,.46]]:
+                       [[.02,.10,-.44],[.175,.28,-.48],[.717,.827,.44],[.865,.957,.48]];
+   const gain=stride.reduce((m,[a,b])=>m+.12*Math.sin(Math.PI*sat((t-a)/(b-a)))**2,0);
+   const move=1.145*gait(stride,t);
+   const parked=caddieStance.legs[i];
+   const toe=lerp(add(parked.toe,mul(f,move)),leg.toe,settle);
+   const heel=lerp(add(parked.heel,mul(f,move)),leg.heel,settle);
+   const toeYaw=-setTurn*.96;
+   const toeDir=unit(add(mul(x,Math.cos(toeYaw)),mul(f,Math.sin(toeYaw))),x);
+   const shoe=lerp(heel,sub(toe,mul(toeDir,.23)),setTurn);
+   toe[1]=ground(toe[0],toe[2])+.055+gain;
+   shoe[1]=ground(shoe[0],shoe[2])+.062+gain;
+   const ankle=add(lerp(toe,shoe,.61),mul(up,.076));
+   const hip=add(h,mul(s,sign*.119));
+   return {hip,ankle,toe,heel:shoe,knee:joint(hip,ankle,lerp(add(front,mul(s,sign*.31)),sub(leg.knee,hip),settle),.413,.414)};
+ });
+ return targetRig;
+}
+export function robotPose(state){
+ const mirror=stanceMirror(state),p=pickupPose(state,authoredPose(state,mirror),mirror);
+ if(!mirror)return p;
+ const {point,vector}=mirror;
+ for(const k of ['grip','clubHead','hip','chest','neck','head','shaftTip'])p[k]=point(p[k]);
+ for(const k of ['shaft','hipLine','hipFront','torsoUp','torsoSide','torsoFront','gaze','headSide','headUp','xAxis','f','clubUp','clubSide','clubFace','bladeUp','bladeF','handleAxis'])p[k]=vector(p[k]);
+ for(const arm of p.arms){
+  for(const k of ['shoulder','elbow','hand','wrist'])arm[k]=point(arm[k]);
+  arm.palm=vector(arm.palm);
+  const g=arm.glove;if(!g)continue;
+  const [origin,...basis]=g.palmFrame;
+  g.wrist=arm.wrist;g.palmBase=point(g.palmBase);g.palmFrame=[point(origin),...basis.map(vector)];
+  g.fingers=g.fingers.map(f=>f.map(point));g.thumb=g.thumb.map(point);
+ }
+ for(const leg of p.legs)for(const k of ['hip','knee','ankle','heel','toe'])leg[k]=point(leg[k]);
+ return p;
+}
+function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation,selectedClub,studio=false,groundHeight=height},mirror){
+ const t=sat(swingProgress),isPutt=swingClub==='putt';
+ // Display distances in local metres without flattening the slope under the feet.
+ const f=unit([aim[0]-robot[0],0,aim[1]-robot[1]],[0,0,1]),xAxis=[f[2],0,-f[0]];
+ const y0=height(...robot),base=[robot[0],y0,robot[1]];
+ const at=(x,y,z)=>add(base,add(mul(xAxis,x),add(mul(up,y),mul(f,z))));
+ const vec=v=>add(mul(xAxis,v[0]),add(mul(up,v[1]),mul(f,v[2])));
+ const track=isPutt?putterTrack:shapedTracks[swingAnimation]??driverTrack;
+ const samplePose=track.points(t),baseGrip=at(samplePose[0],samplePose[1],samplePose[2]);
+ const localShaft=unit(samplePose.slice(3,6),[0,-1,0]),shaft=vec(localShaft),trackLength=length(track.impact);
+ const shaftLength=selectedClub?clubLength(selectedClub,trackLength):trackLength;
+ const clubHead=add(baseGrip,mul(shaft,trackLength)),grip=sub(clubHead,mul(shaft,shaftLength));
+ const clubUp=mul(shaft,-1),sample=Math.round(t*track.count);
+ const neutralSide=transport(track.sides[sample],track.shafts[sample],localShaft);
+ const clubSide=vec(twist(neutralSide,mul(localShaft,-1),samplePose[6]));
+ const clubFace=cross(clubSide,clubUp);
+ // The ideal impact is the center of the face; the actual shaft meets the
+ // heel of the head. All hand contact points use that same visible shaft.
+ const bladeUp=twist(clubUp,clubSide,isPutt?-.025:-.135),bladeF=cross(clubSide,bladeUp);
+ const shaftTip=add(clubHead,clubSocket(clubSide,bladeUp,bladeF));
+ const handleAxis=unit(sub(shaftTip,grip),shaft);
+ const handleSide=unit(reject(clubSide,handleAxis),clubSide);
+ const stroke=samplePose[2]+.043;
+ const bodyScale={chip:.41,pitch:.68,lob:.78,bunker:.77,punch:.71}[swingAnimation]??1;
+ const [hipYaw,hipZ,hipY]=isPutt?[.014,.009*stroke,0]:hips(t).map(x=>x*bodyScale);
+ const [chestYaw,chestZ,chestY]=isPutt?[.36*stroke,.109*stroke,.007]:chestMotion(t).map(x=>x*bodyScale);
+ const [hipDepth,chestDepth,shoulderPitch,headCounter]=isPutt?[0,0,.29*stroke,0]:balance(t);
+ const hipLine=vec(turn(hipYaw)),chestLine=vec(turn(chestYaw));
+ const swingDepth=({draw:-.050,hook:-.090,fade:.020,slice:.030}[swingAnimation]??0)*smooth(.15,.43,t)*(1-smooth(.53,.66,t));
+ const hip=studio?at(-.77,.91,0):at(-.825+hipDepth+swingDepth*.43,.874+hipY,hipZ);
+ const chest=studio?at(-.76,1.395,0):at(-.630+chestDepth+swingDepth,1.348+chestY,chestZ);
+ const torsoUp=unit(sub(chest,hip)),hipFront=unit(cross(up,hipLine),xAxis);
+ const shoulderLine=unit(add(chestLine,mul(up,shoulderPitch)));
+ const torsoSide=unit(reject(shoulderLine,torsoUp),f);
+ const torsoFront=unit(cross(torsoUp,torsoSide),xAxis);
+ const neck=add(chest,mul(torsoUp,.179));
+ const head=add(neck,add(mul(up,.110),add(mul(xAxis,.018),mul(f,headCounter))));
+ const tracking=at(.04,.053,.035);
+ const eyesDown=unit(sub(tracking,head));
+ const lookDelay=isPutt?smooth(.78,1,t)*.34:smooth(.715,1,t);
+ const eyesUp=vec([.41,.054,.91]);
+ // The neck follows the shot separately from the shoulder turn. Interpolate
+ // a rotation, not a straight normalized blend, to avoid a fast head snap.
+ const viewAxis=unit(cross(eyesDown,eyesUp),xAxis);
+ const gaze=studio?unit(vec([.998,.043,.039])):twist(eyesDown,viewAxis,
+  lookDelay*Math.atan2(length(cross(eyesDown,eyesUp)),dot(eyesDown,eyesUp)));
+ const headSide=unit(cross(gaze,up),f);
+ const headUp=unit(cross(headSide,gaze),up);
+ const stance=isPutt?.234:.266, footGround=studio?height:mirror?mirror.ground(groundHeight):groundHeight;
+ const arms=[],legs=[];
+ for(const sign of [1,-1]){
+   const carry=isPutt||studio?0:smooth(.12,.44,t)*(1-smooth(.53,.70,t));
+   const crossOver=isPutt||studio?0:smooth(.686,.86,t);
+   // Shoulder blades slide independently as the lead arm crosses the chest,
+   // then trade places after release instead of moving as a rigid crossbar.
+   const glide=sign===1?.021*carry-.014*crossOver:-.012*carry+.027*crossOver;
+   const sb=add(chest,add(mul(torsoSide,sign*(.205-.007*carry)),add(mul(torsoUp,.019+.009*carry),mul(torsoFront,glide))));
+   const hand=studio?at(-.661,.735,sign*.268):add(grip,mul(handleAxis,sign===1?-.043:.020));
+   const palm=studio?xAxis:twist(handleSide,handleAxis,sign===1?(isPutt?1.45:1.15):(isPutt?-1.57:-1.36));
+   const glove=studio?null:golfGlove(sign,isPutt,hand,handleAxis,palm,clubFace);
+   const wrist=glove?.wrist??hand;
+   const addressAmount=studio?0:isPutt?1:1-.95*smooth(.068,.27,t)*(1-smooth(.60,.662,t))-.85*smooth(.680,.80,t);
+   // At address let the elbows hang in front of the ribs instead of flaring
+   // sideways. Blend to a more open elbow pole only as the torso is turning.
+   const swingPole=add(mul(torsoSide,sign*(sign===1?.34-.13*carry:.72-.17*carry)),
+     mul(torsoFront,sign===1?.14+.08*carry-.18*crossOver:-.20-.21*carry+.21*crossOver));
+   const quietPole=add(mul(torsoSide,sign*(sign===1?.10:.16)),mul(torsoFront,.63));
+   const pole=studio?add(mul(torsoFront,-.88),mul(torsoSide,sign*.18)):lerp(swingPole,quietPole,addressAmount);
+   const elbow=joint(sb,wrist,add(pole,mul(up,sign===1?-.66+.16*crossOver:-.55-.18*carry)),.350,.346);
+   arms.push({shoulder:sb,elbow,hand,wrist,palm,glove});
+   const toe=at(studio?-.688:-.674,0,(studio?.189:stance)*sign);
+   toe[1]=footGround(toe[0],toe[2])+.055;
+   const lift=sign===1||isPutt||studio?0:bodyScale*(.224*smooth(.593,.865,t)-.014*smooth(.899,1,t));
+   const roll=sign===1||isPutt||studio?0:.548*smooth(.624,.935,t);
+   const heel=add(toe,vec([-.229*Math.cos(roll),0,-.229*Math.sin(roll)]));
+   heel[1]=footGround(heel[0],heel[2])+.062+lift;
+   const ankle=add(lerp(toe,heel,.61),mul(up,.076));
+   const socket=add(hip,mul(hipLine,sign*.119));
+   const kneeTurn=isPutt||studio?0:(sign===1?.21:.50)*smooth(.58,.88,t);
+   const knee=joint(socket,ankle,add(mul(xAxis,1),mul(f,sign*.31+kneeTurn)),.413,.414);
+   legs.push({hip:socket,knee,ankle,heel,toe});
+ }
+ return {grip,shaft,shaftLength,clubHead,hip,chest,neck,head,arms,legs,
+  hipYaw,chestYaw,hipLine,hipFront,torsoUp,torsoSide,torsoFront,gaze,headSide,headUp,xAxis,f,clubUp,clubSide,clubFace,bladeUp,bladeF,shaftTip,handleAxis};
+}
+
+const armorBase=[.150,.176,.183],seal=[.075,.089,.092],metal=[.56,.63,.64],darkMetal=[.245,.288,.305];
+const glow=[.34,.66,.82],lens=[.025,.060,.074];
+const mix=(a,b,t)=>lerp(a,b,t);
+const hex=(s,fallback)=>/^#[0-9a-f]{6}$/i.test(s??'')?s.slice(1).match(/../g).map(x=>parseInt(x,16)/255):fallback;
+const defaults=['#101820','#17232a','#dbe3e6','#293641'];
+const keys=['head','arms','torso','legs'];
+// Profile rings from lower tip to upper tip. Values on each row describe
+// width, depth and forward sweep at three stations on a closed contour.
+// Ten chassis and five sculpted finishes preserve the 50 saved indices.
+const helmetProfiles=[
+ [[.056,.080,.012],[.111,.108,.003],[.091,.084,-.014]], // pilot
+ [[.087,.076,.008],[.132,.107,-.008],[.102,.085,-.021]], // wide blade
+ [[.049,.074,.021],[.085,.102,.018],[.084,.093,-.012]], // narrow crown
+ [[.084,.129,.026],[.105,.122,.009],[.092,.075,-.036]], // swept wedge
+ [[.068,.104,.047],[.114,.122,.016],[.071,.103,-.021]], // prow
+ [[.077,.065,.018],[.151,.092,-.016],[.102,.074,-.042]], // low halo
+ [[.068,.065,.007],[.106,.108,.009],[.118,.111,.008]], // high dome
+ [[.064,.099,.009],[.094,.130,-.008],[.073,.099,-.044]], // saddle
+ [[.049,.066,.025],[.108,.109,.013],[.126,.106,-.030]], // cowl
+ [[.098,.080,.007],[.115,.107,-.005],[.103,.100,-.020]], // aero
+];
+const helmetHeight=[.132,.108,.15,.117,.127,.108,.145,.119,.133,.137];
+const chestProfiles=[
+ [[.108,.085,.014],[.178,.113,.016],[.169,.094,.023]],
+ [[.094,.100,.021],[.141,.135,.030],[.185,.070,.007]],
+ [[.151,.079,.014],[.168,.101,.017],[.122,.086,.005]],
+ [[.087,.094,.007],[.165,.098,.019],[.193,.094,.030]],
+ [[.119,.053,.015],[.153,.103,.038],[.145,.136,.021]],
+ [[.092,.085,.028],[.187,.086,.013],[.127,.111,.005]],
+ [[.121,.097,.012],[.132,.109,.022],[.137,.109,.018]],
+ [[.158,.131,.020],[.142,.106,.019],[.140,.075,.016]],
+ [[.103,.119,.024],[.169,.087,.014],[.177,.078,-.004]],
+ [[.080,.117,.021],[.155,.109,.011],[.179,.083,.013]],
+];
+// A limb profile defines different upper and lower contour combinations.
+// Cross sections are mm from the limb center, not changes to joint scale.
+const limbShapes=[
+ [[.031,.031,.003],[.061,.062,.010],[.073,.059,.014]],
+ [[.044,.053,.010],[.069,.055,.014],[.039,.036,.006]],
+ [[.025,.032,.011],[.051,.051,.024],[.082,.071,.027]],
+ [[.050,.034,.010],[.058,.061,.031],[.032,.065,.014]],
+ [[.031,.050,.020],[.040,.049,.008],[.061,.049,.003]],
+ [[.037,.030,.011],[.043,.038,.006],[.046,.029,.001]],
+ [[.046,.048,.005],[.073,.063,.010],[.049,.047,.007]],
+ [[.034,.046,.020],[.068,.051,.029],[.077,.042,.005]],
+ [[.061,.052,.014],[.062,.057,.006],[.043,.046,.010]],
+ [[.039,.039,.006],[.052,.076,.023],[.081,.049,.017]],
+];
+const armFlow=[[0,1],[1,3],[2,4],[3,7],[4,2],[5,5],[6,0],[7,6],[8,9],[9,8]];
+const legFlow=[[0,1],[1,2],[2,4],[3,6],[4,7],[5,5],[6,3],[7,8],[8,9],[9,0]];
+const trims=[
+ // width distribution low-to-high, depth factors, forward bias, squareness
+ [[1,1,1],[1,1,1],[0,0,0],.93], // seamless
+ [[.79,.94,1.15],[1.16,.94,.85],[.014,.012,-.007],.81], // flare
+ [[1.14,.91,.85],[.91,1.10,1.14],[-.007,.008,.013],1.04], // tear
+ [[.94,1.12,.91],[1.05,.86,1.10],[-.004,-.012,.013],.76], // blade
+ [[1.12,.96,1.06],[.87,1.15,1.06],[.008,.024,-.009],.87], // keel
+];
+const profileCache=new Map();
+function makeProfile(name,id,trim,rows){
+ const key=name+':'+id+':'+trim;
+ if(profileCache.has(key))return profileCache.get(key);
+ const [wf,df,offset,power]=trims[trim];
+ const middle=rows.map(([w,d,z],i)=>[w*wf[i],d*df[i],z+offset[i]]);
+ const [a,b,c]=middle;
+ const dims=[[0,0,a[2]],[a[0]*.63,a[1]*.70,a[2]],a,b,c,
+   [c[0]*.67,c[1]*.70,c[2]],[0,0,c[2]]];
+ // Cosine-spaced stations taper into pole caps instead of snapping at
+ // thick joins. The differential normals follow even oval-to-blade profiles.
+ const stations=[-1,-.91,-.57,-.03,.54,.87,1];
+ function section(y){
+   if(y<=-1)return dims[0];
+   if(y>=1)return dims.at(-1);
+   const i=stations.findIndex(h=>h>y)-1;
+   const t=(y-stations[i])/(stations[i+1]-stations[i]);
+   const left=Math.max(0,i-1),right=Math.min(dims.length-1,i+2);
+   const p=dims[left],a=dims[i],b=dims[i+1],q=dims[right],step=stations[i+1]-stations[i];
+   const m=step/(stations[i+1]-stations[left]),n=step/(stations[right]-stations[i]);
+   const t2=t*t,t3=t2*t;
+   return a.map((v,k)=>(2*t3-3*t2+1)*v+(t3-2*t2+t)*m*(b[k]-p[k])
+     +(-2*t3+3*t2)*b[k]+(t3-t2)*n*(q[k]-v));
+ }
+ const exponent=(x)=>Math.sign(x)*Math.abs(x)**power;
+ const point=(y,a)=>{
+   const [w,d,z]=section(y);
+   return [Math.max(0,w)*exponent(Math.cos(a)),y,z+Math.max(0,d)*exponent(Math.sin(a))];
+ };
+ const result={point,key};
+ profileCache.set(key,result);
+ return result;
+}
+const loftCache=new Map();
+function loftMesh(profile,radius,lat,lon){
+ const key=[profile.key,radius,lat,lon].join();
+ if(loftCache.has(key))return loftCache.get(key);
+ const local=(y,a)=>{const p=profile.point(y,a);p[1]*=radius;return p;};
+ const sample=(y,a)=>{
+   const p=local(y,a);
+   if(Math.abs(y)>.99999)return {p,n:mul(up,Math.sign(y))};
+   const dy=sub(local(Math.min(1,y+.001),a),local(Math.max(-1,y-.001),a));
+   const da=sub(local(y,a+.001),local(y,a-.001));
+   return {p,n:unit(cross(unit(dy),unit(da)))};
+ };
+ const rings=Array.from({length:lat+1},(_,j)=>Array.from({length:lon},(_,i)=>
+   sample(-Math.cos(j*Math.PI/lat),2*Math.PI*i/lon)));
+ const result={rings,sample};
+ if(loftCache.size<650)loftCache.set(key,result);
+ return result;
+}
+function style(parts,i){
+ const p=Array.isArray(parts)?parts[i]:parts?.[keys[i]];
+ const id=Math.max(0,Math.min(49,Number(p?.model)||0))|0;
+ const hue=hex(p?.color,hex(defaults[i]));
+ return {profile:id%10,trim:Math.floor(id/10),hue,sheen:mix(hue,[.88,.94,.96],.36),shadow:mix(hue,seal,.62)};
+}
+
+// Component templates are shared by all poses; the per-frame work is only
+// to move the cached points and smooth normals into each articulated frame.
+const templates=new Map();
+function shellTemplate(r,lat,lon,power){
+ const key=[...r.map(v=>v.toFixed(5)),lat,lon,power].join();
+ if(templates.has(key))return templates.get(key);
+ const exponent=2/power-1;
+ const signed=(x,e)=>Math.sign(x)*Math.abs(x)**e;
+ const shape=Array.from({length:lat+1},(_,j)=>{
+   const h=Math.PI*j/lat;
+   return Array.from({length:lon},(_,i)=>{
+     const a=Math.PI*2*i/lon,q=[Math.sin(h)*Math.cos(a),Math.cos(h),Math.sin(h)*Math.sin(a)];
+     const xyz=q.map(v=>signed(v,power));
+     return {p:xyz.map((v,k)=>v*r[k]),n:unit(xyz.map((v,k)=>signed(v,exponent)/r[k]))};
+   });
+ });
+ // Default wearables are reused constantly; don't grow with successive
+ // customized robots or very small dimension changes during a swing.
+ if(templates.size<256)templates.set(key,shape);
+ return shape;
+}
+
+// Metres, measured in the face frame: heel-toe radius, face height,
+// front-to-back depth, toe rise, rear height, rear width, face bulge, loft.
+// Woods have double-curved faces/crowns; irons are compact and toe-weighted;
+// the putter is a wide split-back mallet, not a rescaled iron.
+const clubHeadShapes={
+ driver:[.070,.026,.097,.003,.44,.74,.0037,-.045],
+ wood:[.061,.020,.073,.001,.50,.70,.0025,.045],
+ hybrid:[.052,.020,.053,.005,.60,.77,.0016,.14],
+ iron:[.052,.026,.026,.011,.58,.87,0,.37],
+ wedge:[.052,.029,.030,.006,.56,.81,0,.63],
+ putter:[.065,.013,.061,0,.80,.89,0,0],
+};
+const headMeshCache=new Map();
+const signedPow=(x,p)=>Math.sign(x)*Math.abs(x)**p;
+function clubHeadMesh(kind,compact){
+ const key=kind+':'+compact;
+ if(headMeshCache.has(key))return headMeshCache.get(key);
+ const [width,height,depth,toe,rearH,rearW,bulge,loft]=clubHeadShapes[kind];
+ const metalFace=kind!=='driver'&&kind!=='wood'&&kind!=='hybrid';
+ const power=kind==='putter'?.53:metalFace?.72:.78;
+ const allRings=[
+  // z depth, outline spread, vertical lift. Central striking point
+  // is z=.005, as on the previous face; lips and the rounded heel/sole
+  // run aft of it.
+  [0,.28,0],[.013,.65,0],[.035,.91,0],[.075,1,0],
+  [.15,1.012,.03],[.32,.98,.12],[.57,rearW,.21],
+  [.81,rearW*.81,.18],[.96,rearW*.49,.10],[1,.20,.04],
+ ];
+ const ringParams=compact?allRings.filter((_,i)=>![0,4,8].includes(i)):allRings;
+ const n=compact?22:38;
+ const pos=(j,i)=>{
+  const [d,r,lift]=ringParams[j];
+  const a=i*2*Math.PI/n,c=Math.cos(a),q=Math.sin(a);
+  const x=signedPow(c,power)*width*r*(1+(metalFace&&kind!=='putter'?.07*c:0));
+  const sy=signedPow(q,power),y=sy*height*r*(1-d*(1-rearH))+toe*c*r-height*lift;
+  // Split rear shoulders on the mallet leave an open-looking central scoop.
+  const scallop=kind==='putter'?Math.max(0,1-Math.abs(x)/.048)**2*depth*.47*d*d:0;
+  return [x,y,.005-depth*d-bulge*r*r+loft*y+scallop];
+ };
+ const rings=ringParams.map((_,j)=>Array.from({length:n},(_,i)=>{
+  const p=pos(j,i),du=sub(pos(j,i+1),pos(j,i-1));
+  const dv=sub(pos(Math.min(j+1,ringParams.length-1),i),pos(Math.max(j-1,0),i));
+  return {p,n:unit(cross(dv,du),[0,0,1])};
+ }));
+ const faceNorm=unit([0,-loft,1]),rearNorm=unit([0,loft,-1]);
+ const faceCenter=[0,0,.005],rearCenter=[0,-height*.04,.005-depth+(kind==='putter'?depth*.47:0)];
+ const grooves=[];
+ if(!compact){
+  const frontTriangles=[];
+  for(let i=0;i<n;i++){
+   const k=(i+1)%n;
+   frontTriangles.push([faceCenter,rings[0][i].p,rings[0][k].p]);
+   for(let j=0;j<3;j++){
+    const a=rings[j],b=rings[j+1];
+    frontTriangles.push([a[i].p,b[i].p,b[k].p],[a[i].p,b[k].p,a[k].p]);
+   }
+  }
+  const frontZ=(x,y)=>{
+   let z=-Infinity;
+   for(const [a,b,c] of frontTriangles){
+    const den=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);
+    if(Math.abs(den)<1e-10)continue;
+    const k=((b[1]-c[1])*(x-c[0])+(c[0]-b[0])*(y-c[1]))/den;
+    const j=((c[1]-a[1])*(x-c[0])+(a[0]-c[0])*(y-c[1]))/den;
+    if(Math.min(k,j,1-k-j)>=-1e-7)z=Math.max(z,k*a[2]+j*b[2]+(1-k-j)*c[2]);
+   }
+   return z+.00024; // shading detail fractionally above the actual milled face
+  };
+  const nRows=kind==='putter'?3:5;
+  for(let i=0;i<nRows;i++){
+   const y=(i-(nRows-1)/2)*height*.235,w=width*(.58-.041*Math.abs(i-(nRows-1)/2));
+   const parts=Array.from({length:11},(_,j)=>{
+    const x=w*(j/5-1),lip=.0006*Math.sin(Math.PI*j/10);
+    return [[x,y,frontZ(x,y)],[x,y+lip,frontZ(x,y+lip)]];
+   });
+   for(let j=1;j<parts.length;j++){
+    const a=parts[j-1],b=parts[j],q=[a[0],b[0],b[1],a[1]];
+    if(q.every(p=>Number.isFinite(p[2])))grooves.push(q);
+   }
+  }
+ }
+ const model={rings,n,faceNorm,rearNorm,metalFace,faceCenter,rearCenter,grooves};
+ headMeshCache.set(key,model);
+ return model;
+}
+
+export function drawRobot(arr,state,{tri,triSurface}){
+ const mirror=stanceMirror(state),p=pickupPose(state,authoredPose(state,mirror),mirror);
+ const [hs,as,ts,ls]=[0,1,2,3].map(i=>style(state.parts,i));
+ const emit=(c,finish,ps,ns)=>{
+   if(triSurface){
+     const n=ns?null:unit(cross(sub(ps[1],ps[0]),sub(ps[2],ps[0])));
+     const normals=ns??[n,n,n];
+     if(mirror)triSurface(arr,c,finish,[mirror.point(ps[0]),mirror.point(ps[2]),mirror.point(ps[1])],
+       [mirror.vector(normals[0]),mirror.vector(normals[2]),mirror.vector(normals[1])]);
+     else triSurface(arr,c,finish,ps,normals);
+   }else if(mirror)tri(arr,c,mirror.point(ps[0]),mirror.point(ps[2]),mirror.point(ps[1]));
+   else tri(arr,c,...ps);
+ };
+ const face=(c,a,b,d,e,finish='metal')=>{
+   emit(c,finish,[a,b,d]);if(e)emit(c,finish,[a,d,e]);
+ };
+ const quadSmooth=(c,finish,a,b,d,e)=>{
+   emit(c,finish,[a.p,b.p,d.p],[a.n,b.n,d.n]);
+   emit(c,finish,[a.p,d.p,e.p],[a.n,d.n,e.n]);
+ };
+ const offset=([o,u,v,w],a,b,c)=>[o[0]+u[0]*a+v[0]*b+w[0]*c,o[1]+u[1]*a+v[1]*b+w[1]*c,o[2]+u[2]*a+v[2]*b+w[2]*c];
+ function chamber(o,u,v,w,x,y,z,c,cut=.28,finish='metal'){
+   const f=[o,u,v,w];
+   const edge=[
+     [-x*(1-cut),-z],[x*(1-cut),-z],[x,-z*(1-cut)],[x,z*(1-cut)],
+     [x*(1-cut),z],[-x*(1-cut),z],[-x,z*(1-cut)],[-x,-z*(1-cut)]
+   ];
+   const rings=[[-y,.79],[-y*.77,1],[y*.77,1],[y,.79]]
+      .map(([h,q])=>edge.map(([a,b])=>offset(f,a*q,h,b*q)));
+   for(let j=0;j<3;j++)for(let i=0;i<8;i++){
+     const n=(i+1)%8,a=rings[j],b=rings[j+1];
+     const tone=j===0?mix(c,seal,.23):j===2?mix(c,metal,.09):c;
+     face(tone,a[i],a[n],b[n],b[i],finish);
+   }
+   for(const [j,sign] of [[0,-1],[3,1]]){
+     const center=offset(f,0,y*sign,0);
+     for(let i=0;i<8;i++)face(sign>0?mix(c,metal,.04):mix(c,seal,.25),center,rings[j][i],rings[j][(i+1)%8],null,finish);
+   }
+ }
+ // Analytic vertex normals keep a highlight continuous across shell facets.
+ function bubble(frame,center,radii,color,lat=9,lon=18,square=1,finish='lacquer'){
+   const f=[offset(frame,...center),frame[1],frame[2],frame[3]],basis=[[0,0,0],...frame.slice(1)];
+   const rings=shellTemplate(radii,lat,lon,square).map(ring=>ring.map(({p,n})=>({
+     p:offset(f,p[0],p[1],p[2]),n:offset(basis,n[0],n[1],n[2])
+   })));
+   for(let j=0;j<lat;j++)for(let i=0;i<lon;i++){
+     const n=(i+1)%lon,a=rings[j],b=rings[j+1];
+     if(j===0)emit(color,finish,[a[i].p,b[n].p,b[i].p],[a[i].n,b[n].n,b[i].n]);
+     else if(j===lat-1)emit(color,finish,[a[i].p,a[n].p,b[i].p],[a[i].n,a[n].n,b[i].n]);
+     else quadSmooth(color,finish,a[i],a[n],b[n],b[i]);
+   }
+ }
+ function stem(a,b,ra,rb,c,side=8,finish='metal',closed=true){
+   const axis=unit(sub(b,a),up),u=unit(cross(axis,Math.abs(axis[1])>.86?[1,0,0]:up),p.f),v=cross(axis,u);
+   const tp=Array.from({length:side},(_,i)=>add(mul(u,Math.cos(i*2*Math.PI/side)),mul(v,Math.sin(i*2*Math.PI/side))));
+   const beveled=mul(axis,(ra-rb)/Math.max(.001,length(sub(b,a))));
+   const reverse=mul(axis,-1);
+   for(let i=0;i<side;i++){
+     const j=(i+1)%side,g=tp[i],h=tp[j];
+     const pa=add(a,mul(g,ra)),qa=add(a,mul(h,ra)),pb=add(b,mul(g,rb)),qb=add(b,mul(h,rb));
+     const gn=unit(add(g,beveled)),hn=unit(add(h,beveled));
+     quadSmooth(c,finish,{p:pa,n:gn},{p:qa,n:hn},{p:qb,n:hn},{p:pb,n:gn});
+     if(closed){emit(c,finish,[a,pa,qa],[reverse,reverse,reverse]);emit(c,finish,[b,pb,qb],[axis,axis,axis]);}
+   }
+ }
+ function shell(a,b,w,d,c,rollHint=p.xAxis,finish='ceramic'){
+   const v=unit(sub(b,a)),u=unit(cross(v,rollHint),p.f),n=cross(v,u);
+   bubble([lerp(a,b,.5),u,v,n],[0,0,0],[w,length(sub(a,b))*.62,d],c,8,14,.72,finish);
+ }
+ function skin(frame,profile,radius,fill,accent,{lat=11,lon=18,finish='ceramic',zone,glaze}={}){
+   const {rings,sample}=loftMesh(profile,radius,lat,lon);
+   const zero=[[0,0,0],...frame.slice(1)];
+   const place=({p,n},lift=0)=>({p:offset(frame,...add(p,mul(n,lift))),n:offset(zero,...n)});
+   const rows=rings.map(r=>r.map(v=>place(v)));
+   for(let j=0;j<lat;j++)for(let i=0;i<lon;i++){
+     const n=(i+1)%lon,a=rows[j],b=rows[j+1];
+     const y=-Math.cos((j+.5)*Math.PI/lat),angle=2*Math.PI*(i+.5)/lon;
+     const tint=zone?.(y,angle)??0,c=tint?mix(fill,accent,tint):fill;
+     if(j===0)emit(c,finish,[a[i].p,b[n].p,b[i].p],[a[i].n,b[n].n,b[i].n]);
+     else if(j===lat-1)emit(c,finish,[a[i].p,a[n].p,b[i].p],[a[i].n,a[n].n,b[i].n]);
+     else quadSmooth(c,finish,a[i],a[n],b[n],b[i]);
+   }
+   if(glaze){
+     const rows=Array.from({length:12},(_,i)=>{
+       const u=i/5.5-1,span=Math.abs(u),a=Math.PI/2+glaze.wrap*u;
+       return Array.from({length:5},(_,j)=>{
+         const lo=glaze.lower+.09*span**2,hi=glaze.upper-glaze.arc*span**2;
+         return place(sample(lo+(hi-lo)*j/4,a),.0025);
+       });
+     });
+     for(let i=1;i<rows.length;i++)for(let j=1;j<5;j++){
+       const a=rows[i-1],b=rows[i];
+       quadSmooth(j===4?glaze.rim:glaze.color,'lacquer',a[j-1],a[j],b[j],b[j-1]);
+     }
+   }
+   return sample;
+ }
+ function pivot(o,axis,r,t){
+   // Slim captured bearings partially recessed in armor, no exposed cogs.
+   bubble([o,p.torsoFront,p.torsoUp,p.torsoSide],[0,0,0],[r*.89,r*.91,r*.80],seal,7,12,.87,'rubber');
+   for(const sign of [-1,1]){
+     const cap=u=>add(o,mul(axis,sign*u));
+     stem(cap(t-.016),cap(t+.002),r*.68,r*.60,darkMetal,12);
+     stem(cap(t-.002),cap(t+.005),r*.40,r*.32,metal,12);
+   }
+ }
+ function panel(frame,pos,sz,c,ch=.28,finish='metal'){
+   chamber(offset(frame,...pos),frame[1],frame[2],frame[3],...sz,c,ch,finish);
+ }
+ function traced(points,r,color,finish='metal'){
+   for(let i=1;i<points.length;i++)stem(points[i-1],points[i],r,r,color,5,finish,false);
+ }
+ const carbon=[.042,.057,.070],obsidian=[.025,.038,.057],alloy=[.65,.74,.79],porcelain=mix(ts.hue,[.88,.94,.96],.12);
+ const torsoF=[p.chest,p.torsoSide,p.torsoUp,p.torsoFront],pelvisF=[p.hip,p.hipLine,up,p.hipFront];
+ bubble(pelvisF,[0,-.021,.001],[.152,.084,.093],ts.shadow,9,16,.91,'ceramic');
+ const spineBase=add(p.hip,mul(p.torsoUp,.027)),spineTop=add(p.chest,mul(p.torsoUp,-.120));
+ shell(spineBase,spineTop,.098,.064,carbon,p.torsoFront,'rubber');
+ // The floating-looking horizontal ribs are replaced with a single flexible
+ // waist and a smooth abdominal insert. These stay anchored during rotation.
+ shell(lerp(spineBase,spineTop,.26),lerp(spineBase,spineTop,.86),.083,.076,armorBase,p.torsoFront,'ceramic');
+ const torsoHeight=[.199,.204,.185,.210,.193,.196,.207,.185,.213,.194][ts.profile];
+ const torso=makeProfile('torso',ts.profile,ts.trim,chestProfiles[ts.profile]);
+ const chestSurface=skin(torsoF,torso,torsoHeight,porcelain,ts.shadow,{
+   lat:13+ts.profile%4,lon:24+2*ts.trim,
+   zone:(y,a)=>{
+     const front=Math.sin(a);
+     const threshold=ts.trim===0?Math.min(-.67-front,.36-y):
+       ts.trim===1?.34+Math.max(0,y)*.20-Math.abs(front):
+       ts.trim===2?-.37+front*.23-y:
+       ts.trim===3?-.39+y*.42-front:
+       Math.min(front-.74,.30-Math.abs(y));
+     return smooth(-.09,.22,threshold)*.93;
+   },
+ });
+ // One inset indicator on an integral mount, seated against the local normal.
+ if(!ts.trim){
+   const lamp=chestSurface(.080,Math.PI/2),face=offset(torsoF,...lamp.p);
+   const origin=[[0,0,0],...torsoF.slice(1)],normal=offset(origin,...lamp.n);
+   const a=t=>add(face,mul(normal,t));
+   stem(a(-.012),a(.001),.0165,.015,seal,16);
+   stem(a(-.002),a(.0025),.012,.011,alloy,16);
+   stem(a(.0015),a(.0040),.006,.0053,glow,10,'emissive');
+ }
+ stem(lerp(p.chest,p.neck,.44),p.neck,.057,.052,carbon,12,'rubber');
+ // Neck rotates into the helmet; a short integrated collar hides the seam.
+ const collarF=[p.neck,p.torsoSide,p.torsoUp,p.torsoFront];
+ bubble(collarF,[0,-.010,0],[.071,.041,.067],ts.shadow,8,14,.91,'ceramic');
+
+ const headF=[p.head,p.headSide,p.headUp,p.gaze];
+ const hp=hs.profile,helmet=makeProfile('head',hp,hs.trim,helmetProfiles[hp]);
+ const crown=helmetHeight[hp]*[1,.92,1.08,.94,1.05][hs.trim];
+ const visor=[1.11,1.26,.90,1.15,.88,1.41,1.11,.98,1.24,1.25][hp]+[-.04,.04,.16,-.03,.00][hs.trim];
+ const glass=mix(lens,hs.hue,.17),rim=mix(glass,alloy,.18);
+ skin(headF,helmet,crown,hs.hue,hs.shadow,{
+   lat:16+hs.profile%4,lon:28+2*hs.trim,finish:'lacquer',
+   zone:(y,a)=>{
+     const front=Math.sin(a);
+     const threshold=hs.trim===1?y-.68:
+       hs.trim===2?Math.min(-front-.28,-y-.18):
+       hs.trim===3?Math.min(.24-Math.abs(front),y+.10):
+       hs.trim===4?Math.min(.16-front,front+.43,y+.36,.49-y):-1;
+     return smooth(-.08,.22,threshold);
+   },
+   glaze:{wrap:visor,arc:[.16,.045,.15,.046,.16,.07,.17,.047,.16,.10][hp],
+     lower:[-.57,-.44,-.68,-.54,-.58,-.38,-.47,-.62,-.51,-.47][hp],
+     upper:[.32,.29,.45,.28,.35,.32,.36,.38,.38,.31][hp],rim,color:glass},
+ });
+ const bone=(a,b,hint=p.xAxis)=>{
+   const v=unit(sub(b,a)),w=unit(reject(hint,v),p.torsoFront),u=unit(cross(v,w),p.torsoSide);
+   return [lerp(a,b,.5),u,v,w];
+ };
+ function sleeve(slot,station,style,frame,length,shape,finish='ceramic'){
+   const [id,trim]=[style.profile,style.trim];
+   const leg=slot==='leg',boost=leg?(station===0?1.19:1.04):station===0?1.00:.89;
+   const rows=limbShapes[shape].map(([w,d,z])=>[w*boost,d*.86*boost,z*.79]);
+   const profile=makeProfile(slot+station,id,trim,rows);
+   skin(frame,profile,length,style.hue,style.shadow,{
+     lat:10+id%3,lon:16+2*trim,finish,
+     zone:(y,a)=>{
+       const front=Math.sin(a);
+       const threshold=trim===0?-.47-front:
+         trim===1?-.43+y*.58-front:
+         trim===2?Math.min(-.48-y,.84-front):
+         trim===3?Math.min(front-.20,.55+y*.25-front):
+         Math.min(-front-.59,.43-y);
+       return smooth(-.09,.24,threshold);
+     },
+   });
+ }
+ const trimArm=mix(as.hue,alloy,.39);
+ const legShell=ls.hue,lightBoot=mix(ls.hue,alloy,.21);
+ for(let i=0;i<2;i++){
+   const a=p.arms[i], sign=i===0?1:-1;
+   const u=bone(a.shoulder,a.elbow,unit(add(p.torsoFront,mul(p.torsoSide,sign*1.35))));
+   const elbowAxis=unit(cross(sub(a.elbow,a.shoulder),sub(a.wrist,a.elbow)),p.torsoSide);
+   const v=bone(a.elbow,a.wrist,unit(add(mul(p.torsoSide,sign),mul(p.torsoFront,.43))));
+   pivot(a.shoulder,p.torsoSide,.060,.038);
+   pivot(a.elbow,elbowAxis,.047,.032);
+   stem(a.shoulder,a.elbow,.038,.035,seal,10,'rubber');
+   stem(a.elbow,a.wrist,.034,.023,seal,9,'rubber');
+   sleeve('arm',0,as,u,.181,armFlow[as.profile][0],'lacquer');
+   sleeve('arm',1,as,v,.171,armFlow[as.profile][1]);
+   stem(lerp(a.elbow,a.wrist,.86),a.wrist,.034,.026,darkMetal,10);
+   if(a.glove){
+     const {palmFrame,palmBase,fingers,thumb}=a.glove;
+     stem(a.wrist,palmBase,.020,.023,seal,10,'rubber');
+     bubble(palmFrame,[0,0,0],[.024,.033,.014],seal,8,14,.62,'rubber');
+     bubble(palmFrame,[0,-.006,.010],[.019,.025,.006],trimArm,7,12,.54,'ceramic');
+     for(let j=0;j<fingers.length;j++){
+       const points=fingers[j], taper=j===0?.86:j===3?.92:1;
+       for(let q=1;q<points.length;q++){
+         stem(points[q-1],points[q],(.0088-q*.00070)*taper,(.0081-q*.00072)*taper,q===1?trimArm:darkMetal,7,q===1?'ceramic':'metal',q===points.length-1);
+       }
+     }
+     traced(thumb,.0083,trimArm);
+   }else{
+     const palmAxis=unit(sub(a.wrist,a.elbow));
+     const palmFront=unit(reject(p.xAxis,palmAxis),p.clubSide);
+     const across=unit(cross(palmFront,palmAxis),p.clubFace);
+     const handF=[a.hand,across,palmAxis,palmFront];
+     bubble(handF,[0,0,.026],[.023,.031,.015],seal,7,12,.64,'rubber');
+     bubble(handF,[0,0,.034],[.0185,.025,.008],trimArm,6,12,.65,'ceramic');
+     for(let finger=0;finger<4;finger++){
+       const y=-.021+finger*.014,r=.022+(finger===3?-.002:0);
+       const knuckle=(theta,radius=r)=>offset(handF,sign*Math.sin(theta)*radius,y,Math.cos(theta)*radius);
+       const points=[knuckle(.12,.029),knuckle(.79,.026),knuckle(1.47,.023),knuckle(2.24,.021),knuckle(2.92,.022)];
+       for(let q=1;q<points.length;q++)stem(points[q-1],points[q],.0079-q*.0007,.007-q*.0006,q===1?trimArm:darkMetal,6,q===1?'ceramic':'metal',q===points.length-1);
+     }
+     const thumb=[[0,-.019,.032],[-sign*.020,-.006,.025],[-sign*.026,.016,.015],[-sign*.021,.035,.008]]
+       .map(k=>offset(handF,...k));
+     traced(thumb,.0075,trimArm);
+   }
+   const leg=p.legs[i],thigh=bone(leg.hip,leg.knee,add(p.xAxis,mul(p.f,sign*.55)));
+   pivot(leg.hip,p.hipLine,.054,.034);
+   stem(leg.hip,leg.knee,.053,.038,armorBase,10,'rubber');
+   const kAxis=unit(cross(sub(leg.knee,leg.hip),sub(leg.ankle,leg.knee)),p.torsoSide);
+   pivot(leg.knee,kAxis,.050,.037);
+   const calf=bone(leg.knee,leg.ankle,add(p.xAxis,mul(p.f,sign*.29)));
+   stem(leg.knee,leg.ankle,.043,.030,armorBase,10,'rubber');
+   sleeve('leg',0,ls,thigh,.205,legFlow[ls.profile][0]);
+   // Reverse the calf frame so the sharper shoulder sits at the upper leg.
+   sleeve('leg',1,ls,[calf[0],mul(calf[1],-1),mul(calf[2],-1),calf[3]],.201,legFlow[ls.profile][1],'lacquer');
+   pivot(leg.ankle,p.torsoSide,.042,.032);
+   const shoe=lerp(leg.heel,leg.toe,.52),shoeF=unit(sub(leg.toe,leg.heel));
+   const shoeS=unit(cross(shoeF,up),p.f),shoeUp=unit(cross(shoeS,shoeF),up);
+   const foot=[shoe,shoeS,shoeUp,shoeF];
+   const w=[.064,.068,.060,.066,.059,.062,.069,.061,.069,.063][ls.profile];
+   const shape=[.81,.70,.99,.76,.94][ls.trim];
+   bubble(foot,[0,-.025,-.010],[w,.030,.129],seal,8,16,.65,'rubber');
+   bubble(foot,[0,.018,-.003],[w*.97,.049,.128],legShell,11,18,shape,'ceramic');
+   // The loaded toe plate remains horizontal as the trail heel leaves grass.
+   const toeF=unit(reject(shoeF,up),p.xAxis), toeSide=unit(cross(toeF,up),p.f);
+   const toeFrame=[leg.toe,toeSide,up,toeF];
+   bubble(toeFrame,[0,-.028,.011],[w*.94,.024,.051],seal,7,14,.64,'rubber');
+   bubble(toeFrame,[0,.009,.006],[w*.91,.026,.057],lightBoot,8,15,shape,'ceramic');
+ }
+ if(state.studio)return;
+ function shapeClub(rig,club,compact=false){
+   const family=clubKind(club,state.swingClub),kind=Object.hasOwn(clubHeadShapes,family)?family:'iron',putter=kind==='putter';
+   const {bladeUp,bladeF,shaftTip,handleAxis}=rig;
+   const head=add(rig.clubHead,mul(bladeF,-.027)),clubF=[head,rig.clubSide,bladeUp,bladeF];
+   const handleTop=add(rig.grip,mul(handleAxis,-CLUB_BUTT));
+   const shade=brandPaint[club?.brandId];
+   const badge=shade?[1,3,5].map(i=>parseInt(shade.slice(i,i+2),16)/255):alloy;
+   // The steel starts at the same local heel socket in storage and at impact.
+   // Narrower ferrules blend the round shaft into each body's heel.
+   const m=clubHeadMesh(kind,compact),basis=[[0,0,0],...clubF.slice(1)];
+   // A narrow heel is threaded deeper at the body than the broad woods,
+   // so its collar still meets the metal rather than hovering behind it.
+   const heel=m.metalFace&&!putter?offset(clubF,-.033,.004,-.006):offset(clubF,-.042,.011,-.014);
+   stem(heel,lerp(shaftTip,rig.grip,.044),putter?.010:.0105,putter?.007:.0075,
+      putter?darkMetal:alloy,compact?9:14,'metal',false);
+   stem(handleTop,lerp(shaftTip,rig.grip,.036),putter?.008:.009,.006,[.34,.40,.45],compact?8:12);
+   stem(handleTop,add(rig.grip,mul(handleAxis,.115)),.016,.014,seal,compact?7:12,'rubber');
+   if(!compact)stem(handleTop,add(handleTop,mul(handleAxis,.013)),.014,.014,[.71,.76,.71],12,'ceramic');
+   const place=({p,n})=>({p:offset(clubF,...p),n:offset(basis,...n)});
+   const rows=m.rings.map(r=>r.map(place));
+   const strike=m.metalFace?alloy:[.46,.56,.61],sole=m.metalFace?mix(alloy,darkMetal,.45):darkMetal;
+   const crown=m.metalFace?putter?mix(obsidian,badge,.19):mix(alloy,badge,.13):mix(obsidian,badge,.18);
+   const finish=m.metalFace&&!putter?'metal':'lacquer';
+   const front=place({p:m.faceCenter,n:m.faceNorm}),rear=place({p:m.rearCenter,n:m.rearNorm});
+   for(let i=0;i<m.n;i++){
+    const next=(i+1)%m.n,top=Math.sin((i+.5)*Math.PI*2/m.n)>.0;
+    for(let j=0;j<rows.length-1;j++){
+     const a=rows[j],b=rows[j+1];
+     const q=Math.abs(Math.cos((i+.5)*Math.PI*2/m.n));
+     const marker=top&&j>=3&&q<.16;
+     const back=m.metalFace&&!putter&&!top&&j>=4&&j<7&&q<.66;
+     const tone=j<2?strike:j===2?mix(strike,top?crown:sole,.48):
+       marker?mix(crown,badge,.70):back?mix(sole,darkMetal,.45):top?crown:sole;
+     quadSmooth(tone,j<3?'metal':finish,a[i],b[i],b[next],a[next]);
+    }
+    const a=rows[0],b=rows.at(-1);
+    emit(strike,'metal',[front.p,a[i].p,a[next].p],[front.n,a[i].n,a[next].n]);
+    emit(sole,finish,[rear.p,b[next].p,b[i].p],[rear.n,b[next].n,b[i].n]);
+   }
+   for(const q of m.grooves)face(m.metalFace?darkMetal:seal,...q.map(p=>offset(clubF,...p)),'metal');
+ }
+ if(state.selectedClub){
+   const bag=bagBasis(state,mirror),at=(...pos)=>offset(bag,...pos);
+   const fabric=[.080,.144,.209],trim=[.20,.46,.54],zip=[.35,.42,.45];
+   // Reinforced fitted golf bag: fabric shell, ring, molded base, seams,
+   // rangefinder pockets, shoulder strap and a two-leg stand.
+   stem(at(0,.068,0),at(0,.866,0),.176,.148,fabric,14,'rubber');
+   stem(at(0,.024,0),at(0,.087,0),.180,.177,obsidian,14,'rubber');
+   stem(at(0,.864,0),at(0,BAG_RIM,0),.153,.151,seal,16,'rubber',false);
+   stem(at(0,.849,0),at(0,.876,0),.154,.154,trim,16,'ceramic',false);
+   stem(at(0,.875,0),at(0,.886,0),.136,.135,obsidian,16,'rubber');
+   for(const crossbar of [-BAG_SLOT_PITCH,0,BAG_SLOT_PITCH]){
+    const span=Math.sqrt(.137**2-crossbar*crossbar)-.004;
+    stem(at(crossbar,.889,-span),at(crossbar,.889,span),.005,.005,seal,5,'rubber',false);
+    stem(at(-span,.889,crossbar),at(span,.889,crossbar),.005,.005,seal,5,'rubber',false);
+   }
+   for(const direction of [-1,1]){
+    panel(bag,[0,.315,.135*direction],[.114,.207,.064],fabric,.54,'rubber');
+    panel(bag,[0,.42,.189*direction],[.107,.010,.007],zip,.4);
+    panel(bag,[-.061,.42,.198*direction],[.021,.009,.009],alloy,.45);
+    panel(bag,[.120*direction,.620,0],[.041,.090,.098],carbon,.45,'rubber');
+    stem(at(-.078,.69,.095*direction),at(-.285,.033,.206*direction),.012,.009,carbon,8);
+    stem(at(-.285,.032,.206*direction),at(-.285,.011,.206*direction),.018,.022,seal,8,'rubber');
+   }
+   traced([at(.117,.674,-.07),at(.191,.645,-.04),at(.21,.596,-.01),at(.210,.535,.035),at(.142,.495,.061)],.013,obsidian,'rubber');
+   const heldSlot=p.showClub?bagSlot(state.selectedClub):-1;
+   for(let i=0;i<bagSlots.length;i++){
+    if(i===heldSlot)continue;
+    const c=state.bagClubs?.find(c=>c?.slot===bagSlots[i])??starterSlots[i];
+    shapeClub(storedClub(bag,i,c),c,true);
+   }
+ }
+ if(p.showClub)shapeClub(p,state.selectedClub);
+}

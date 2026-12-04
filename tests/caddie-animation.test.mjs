@@ -27,8 +27,8 @@ test('caddie pickup walks on planted alternate steps, grips the selected shaft a
   for(const key of ['hand','wrist','elbow'])assert.ok(d(reset.arms[i][key],stance.arms[i][key])<.009);
   for(const key of ['toe','heel','knee'])assert.ok(d(reset.legs[i][key],stance.legs[i][key])<.009);
  }
- assert.ok(d(bagCameraFocus(tee,pin,.5),tee)>.7);
- assert.deepEqual(bagCameraFocus(tee,pin,1),tee);
+ assert.ok(d(bagCameraFocus(tee,.5),tee)>.7);
+ assert.deepEqual(bagCameraFocus(tee,1),tee);
 });
 test('draw, fade, hook, slice, punch, pitch, chip, lob, bunker keep exact ball contact and distinct swings',()=>{
  const samples=['full','draw','hook','fade','slice','pitch','chip','lob','bunker','punch'];
@@ -66,7 +66,7 @@ test('bag and hand-held purchased club mesh render across the grab transition',(
 test('all starter and purchased shafts stay inside the bag until fully clear of the rim',()=>{
  // This assertion reads the pickup's actual rendered shaft geometry, not
  // a second drawing of an assumed bag. Recover the shared mirrored origin.
- const center=bagCameraFocus(tee,pin,.50).map((v,i)=>tee[i]+(v-tee[i])/.52);
+ const center=bagCameraFocus(tee,.50).map((v,i)=>tee[i]+(v-tee[i])/.52);
  const base=height(...center),radial=p=>Math.hypot(p[0]-center[0],p[2]-center[1]);
  const checked=new Set();
  for(const club of [...starterClubs,...shopClubs]){
@@ -94,4 +94,73 @@ test('all starter and purchased shafts stay inside the bag until fully clear of 
   }
  }
  assert.equal(checked.size,14);
+});
+
+test('packed shafts lean in visibly different directions without crossing neighboring grips',()=>{
+ const center=bagCameraFocus(tee,.50).map((v,i)=>tee[i]+(v-tee[i])/.52),floor=height(...center);
+ const bag=starterClubs.map(selectedClub=>play(0,{selectedClub,swingClub:selectedClub.kind==='putter'?'putt':'full'}));
+ const tilts=bag.map(p=>Math.acos(p.handleAxis[1])*180/Math.PI);
+ assert.ok(Math.max(...tilts)>5&&Math.max(...tilts)-Math.min(...tilts)>4);
+ assert.ok(new Set(tilts.map(t=>t.toFixed(1))).size>=10);
+ const section=(p,y)=>{
+  const t=(floor+y-p.grip[1])/p.handleAxis[1];
+  return t>=-.126?p.grip.map((v,k)=>v+p.handleAxis[k]*t):null;
+ };
+ for(let i=0;i<bag.length;i++)for(let j=i+1;j<bag.length;j++){
+  for(let y=.050;y<=.900;y+=.003){
+   const a=section(bag[i],y),b=section(bag[j],y);
+   if(a&&b)assert.ok(d(a,b)>.032,'adjacent rubber grips must not overlap');
+  }
+ }
+});
+
+test('each club family has a smooth distinct solid face at the established strike point',()=>{
+ const chosen=['driver','wood','hybrid','iron','wedge','putter'].map(kind=>starterClubs.find(c=>c.kind===kind));
+ const shapeExtents=[];
+ for(const club of chosen){
+  const at={...address,selectedClub:club,swingClub:club.kind==='putter'?'putt':'full',swingProgress:SWING_IMPACT};
+  const p=robotPose(at),center=p.clubHead.map((v,i)=>v-.022*p.bladeF[i]);
+  const dimensions=[[],[],[]],curved=new Set();
+  let hit=0;
+  drawRobot([],at,{triSurface:(_,c,f,ps,ns)=>{
+   if(ps.some(q=>d(q,center)>.124))return;
+   if(ps.some(q=>d(q,center)<1e-6))hit++;
+   if(d(ns[0],ns[1])>.024&&d(ns[0],ns[2])>.024)curved.add(ns[0].map(v=>Math.round(v*20)).join(','));
+   for(const q of ps)for(let i=0;i<3;i++)dimensions[i].push(dot(diff(q,center),[p.clubSide,p.bladeUp,p.bladeF][i]));
+  }});
+  assert.ok(hit>=30,club.kind+' face must cover the existing impact point');
+  assert.ok(curved.size>=100,club.kind+' face, shoulders and crown should be smoothly curved');
+  shapeExtents.push(dimensions.map(values=>Math.round((Math.max(...values)-Math.min(...values))*1000)).join(','));
+ }
+ assert.equal(new Set(shapeExtents).size,6);
+});
+
+
+test('changing shot direction leaves the parked bag and its pickup in the same world location',()=>{
+ const club=starterClubs[0];
+ for(const robot of [tee,[pin[0]-6,pin[1]+4]]){
+  const at=(pickupProgress,aim)=>play(pickupProgress,{robot,aim,selectedClub:club});
+  const aimA=[robot[0]-25,robot[1]+20],aimB=[robot[0]+20,robot[1]-25];
+  for(const t of [0,.22,.47,.65]){
+   const a=at(t,aimA),b=at(t,aimB);
+   for(const key of ['hip','grip','shaftTip'])near(d(a[key],b[key]),0);
+   near(d(a.arms[1].hand,b.arms[1].hand),0);
+   near(d(a.legs[0].toe,b.legs[0].toe),0);
+  }
+  for(const aim of [aimA,aimB]){
+   const swing=robotPose({...address,robot,aim});
+   const final=at(1,aim);
+   for(const key of ['hip','grip','shaftTip'])near(d(final[key],swing[key]),0);
+  }
+  const bagMesh=aim=>{
+   const points=[];
+   drawRobot([],{...address,robot,aim,phase:'plan'},{triSurface:(_,c,f,ps)=>{
+    if(c[0]===.080&&c[1]===.144&&c[2]===.209&&f==='rubber')points.push(ps);
+   }});
+   return points;
+  };
+  const stationary=bagMesh(aimA);
+  assert.ok(stationary.length>20);
+  assert.deepEqual(bagMesh(aimB),stationary);
+ }
 });

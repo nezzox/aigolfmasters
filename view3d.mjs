@@ -12,6 +12,8 @@ import {pacificTerrain} from './pebble-world.mjs';
 import {landscapeProfile,makeWaterTable} from './course-landscape.mjs';
 import {createGrassMotion,coverDetail,coverAltitude,coverBirth} from './grass-motion.mjs';
 
+import {turfAtlasLayout,turfPaintColor,sampleTurfClasses,markGreenCollar} from './course-turf.mjs';
+import {SURFACE_ORDER} from './courses/source-terrain.mjs';
 const vertex=`#version 300 es
 layout(location=0) in vec3 p;
 layout(location=1) in vec3 col;
@@ -63,7 +65,7 @@ uniform sampler2D turfMap, roughMap, stoneMap, skyMap, staticShadow, robotShadow
 uniform sampler2D sourcePaint;
 uniform vec4 paintBounds;
 uniform int landscapeCode;
-uniform vec3 surveyedSand;
+uniform vec3 surveyedSand,shortTurf;
 out vec4 outColor;
 const float PI=3.1415926536;
 vec3 linearColor(vec3 a){return pow(max(a,0.),vec3(2.2));}
@@ -132,6 +134,11 @@ float bunker(vec2 p,vec4 profile){
  if(any(greaterThan(abs(uv),vec2(1.3))))return 2.;
  return dot(uv,uv)+.18*uv.x*uv.y+.12*uv.x*(uv.y*uv.y-uv.x*uv.x);
 }
+// Crisp at close range. At distance leave the area-weighted mip coverage
+// intact (including narrow strips) so the outline does not crawl in motion.
+float turfEdge(float coverage,float footprint){
+ return mix(smoothstep(.22,.78,coverage),coverage,smoothstep(.30,1.35,footprint));
+}
 void main(){
  if(skyPass>.5){
    vec2 film=(gl_FragCoord.xy/size*2.-1.)*rayScale;
@@ -161,17 +168,24 @@ void main(){
    float sandCandidate=trueGround?smoothstep(1.01,2.51,groundData.w):0.;
    float irregular=trueGround?clamp(groundData.w,0.,.98):.92;
    float green=trueGround?smoothstep(.25,.87,-groundData.w):0.;
-   float exactSand=-1.,cut=0.,dampShore=0.;
-   if(mappedScene&&trueGround){
+   float exactSand=-1.,cut=0.,collar=0.,dampShore=0.;
+   if(trueGround){
      vec2 uv=(p-paintBounds.xy)/paintBounds.zw;
      if(all(greaterThanEqual(uv,vec2(0.)))&&all(lessThanEqual(uv,vec2(1.)))){
-       vec3 masks=texture(sourcePaint,uv).rgb;
+       vec4 masks=texture(sourcePaint,uv);
        float waterMark=min(masks.r,min(masks.g,masks.b));
-       green=smoothstep(.17,.83,max(0.,masks.r-waterMark));
-       exactSand=smoothstep(.11,.88,max(0.,masks.g-waterMark));
-       cut=max(0.,masks.b-waterMark);
-       irregular=mix(irregular,.10,cut*.92);
-       sandCandidate=exactSand;
+       green=turfEdge(max(0.,masks.r-waterMark),footprint);
+       cut=turfEdge(max(0.,masks.b-waterMark),footprint);
+       collar=max(0.,turfEdge(masks.a,footprint)-green);
+       // Rounded vertex colour and normals still provide the shape of the
+       // ground. Short turf wins decisively on the correct side of its edge.
+       base=mix(base,linearColor(shortTurf),cut*.93);
+       float turf=1.-max(waterMark,masks.g-waterMark);
+       irregular=mix(irregular,mix(max(.50,irregular),.055,cut),turf);
+       if(mappedScene){
+         exactSand=smoothstep(.11,.88,max(0.,masks.g-waterMark));
+         sandCandidate=exactSand;
+       }
        if(!mappedCoast&&landscapeCode>0){
          vec3 around=textureLod(sourcePaint,uv,3.3).rgb;
          dampShore=min(around.r,min(around.g,around.b))*(1.-waterMark);
@@ -206,7 +220,6 @@ void main(){
      float fescue=smoothstep(-.28,.58,wrack-.22*drain+variation)*smoothstep(.20,.81,irregular);
      float darkReeds=smoothstep(.04,.65,drain+variation)*smoothstep(.13,.74,irregular);
      float heath=(1.-smoothstep(-.64,-.25,drain+.22*wrack+variation))*smoothstep(.25,.84,irregular);
-     float collar=smoothstep(.04,.26,irregular)*(1.-smoothstep(.28,.65,irregular));
      vec3 straw=linearColor(vec3(.453,.387,.212))*clamp(1.02+detail*2.7,.50,1.42);
      vec3 sedge=linearColor(vec3(.274,.341,.174))*clamp(1.+detail*2.3,.52,1.40);
      vec3 brush=linearColor(vec3(.356,.301,.214))*clamp(1.+detail*2.1,.60,1.3);
@@ -221,7 +234,6 @@ void main(){
      vec3 under=linearColor(vec3(.302,.350,.155))*mix(.69,1.43,swale);
      base=mix(base,under,habitat*(.27+.26*darkReeds));
      base*=1.+habitat*((thatch-.445)*.62+mediumLod*(swale-.51)*.25);
-     base=mix(base,base*vec3(.86,1.05,.84),collar*.72);
    }
    float darkCrevice=pow(clamp((.55-detailed)*2.7,0.,1.),1.8);
    base*=1.-darkCrevice*mix(.13,.38,irregular)*fineLod*exp2(-dist*.026);
@@ -230,7 +242,7 @@ void main(){
    float nap=sin((p.x*.31+p.y*.112)*PI)*(1.-smoothstep(.21,.72,footprint));
    vec3 groomed=linearColor(vec3(.359,.462,.228))*(.91+.13*bowl+.058*nap+.46*(details-.465)*fineLod);
    groomed*=vec3(1.+.024*nap,1.0,1.-.032*nap);
-   if(mappedScene&&green>.005){
+   if(trueGround&&green>.005){
      // A putting surface stays geometrically smooth. Fine leaf grain and
      // two scale bands of mower sheen are paint, with screen-space falloff
      // to avoid a driveway-like flat colour or real grass straws.
@@ -244,7 +256,7 @@ void main(){
      groomed*=vec3(1.+grain*.89,1.+grain,1.+grain*.54+coma);
    }
    base=mix(base,groomed,green);
-   if(mappedScene){
+   if(trueGround){
      base*=1.-dampShore*.39*(1.-green);
      vec3 groom=base*vec3(.983,1.08,.96)*(1.02+.027*nap);
      if(cut>.005&&green<.98){
@@ -255,7 +267,12 @@ void main(){
        float wave=(noise(grassAx*.95)-.53)*.069;
        groom*=vec3(1.+fibres*.83+wave,1.+fibres+lawnWeave+wave,1.+fibres*.44+wave*.70);
      }
-     base=mix(base,groom,cut*.76*(1.-green));
+     base=mix(base,groom,cut*.87*(1.-green));
+     // The 70 cm collar is a separate intermediate mowing length, not an
+     // expanded putting surface. Keep it subdued when seen from afar.
+     vec3 hem=mix(base,linearColor(shortTurf),.49)*vec3(.98,1.06,1.01);
+     hem*=.96+.05*nap+(details-.465)*.29*mediumLod;
+     base=mix(base,hem,collar*.78);
    }
    vec2 normalDetail=vec2(texture(turfMap,a+vec2(.026,0.)).r-detailed,texture(turfMap,a+vec2(0.,.026)).r-detailed);
    n=normalize(n+vec3(normalDetail.x,0.,normalDetail.y)*mix(.36,.70,irregular)*fineLod*(1.-green)*exp2(-dist*.031));
@@ -817,7 +834,7 @@ export function view3d(canvas){
  const resolveEdges=createAntialias(gl,makeProgram);
  const plantAA=gl.getParameter(gl.SAMPLES)>1;
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','cupCentre','eye','rightDir','upDir','forwardDir','sun','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','paintBounds','landscapeCode','surveyedSand'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','cupCentre','eye','rightDir','upDir','forwardDir','sun','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','paintBounds','landscapeCode','surveyedSand','shortTurf'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024);
@@ -868,30 +885,42 @@ export function view3d(canvas){
    obj.count=data.length/7;
  }
  function draw(obj){gl.bindVertexArray(obj.vao);gl.drawArrays(gl.TRIANGLES,0,obj.count);}
- function paintSurvey(layout){
-   const [west,east,south,north]=bounds,margin=40;
-   const x0=west-margin,z0=south-margin,dx=east-west+2*margin,dz=north-south+2*margin;
-   const canvas=document.createElement('canvas'),scale=Math.min(3.2,1536/Math.max(dx,dz));
-   canvas.width=Math.ceil(dx*scale);canvas.height=Math.ceil(dz*scale);
-   const p=canvas.getContext('2d',{alpha:false});
-   p.fillStyle='#000';p.fillRect(0,0,canvas.width,canvas.height);
-   p.setTransform(canvas.width/dx,0,0,canvas.height/dz,-x0*canvas.width/dx,-z0*canvas.height/dz);
-   const scenery=layout.scenery().polygons;
-   for(const [kind,color] of [['short-grass','#0000ff'],['fairway','#0000ff'],['sand','#00ff00'],['tee','#0000ff'],['green','#ff0000'],['water',layout.theme==='pacific-coast'?'#000000':'#ffffff']]){
-     p.fillStyle=color;
-     if(kind==='short-grass'&&layout.modeledTee){
-       p.beginPath();p.ellipse(tee[0],tee[1],3.4,6,0,0,Math.PI*2);p.fill();
-     }
-     for(const poly of scenery){
-       if(poly.kind!==kind)continue;
-       p.beginPath();
-       for(const ring of [poly.outline,...poly.holes]){
-         ring.forEach(([x,z],i)=>i?p.lineTo(x,z):p.moveTo(x,z));p.closePath();
+ function paintTurf(layout){
+   const atlas=turfAtlasLayout(bounds),{width,height,bounds:[x0,z0,dx,dz]}=atlas;
+   let data;
+   if(typeof layout.scenery==='function'){
+     const canvas=document.createElement('canvas');
+     canvas.width=width;canvas.height=height;
+     const p=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
+     p.fillStyle='#000';p.fillRect(0,0,width,height);
+     p.setTransform(width/dx,0,0,height/dz,-x0*width/dx,-z0*height/dz);
+     const scenery=layout.scenery().polygons;
+     // Draw bottom-to-top using the same overlap precedence as gameplay,
+     // including dark rough polygons over generic uncut/short terrain tags.
+     for(const kind of [...SURFACE_ORDER].reverse()){
+       p.fillStyle=turfPaintColor(kind);
+       for(const poly of scenery){
+         if(poly.kind!==kind)continue;
+         p.beginPath();
+         for(const ring of [poly.outline,...poly.holes]){
+           ring.forEach(([x,z],i)=>i?p.lineTo(x,z):p.moveTo(x,z));p.closePath();
+         }
+         p.fill('evenodd');
        }
-       p.fill('evenodd');
      }
-   }
-   return {canvas,bounds:[x0,z0,dx,dz]};
+     data=p.getImageData(0,0,width,height).data;
+     if(layout.modeledTee){
+       // Replace only the tee's tiny raster window against the true lie so
+       // the merged color cannot cover a hazard that overlaps the footprint.
+       const [tx,tz]=tee,px=x=>Math.floor((x-x0)/dx*width),pz=z=>Math.floor((z-z0)/dz*height);
+       for(let j=Math.max(0,pz(tz-6));j<=Math.min(height-1,pz(tz+6));j++)
+         for(let i=Math.max(0,px(tx-3.4));i<=Math.min(width-1,px(tx+3.4));i++)
+           if(surface(x0+(i+.5)*dx/width,z0+(j+.5)*dz/height)==='tee'){
+             const k=(j*width+i)*4;data[k]=data[k+1]=0;data[k+2]=255;
+           }
+     }
+   }else data=sampleTurfClasses(atlas,surface);
+   return {...atlas,data:markGreenCollar(data,atlas)};
  }
  const sourcePaint=gl.createTexture();
  function uploadSurvey(paint){
@@ -901,7 +930,7 @@ export function view3d(canvas){
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,paint?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
    if(paint){
-     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,paint.canvas);
+     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,paint.width,paint.height,0,gl.RGBA,gl.UNSIGNED_BYTE,paint.data);
      gl.generateMipmap(gl.TEXTURE_2D);
    }else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
    gl.activeTexture(gl.TEXTURE0);
@@ -1135,7 +1164,7 @@ export function view3d(canvas){
  const sand=(currentHole.bunkers??[]).slice(0,20).flatMap(a=>a.slice(0,4));
  return {staticMeshes:{
    terrain:[land,landNormal],structures:[aesthetics.built],plants:[plantTiles.packed,plantTiles.normals],water:[aesthetics.water],sea:[sea]
- },renderedGround,flightTrees:aesthetics.flightTrees,ranges:plantTiles.ranges,hy,sm,sand,coastalProfile,env,surveyedSand:env?.sand??[.867,.808,.715],paint:mapped?paintSurvey(layout):null};
+ },renderedGround,flightTrees:aesthetics.flightTrees,ranges:plantTiles.ranges,hy,sm,sand,coastalProfile,env,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
  }
  let hole=makeHoleGeometry();
  const geometry={
@@ -1329,7 +1358,7 @@ export function view3d(canvas){
    gl.uniform3fv(loc.waterProfile,currentHole.water??[0,0,0]);
    gl.uniform4fv(loc.coastalProfile,coastalProfile);
    gl.uniform4fv(loc.paintBounds,hole.paint?.bounds??[0,0,1,1]);
-   gl.uniform1i(loc.landscapeCode,env?.code??0);gl.uniform3fv(loc.surveyedSand,surveyedSand);
+   gl.uniform1i(loc.landscapeCode,env?.code??0);gl.uniform3fv(loc.surveyedSand,surveyedSand);gl.uniform3fv(loc.shortTurf,hole.shortTurf);
    gl.uniform1f(loc.wet,wet);gl.uniform1f(loc.rain,rain);gl.uniform2f(loc.windWorld,windX,windZ);
    const motion=sampleGrassMotion(clock,windX,windZ);
    gl.uniform2f(loc.plantWind,motion.windX,motion.windZ);gl.uniform4fv(loc.plantPhase,motion.phase);

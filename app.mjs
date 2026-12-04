@@ -9,7 +9,7 @@ import {starterClubs,starterBag,clubBrands,shopClubs,clubById,starterClubIndex,n
 import {forecastShot} from './shot-forecast.mjs';
 import {robotStudio} from './robot-studio.mjs';
 import {planner,cupMarkerPosition,panMapCentre,zoomMapCentre} from './planner.mjs?v=mapzoom1';
-import {SWING_IMPACT,SWING_SIDE,CLUB_PICKUP_MS,swingAnimation,bagCameraFocus} from './robot3d.mjs?v=bag2';
+import {SWING_IMPACT,SWING_SIDE,CLUB_PICKUP_MS,swingAnimation,bagCameraFocus,bagFacing} from './robot3d.mjs?v=bag2';
 import {createGolfAudio,robotMotionCues} from './audio.mjs';
 import {ballRotationTrack,interpolatedBallRotation,STILL_BALL} from './ball3d.mjs';
 
@@ -917,8 +917,10 @@ function update(now){
     const pose=phase==='plan'?planningCamera(robot,b.y,height,innerWidth<=700):addressCamera(robot,a,b.y,phase==='swing'?progress:0);
     eye=pose.eye;look=pose.look;
     if(pickupProgress!==null){
-     const [x,z]=bagCameraFocus(robot,a,pickupProgress),dx=x-robot[0],dz=z-robot[1];
-     eye=[eye[0]+dx,eye[1],eye[2]+dz];look=[look[0]+dx,look[1],look[2]+dz];
+     const [x,z]=bagCameraFocus(robot,pickupProgress),dx=x-robot[0],dz=z-robot[1];
+     const caddie=addressCamera(robot,bagFacing(robot),b.y,0),settle=smooth(cl((pickupProgress-.69)/.31,0,1));
+     eye=mix3([caddie.eye[0]+dx,caddie.eye[1],caddie.eye[2]+dz],eye,settle);
+     look=mix3([caddie.look[0]+dx,caddie.look[1],caddie.look[2]+dz],look,settle);
     }
  }
  if(viewMemory&&phase!=='fly'&&phase!=='setup'){
