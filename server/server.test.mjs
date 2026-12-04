@@ -108,6 +108,42 @@ test('large targets clamp and signed input cannot fake a server outcome',async t
  assert.equal(event.pace,1);assert(event.seed>0);assert.notEqual(event.result,'holed');assert(player.strokes>0);
 });
 
+test('connected players can plan and replay beyond the previous shot and round limits',async t=>{
+ let time=1_000;
+ const h=await harness(t,{clock:()=>time}),a=await h.create(),b=await h.join(a.code);
+ const {state:planning}=await h.command(a,'start');
+ assert.equal(planning.deadline,null);
+ await h.command(a,'shot',shot(a,planning));
+ // Keep both seats connected for more than six virtual hours without
+ // additional shot commands. Neither the old phase nor room timers may fire.
+ for(let minute=0;minute<361;minute++){
+   time+=60_000;
+   const states=await Promise.all([h.read(a),h.read(b)]);
+   for(const {state:s} of states){
+     assert.equal(s.phase,'planning');
+     assert.equal(s.turn,planning.turn);
+     assert(s.players.every(p=>p.active&&p.connected));
+   }
+ }
+ const {state:replay}=await h.command(b,'shot',shot(b,planning));
+ assert.equal(replay.phase,'replay');
+ assert.equal(replay.deadline,null);
+ assert.equal(replay.shots.length,2);
+ await h.command(a,'ready',{turn:replay.turn});
+ for(let minute=0;minute<4;minute++){
+   time+=60_000;
+   await h.read(a);
+   const {state:s}=await h.read(b);
+   assert.equal(s.phase,'replay');
+   assert.equal(s.turn,replay.turn);
+   assert.deepEqual(s.shots,replay.shots);
+ }
+ const {state:next}=await h.command(b,'ready',{turn:replay.turn});
+ assert.equal(next.phase,'planning');
+ assert.equal(next.turn,replay.turn+1);
+ assert.equal(next.deadline,null);
+});
+
 test('reload preserves an unexpired seat; hard offline timeout releases a locked round',async t=>{
  let time=1_000;
  const h=await harness(t,{clock:()=>time}),a=await h.create(),b=await h.join(a.code);

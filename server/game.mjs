@@ -10,9 +10,7 @@ export const PROTOCOL_VERSION='2';
 export const ROOM_SIZE=6;
 const CODE_ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const TOKEN=/^[A-Za-z0-9_-]{32}$/;
-const ACTIVE_GRACE=120_000, LOBBY_IDLE=45*60_000, ACTIVE_IDLE=35*60_000;
-const ROOM_HARD_TTL=6*60*60_000, FINISHED_IDLE=20*60_000;
-const PLAN_LIMIT=180_000, REPLAY_LIMIT=140_000;
+const ACTIVE_GRACE=120_000, LOBBY_IDLE=45*60_000, FINISHED_IDLE=20*60_000;
 const finite=(x,lo,hi)=>typeof x==='number'&&Number.isFinite(x)&&x>=lo&&x<=hi;
 
 export class GameError extends Error {
@@ -100,13 +98,12 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
    return windOnHole(weatherAt(room.seed,Math.max(0,now-(room.startedAt??now))/1000),h.bearing);
  }
  function bump(room){room.revision++;}
- function updateDeadline(room,deadline){room.deadline=deadline;bump(room);}
  const active=room=>room.players.filter(p=>p.active);
  function state(room,now){
    const h=roomHole(room);
    return {
      code:room.code,courseId:room.course.id,phase:room.phase,hostId:room.hostId,length:room.length,hole:room.hole,turn:room.turn,
-     revision:room.revision,par:h.par,meters:h.length,weather:room.weather,deadline:room.deadline,
+     revision:room.revision,par:h.par,meters:h.length,weather:room.weather,deadline:null,
      canStart:room.phase==='lobby'&&active(room).length>=2,finishedReason:room.finishedReason,
      players:room.players.map(({id,name,parts,skills,bag,ball,strokes,done,score,active,lastSeen,holeReason})=>({
        id,name,parts,skills,bag:bag.slice(),ball,strokes,done,score,active,holeReason,
@@ -119,11 +116,11 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
  }
  function settle(room,reason,now){
    room.phase='finished';room.finishedReason=reason;room.pending.clear();room.ready.clear();room.shots=[];
-   room.closedAt=now;updateDeadline(room,null);
+   room.closedAt=now;bump(room);
  }
  function openTurn(room,now){
    room.phase='planning';room.turn++;room.pending.clear();room.ready.clear();room.shots=[];
-   room.weather=weather(room,now);updateDeadline(room,now+PLAN_LIMIT);
+   room.weather=weather(room,now);bump(room);
  }
  function completeBarrier(room,now){
    const remaining=active(room);
@@ -164,7 +161,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
    room.pending.clear();room.ready.clear();
    if(!payload.length){completeBarrier(room,now);return;}
    room.shots=payload;room.phase='replay';
-   updateDeadline(room,now+REPLAY_LIMIT);
+   bump(room);
  }
  function advance(room,now){
    if(room.phase==='planning'){
@@ -191,20 +188,10 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
      for(const p of expired)remove(room,p,'connection_lost',now);
      advance(room,now);
    }
-   if(room.phase==='planning'&&now>=room.deadline){
-     for(const p of active(room)){
-       if(!p.done&&!room.pending.has(p.id))remove(room,p,'planning_timeout',now);
-     }
-     advance(room,now);
-   }else if(room.phase==='replay'&&now>=room.deadline){
-     // A viewer that loses the playback UI doesn't hold up the whole lobby.
-     completeBarrier(room,now);
-   }
  }
  function expired(room,now){
-   if(now-room.createdAt>=ROOM_HARD_TTL)return true;
    if(room.closedAt!==null)return now-room.closedAt>=FINISHED_IDLE;
-   return now-room.lastAction>=(room.phase==='lobby'?LOBBY_IDLE:ACTIVE_IDLE);
+   return room.phase==='lobby'&&now-room.lastLobbyAction>=LOBBY_IDLE;
  }
  function find(value,now){
    const code=cleanCode(value),room=rooms.get(code);
@@ -227,7 +214,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
    const token=randomBytes(24).toString('base64url');
    const p={...profile,id:randomBytes(8).toString('hex'),token,ball:roomHole(room).tee.slice(),
      lastSeen:now,active:true,done:false,strokes:0,score:[],holeReason:null,lastSubmission:null,lastReady:0};
-   room.players.push(p);room.tokens.set(token,p);room.lastAction=now;bump(room);
+   room.players.push(p);room.tokens.set(token,p);room.lastLobbyAction=now;bump(room);
    if(!room.hostId)room.hostId=p.id;
    return {code:room.code,token,playerId:p.id,state:state(room,now)};
  }
@@ -256,7 +243,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
    do{code=Array.from({length:6},()=>CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');}while(rooms.has(code));
    const room={code,course,seed:randomInt(1,1_000_000),length:value.length,phase:'lobby',hole:1,turn:0,
      hostId:null,revision:0,players:[],shots:[],pending:new Map(),ready:new Set(),tokens:new Map(),
-     startedAt:null,closedAt:null,createdAt:now,lastAction:now,deadline:null,finishedReason:null};
+     startedAt:null,closedAt:null,lastLobbyAction:now,finishedReason:null};
    room.weather=weather(room,now);
    const reply=newPlayer(profile,room,now);rooms.set(code,room);return reply;
  }
@@ -274,7 +261,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
    const now=clock(),{room,player:p}=auth(value.code,value.token,now);
    const action=value.action;
    if(action==='leave'){
-     remove(room,p,'left',now);room.tokens.delete(p.token);room.lastAction=now;advance(room,now);
+     remove(room,p,'left',now);room.tokens.delete(p.token);if(room.phase==='lobby')room.lastLobbyAction=now;advance(room,now);
      return {state:state(room,now)};
    }
    if(!p.active)fail(409,'inactive_player','You left this round and can now only view it.');
@@ -283,7 +270,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
      if(room.hostId!==p.id)fail(403,'host_only','Only the host can start the round.');
      if(room.startedAt!==null)break;
      if(room.phase!=='lobby'||active(room).length<2)fail(409,'needs_players','Invite another player first.');
-     room.lastAction=now;room.startedAt=now;openTurn(room,now);break;
+     room.startedAt=now;openTurn(room,now);break;
     }
     case 'shot': {
      const intent=cleanIntent(value,p.bag);
@@ -294,13 +281,13 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
      const radius=inRoomHole(room,()=>maxCarry(p.ball,selected,p.skills,room.weather,intent.curve));
      const target=limitTarget(p.ball,intent.target,radius);
      if(Math.hypot(target[0]-p.ball[0],target[1]-p.ball[1])<(selected.loft?.38:.018))invalid('Pick an aim point farther from your ball.');
-     room.pending.set(p.id,{...intent,target});p.lastSubmission=intent;room.lastAction=now;bump(room);advance(room,now);break;
+     room.pending.set(p.id,{...intent,target});p.lastSubmission=intent;bump(room);advance(room,now);break;
     }
     case 'ready': {
      if(!Number.isSafeInteger(value.turn)||value.turn<1)invalid('Invalid replay turn.');
      if(p.lastReady===value.turn)break;
      if(room.phase!=='replay'||value.turn!==room.turn)turnError();
-     room.ready.add(p.id);p.lastReady=value.turn;room.lastAction=now;bump(room);advance(room,now);break;
+     room.ready.add(p.id);p.lastReady=value.turn;bump(room);advance(room,now);break;
     }
     default: invalid('Unknown lobby command.');
    }

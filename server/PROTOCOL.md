@@ -102,11 +102,11 @@ seed rather than receiving hundreds of positions over the network.
 Brief reload/disconnect recovery holds the same seat for up to 120 seconds
 since the last authenticated request. Beyond that it withdraws the player so
 no live round stalls. A withdrawn in-round player can still read via the old
-token until the room expires, but not submit. Planning lasts at most 180 s if
-a connected player never locks; the non-submitting player is withdrawn. Replay
-has a 140 s fallback if an active viewer never acknowledges. The hard room
-lifetime is six hours, with shorter lobby, idle and finished expiry. All
-sessions are intentionally in memory and disappear on service restart.
+token until the room expires, but not submit. There is no planning, replay,
+or overall timer for a started round with connected players. Unstarted
+lobbies expire after 45 minutes without changes; finished or abandoned
+rooms expire after 20 minutes. Sessions are held in memory and disappear
+on service restart.
 
 ## Snapshot
 
@@ -115,7 +115,7 @@ sessions are intentionally in memory and disappear on service restart.
 - `code,courseId,phase,hostId,length,hole,turn,revision,par,meters,weather,deadline,
   canStart,finishedReason`. Phases are `lobby | planning | replay | finished`;
   `hole` is 1-based, `turn` is 0 in the lobby and 1+ during play. `deadline`
-  is epoch milliseconds in the current planning/replay window, otherwise null.
+  is always null on the current server and remains for older clients.
 - `players[]` contains `{id,name,parts,skills,bag,ball,strokes,done,score,active,
   holeReason,connected,submitted,ready}`. IDs are opaque and scores are
   strokes on completed holes, with null for a hole not completed after
