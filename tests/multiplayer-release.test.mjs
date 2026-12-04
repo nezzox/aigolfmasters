@@ -45,3 +45,24 @@ test('does not retry transient or unrelated failures and creates new lobbies on 
   assert.deepEqual(calls,[base+'/api/join',base+'/api/create']);
  }finally{await mp.leave();}
 });
+
+test('leaving clears the local seat immediately and a delayed response cannot evict a new lobby',async()=>{
+ const store=storage(),states=[];
+ let failedLeave;
+ const delayed=new Promise((_,reject)=>{failedLeave=reject;});
+ const mp=createMultiplayer({base,legacyBase,storage:store,onState:s=>states.push(s),fetcher:async(url,opts)=>{
+  if(url.endsWith('/api/command'))return delayed;
+  return json({...seat,state:{...state,revision:states.length+1}});
+ }});
+ await mp.create({},18,'bethpage-black');
+ const leaving=mp.leave();
+ assert.equal(mp.connected,false);
+ assert.equal(store.getItem(),null);
+ assert.equal(states.at(-1),null);
+ await mp.create({},18,'bethpage-black');
+ failedLeave(Error('Network unavailable'));
+ await assert.rejects(leaving,/Network unavailable/);
+ assert.equal(mp.connected,true);
+ assert.equal(JSON.parse(store.getItem()).code,seat.code);
+ await mp.leave().catch(()=>{});
+});

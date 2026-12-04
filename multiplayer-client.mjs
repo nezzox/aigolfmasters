@@ -96,8 +96,11 @@ export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,legacyBase=
    void poll(++generation);return true;
   },
   async leave(){
-   try{if(session)await send('leave');}
-   finally{signedOut();onState(null,null);}
+   const seat=session;
+   signedOut();
+   onState(null,null);
+   // Do not wait on a sleeping/offline connection or apply its late response to the UI.
+   if(seat)await request('/api/command',{action:'leave',code:seat.code},seat);
   },
   get connected(){return Boolean(session);},
   get legacy(){return Boolean(session?.legacy);},

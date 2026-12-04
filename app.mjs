@@ -476,7 +476,7 @@ function menuPanel(panel){
  if(panel==='panel-skills')renderTraining();
  if(panel==='panel-multiplayer')populateMultiplayerCourses();
  if(ui['main-menu'].open){
-  const focus=panel==='home'?ui['menu-'+menuReturn]:ui['menu-'+panel].querySelector('[data-menu-back]');
+  const focus=panel==='home'?ui['menu-'+menuReturn]:ui['menu-'+panel].querySelector('#mp-back,[data-menu-back]');
   focus?.focus();
  }
 }
@@ -511,8 +511,18 @@ async function doMultiplayer(action,joining=false){
  catch(e){mpError=e.message||'Multiplayer is temporarily unavailable.';}
  finally{mpJoining=false;mpBusy=false;drawMultiplayer();rangeUpdate();}
 }
+function confirmLeaveRound(){
+ const dialog=$('confirm-leave-multiplayer');
+ if(dialog.open)return Promise.resolve(false);
+ return new Promise(resolve=>{
+  dialog.returnValue='cancel';
+  dialog.addEventListener('close',()=>resolve(dialog.returnValue==='leave'),{once:true});
+  dialog.showModal();
+ });
+}
 async function leaveMultiplayer(){
- if(inMatch()&&mpState.phase!=='finished'&&!window.confirm('Leave this multiplayer round?'))return;
+ if(inMatch()&&mpState.phase!=='finished'&&!await confirmLeaveRound())return;
+ mpError='';mpNetwork='';mpOnline=false;
  try{await mp.leave();}catch{}
 }
 const multiplayerCourseId=()=>mpState?.courseId??OLD_COURSE_ID;
@@ -551,11 +561,14 @@ function drawMultiplayer(){
  const selectedCourse=mpState?getCourse(multiplayerCourseId()):COURSE_CATALOG.find(c=>c.id===$('mp-course').value);
  const details=selectedCourse??getCourse(OLD_COURSE_ID);
  $('mp-course-status').textContent=(details.name+' · '+details.location).toUpperCase();
- const has=Boolean(mpState),match=inMatch();
- $('mp-entry').hidden=has;
- $('mp-lobby').hidden=!has;
+ const has=Boolean(mpState),match=inMatch(),connected=mp.connected||has;
+ $('mp-entry').hidden=connected;
+ $('mp-lobby').hidden=!connected;
+ $('mp-back').textContent=match?'← Back to round':connected?'← Leave lobby':'← Main menu';
  $('mp-hud').hidden=!match;
- $('mp-lobby-code').textContent=mpState?.code??'';
+ $('mp-lobby-code').textContent=mpState?.code??'Connecting…';
+ $('mp-copy').disabled=!has;
+ $('mp-leave').textContent=match?'Leave round':'Leave lobby';
  $('mp-start').hidden=mpState?.phase!=='lobby'||mpState.hostId!==mpSelf?.id;
  $('mp-start').disabled=!mpState?.canStart||!mpOnline||mpBusy;
  $('mp-create').disabled=mpBusy||mpJoining||mpResuming;
@@ -563,7 +576,7 @@ function drawMultiplayer(){
  $('mp-status').textContent=mpError||mpNetwork||(mpJoining?'Connecting…':mpResuming?'Reconnecting to your lobby…':has&&!match?'Share the code. The host can start with two or more players.':'');
  $('mp-turn-status').textContent=mpNetwork||mpError||(match?(mpState.phase==='finished'?'Round complete':mpState.phase==='replay'?'Replay · Turn '+mpState.turn:'Turn '+mpState.turn+' · '+(mpSelf?.done?'You holed out':mpSelf?.submitted?'Shot locked':'Plan your shot')):'');
  $('menu-player-name').disabled=mp.connected;
- ui['menu-single'].disabled=has;
+ ui['menu-single'].disabled=connected;
  ui['menu-skills'].disabled=match;
  displayMPPlayers($('mp-players'),false);
  displayMPPlayers($('mp-roster'),true);
@@ -641,13 +654,15 @@ function syncMultiplayer(state,id){
  const wasMatch=inMatch();
  mpState=state;mpSelf=state?.players.find(p=>p.id===id)??null;mpResuming=false;
  if(!state||!mpSelf){
+  const leaveDialog=$('confirm-leave-multiplayer');
+  if(leaveDialog.open)leaveDialog.close('cancel');
   mpState=null;mpSelf=null;mpReplay=null;mpSeenTurn=0;mpPlanKey='';
   if(wasMatch){
    if(ui.result.open)ui.result.close();
    if(currentHole.number!==1||currentCourse.id!==soloCourseId){selectHole(1,soloCourseId);render?.setCourse();}from=[...tee];target=[...tee];activeSwing=null;shot=null;
    enter('setup');drawHoleCard();drawRoundScore();
   }
-  showMenu('panel-multiplayer');return;
+  showMenu('home');return;
  }
  if(state.phase==='lobby'){if(!ui['main-menu'].open)showMenu('panel-multiplayer');drawMultiplayer();return;}
  roundStarted=false;roundLength=state.length;
@@ -1081,6 +1096,11 @@ $('mp-join-form').onsubmit=e=>{
 };
 $('mp-start').onclick=()=>{wakeAudio();void doMultiplayer(()=>mp.send('start'));};
 $('mp-leave').onclick=()=>void leaveMultiplayer();
+$('mp-back').onclick=()=>{
+ if(inMatch())ui['main-menu'].close();
+ else if(mp.connected||mpState)void leaveMultiplayer();
+ else menuPanel('home');
+};
 $('mp-copy').onclick=async()=>{
  if(!mpState)return;
  try{await navigator.clipboard.writeText(mpState.code);mpError='Lobby code copied.';}

@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-1">
+  <meta name="agm-build" content="true-courses-2">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-1">
+  <link rel="stylesheet" href="./style.css?v=true-courses-2">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./releases/true-courses-1/app.mjs"></script>
+  <script type="module" src="./releases/true-courses-2/app.mjs"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -179,7 +179,7 @@
         </div>
       </section>
       <section id="menu-panel-multiplayer" class="menu-page menu-detail" aria-labelledby="menu-multiplayer-title" hidden>
-        <button class="menu-back" type="button" data-menu-back>← Main menu</button>
+        <button class="menu-back" type="button" id="mp-back">← Main menu</button>
         <p id="mp-course-status" class="menu-status">THE OLD COURSE · ST ANDREWS</p>
         <h3 id="menu-multiplayer-title">Multiplayer</h3>
         <div id="mp-entry">
@@ -247,6 +247,17 @@
       <div class="player-name-actions">
         <button class="text-btn" value="cancel">Keep playing</button>
         <button class="primary" value="reload">Reload</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-leave-multiplayer" aria-labelledby="confirm-leave-multiplayer-title">
+    <form method="dialog" class="player-name-form">
+      <h2 id="confirm-leave-multiplayer-title">Leave multiplayer?</h2>
+      <p>You’ll leave this round and return to the main menu. Your single-player saves are not affected.</p>
+      <div class="player-name-actions">
+        <button class="text-btn" value="cancel" autofocus>Stay in round</button>
+        <button class="primary" value="leave">Leave round</button>
       </div>
     </form>
   </dialog>
