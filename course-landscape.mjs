@@ -1,3 +1,4 @@
+import {joinedStreamQuads} from './shore-detail.mjs';
 /** Visual interpretation of survey-backed courses. Playing features are source
  * geometry. Habitat distribution, building heights/rooflines, materials and
  * surface motion are models, not surveyed trees or architectural drawings.
@@ -43,14 +44,6 @@ const shade=(color,value)=>color.map(v=>clamp(v*value));
 const TAU=Math.PI*2;
 const inset=new Set(['tee','fairway','green','short-grass','sand','water','building']);
 function random(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)/4294967296;};}
-function ringContains(ring,x,z){
- let yes=false;
- for(let i=0,j=ring.length-1;i<ring.length;j=i++){
-   const [a,b]=ring[i],[c,d]=ring[j];
-   if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)yes=!yes;
- }
- return yes;
-}
 const extents=r=>r.reduce(([a,b,c,d],[x,z])=>[Math.min(a,x),Math.max(b,x),Math.min(c,z),Math.max(d,z)],[Infinity,-Infinity,Infinity,-Infinity]);
 function distanceSquared(r,x,z,limit=Infinity){
  let min=limit;
@@ -63,6 +56,42 @@ function distanceSquared(r,x,z,limit=Infinity){
  }
  return min;
 }
+// Signed bank lookups needed by the small tiles are local, even on a
+// 500-vertex lake. Keep the polygon's original ray-crossing convention.
+function bankIndex(rings){
+ const strips=new Map(),edges=new Map(),row=8,cell=6,max=1.5;
+ const add=(map,key,e)=>{
+  let list=map.get(key);
+  if(!list)map.set(key,list=[]);
+  list.push(e);
+ };
+ for(const ring of rings)for(let i=0;i<ring.length;i++){
+  const [ax,az]=ring[i],[bx,bz]=ring[(i+1)%ring.length],u=bx-ax,v=bz-az;
+  const e={ax,az,bx,bz,u,v,len:u*u+v*v};
+  if(v!==0)for(let j=Math.floor(Math.min(az,bz)/row);j<=Math.floor(Math.max(az,bz)/row);j++)add(strips,j,e);
+  for(let j=Math.floor((Math.min(az,bz)-max)/cell);j<=Math.floor((Math.max(az,bz)+max)/cell);j++)
+  for(let k=Math.floor((Math.min(ax,bx)-max)/cell);k<=Math.floor((Math.max(ax,bx)+max)/cell);k++)add(edges,j+':'+k,e);
+ }
+ return {
+  within(x,z){
+   const list=strips.get(Math.floor(z/row));
+   if(!list)return false;
+   let inside=false;
+   for(const {ax,az,bz,u,v} of list)
+    if((az>z)!==(bz>z)&&x<ax+u*(z-az)/v)inside=!inside;
+   return inside;
+  },
+  distance(x,z,maxDistance){
+   const list=edges.get(Math.floor(z/cell)+':'+Math.floor(x/cell));
+   let min=maxDistance*maxDistance;
+   if(list)for(const {ax,az,u,v,len} of list){
+    const t=clamp(((x-ax)*u+(z-az)*v)/(len||1));
+    min=Math.min(min,(x-ax-u*t)**2+(z-az-v*t)**2);
+   }
+   return Math.sqrt(min);
+  }
+ };
+}
 const pondCache=new WeakMap();
 export function makeWaterTable(h,ground){
  const scenery=h.scenery();
@@ -72,7 +101,7 @@ export function makeWaterTable(h,ground){
    if(p.kind!=='water')continue;
    const [x0,x1,z0,z1]=extents(p.outline),spanX=x1-x0,spanZ=z1-z0;
    if(spanX*spanZ<12)continue;
-   const within=(x,z)=>ringContains(p.outline,x,z)&&!p.holes.some(inset=>ringContains(inset,x,z));
+   const bankLookup=bankIndex([p.outline,...p.holes]),{within}=bankLookup;
    const test=(x,z)=>within(x,z)&&Math.min(distanceSquared(p.outline,x,z),...p.holes.map(r=>distanceSquared(r,x,z)))>4.0;
    const heights=[],bank=[],countX=Math.max(2,Math.min(14,Math.ceil(spanX/15))),countZ=Math.max(2,Math.min(14,Math.ceil(spanZ/15)));
    for(let j=0;j<countZ;j++)for(let i=0;i<countX;i++){
@@ -102,16 +131,14 @@ export function makeWaterTable(h,ground){
    const isModeled=h.terrainMode==='modeled';
    const raw=isModeled?(q??median)-.34:median??q-.22;
    const level=Math.min(raw+.052,spill-.12);
-   const bedY=(x,z,y,pad=1.6)=>{
-    // Keep an intact, dry shoulder where terrain triangles straddle the
-    // polygon, then feather into the submerged bed. Never raise the original
-    // landscape or change the ball's physics height outside a water hazard.
+   const bedY=(x,z,y)=>{
+    // The dry shoulder stays intact. The fine shore mesh follows a short
+    // inward roll into the bed, instead of hiding metres of mapped water
+    // beneath coarse ground facets.
     const bottom=level-.175;
     if(y<=bottom)return y;
-    const blend=Math.max(1.05,pad*.62);
-    let edgeSq=distanceSquared(p.outline,x,z,(pad+blend)**2);
-    for(const ring of p.holes)edgeSq=distanceSquared(ring,x,z,edgeSq);
-    const t=clamp((Math.sqrt(edgeSq)-pad)/blend);
+    const blend=.50+.32*clamp(y-level-.30,0,2.1);
+    const pad=.10,t=clamp((bankLookup.distance(x,z,pad+blend)-pad)/blend);
     return y+(bottom-y)*t*t*(3-2*t);
    };
    ponds.push({...p,bounds:[x0,x1,z0,z1],within,level,bedY});
@@ -298,11 +325,8 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
  }
  extraWater();
  if(h.stream){
-  for(const {segments} of h.stream.chains)for(const {a,b,y0,y1,side} of segments){
-   const m=h.stream.halfWidth;
-   const atSide=(p,y,sign)=>[p[0]+side[0]*m*sign,y,p[1]+side[1]*m*sign];
-   quad(water,[.256,.349,.32],MAT.pond,atSide(a,y0,1),atSide(a,y0,-1),atSide(b,y1,-1),atSide(b,y1,1));
-  }
+  for(const {segments} of h.stream.chains)
+  for(const corners of joinedStreamQuads(segments,h.stream.halfWidth))quad(water,[.256,.349,.32],MAT.pond,...corners);
  }
  for(const path of shape.lines){
    if(h.stream?.chains.some(s=>s.id===path.id))continue;

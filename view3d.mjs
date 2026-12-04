@@ -1,5 +1,6 @@
+import {shorelineSegments,localShorePatches,interpolatedGround} from './shore-detail.mjs';
 import {makeFlagClothMesh,stepFlagWind} from './flag-cloth.mjs';
-import {height,surface,bounds,pin,tee,currentHole} from './course.mjs';
+import {height,surface,bounds,pin,tee,currentHole,burnZ} from './course.mjs';
 import {makeOldCourseFlyover,makeSurveyFlyover,flightStructureVolumes} from './course-flight.mjs';
 import {gameplayCameraGuard,makeShotOccluders,shotProtectionTargets} from './shot-camera-clearance.mjs';
 import {lookAxes} from './course-camera.mjs';
@@ -1106,12 +1107,14 @@ export function view3d(canvas){
  const points=zs.map(z=>xs.map(x=>{
    if(mapped){
      const dist=coast?(layout.coastDistance(x,z)??180):180;
-     let geo=coast?pacificTerrain(layout,x,z,dist):terrainY(x,z);
+     const raw=coast?pacificTerrain(layout,x,z,dist):
+       layout.surveyHeight?.(x,z)??layout.sceneryHeight?.(x,z)??height(x,z);
+     const lake=(!coast||dist>=0)?lakes?.lakeAt(x,z):null;
+     const geo=lake?lake.bedY(x,z,raw):raw;
      const kind=classify(x,z);
-     if(coast&&dist>=0&&kind==='water'){const pond=lakes?.lakeAt(x,z);if(pond)geo=pond.bedY(x,z,geo);}
      const beach=!coast||['tee','green','fairway','sand'].includes(kind)?0:clamp(1-dist/8,0,1)*clamp(1-(geo-layout.seaLevel)/8,0,1)*.84;
      const base=grass[kind]??grass.out, ochre=[.531,.480,.397];
-     return {x,z,geo,clr:base.map((v,k)=>v*(1-beach)+ochre[k]*beach),kind,dist};
+     return {x,z,geo,raw,clr:base.map((v,k)=>v*(1-beach)+ochre[k]*beach),kind,dist};
    }
    const geo=terrainY(x,z);
    const get=(dx,dz)=>grass[classify(x+dx,z+dz)]??grass.out;
@@ -1137,6 +1140,23 @@ export function view3d(canvas){
      p.irregular=(raw*5+samples.reduce((sum,o)=>sum+(lies[o.kind]??lies.out),0))/9;
    }
  }
+ const shoreLines=mapped&&!coast?shorelineSegments(lakes?.ponds??[],layout.stream):[];
+ if(!mapped&&(layout.hasBurn||layout.burnAt)){
+   const center=layout.hasBurn?burnZ:layout.burnAt;
+   const start=layout.hasBurn?-76:west+3,end=layout.hasBurn?75.5:east-3;
+   for(let x=start;x<end;x+=2)shoreLines.push([[x,center(x)],[Math.min(x+2,end),center(Math.min(x+2,end))]]);
+ }
+ // Between surveyed samples, the dry bank is the same terrain the
+ // coarse mesh used. Only the wet profile needs subgrid evaluation.
+ const refineShore=(x,z,raw)=>{
+   if(!mapped)return terrainY(x,z);
+   const sample=layout.stream?.at(x,z);
+   const dry=sample?layout.surveyHeight(x,z)??raw:raw;
+   const lake=lakes?.lakeAt(x,z);
+   return lake?lake.bedY(x,z,dry):dry;
+ };
+ const shorePatches=localShorePatches(xs,zs,points,shoreLines,refineShore);
+ const patchesAcross=xs.length-1;
  function lowerCell(axis,value){
    let lo=0,hi=axis.length-1;
    while(hi-lo>1){const mid=(lo+hi)>>1;if(value<axis[mid])hi=mid;else lo=mid;}
@@ -1147,12 +1167,22 @@ export function view3d(canvas){
  function renderedGround(x,z){
    const i=lowerCell(xs,x),j=lowerCell(zs,z);
    const u=clamp((x-xs[i])/(xs[i+1]-xs[i]),0,1),v=clamp((z-zs[j])/(zs[j+1]-zs[j]),0,1);
+   const patch=shorePatches.get(j*patchesAcross+i);
+   if(patch)return interpolatedGround(patch,u,v);
    const a=points[j][i].geo,b=points[j+1][i].geo,c=points[j+1][i+1].geo,d=points[j][i+1].geo;
    return a*(1-Math.max(u,v))+c*Math.min(u,v)+(v>u?b*(v-u):d*(u-v));
  }
  const triangles=fn=>{
    for(let j=0;j+1<points.length;j++)for(let i=0;i+1<xs.length;i++){
      const a=points[j][i],b=points[j+1][i],c=points[j+1][i+1],d=points[j][i+1];
+     const patch=shorePatches.get(j*patchesAcross+i);
+     if(patch){
+       for(let v=0;v+1<patch.length;v++)for(let u=0;u+1<patch[0].length;u++){
+         const A=patch[v][u],B=patch[v+1][u],C=patch[v+1][u+1],D=patch[v][u+1];
+         fn(A,B,C);fn(A,C,D);
+       }
+       continue;
+     }
      fn(a,b,c);fn(a,c,d);
    }
  };
@@ -1162,7 +1192,10 @@ export function view3d(canvas){
  const landCount=(a,b,c)=>Number(a.dist>=0)+Number(b.dist>=0)+Number(c.dist>=0);
  let count=0;
  if(coast)triangles((a,b,c)=>{const n=landCount(a,b,c);count+=n===2?6:n>0?3:0;});
- else if(mapped)count=(zs.length-1)*(xs.length-1)*6;
+ else if(mapped){
+   const parts=shorePatches.values().next().value?.length-1||1;
+   count=((zs.length-1)*(xs.length-1)+shorePatches.size*(parts*parts-1))*6;
+ }
  const land=mapped?new Float32Array(count*7):[],landNormal=mapped?new Float32Array(count*4):[];
  let written=0;
  const landPoint=p=>{

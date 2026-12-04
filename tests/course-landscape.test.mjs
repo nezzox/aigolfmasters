@@ -65,8 +65,9 @@ test('pond level follows a low shoreline between mapped vertices, and an island 
  const h={scenery:()=>shape,surveyHeight:height,sceneryHeight:height,terrainMode:'modeled'};
  const lake=makeWaterTable(h,height).ponds[0];
  assert.ok(lake.level< -1.05,'spill boundary includes interior of long segments');
- assert.equal(lake.bedY(1,1,3),3,'the turf shoulder is not abruptly excavated');
+ assert.equal(lake.bedY(.05,.05,3),3,'the turf shoulder is not abruptly excavated');
  assert.ok(lake.bedY(20,19,3)<lake.level,'pond still has a submerged floor');
+ assert.ok(lake.bedY(1.3,10,3)<lake.level,'water is visible within 1.3 metres of its mapped bank');
  assert.equal(makeWaterTable(h,height).lakeAt(11,11),null,'preserve holes and dry islands');
 });
 
