@@ -315,11 +315,14 @@ function changeZoom(index,anchor=null,reset=false){
   const focus=anchor??(m.off?c:pin);
   zoomCentre=zoomMapCentre(c,focus,zoomLevels[zoomIndex],zoomLevels[index]);
  }
- zoomIndex=index;rangeUpdate();updateMap();
+ zoomIndex=index;rangeUpdate();
+ motionMap=true;clearTimeout(mapMotionTimer);
+ updateMap();mapMotionTimer=setTimeout(()=>{motionMap=false;updateMap();},110);
 }
-let forecastTimer,forecastAbort,lastForecastAt=-Infinity;
+let forecastTimer,forecastAbort,lastForecastAt=-Infinity,previewRequest,previewBusy=false;
+let motionMap=false,mapMotionTimer;
 let shotOddsWorker,shotOddsId=0;
-async function estimateWorkerShot(spec,hole,signal){
+async function estimateWorkerShot(spec,hole,signal,kind='forecast',course=currentCourse.id){
  shotOddsWorker??=new Worker(new URL('./survey-forecast-worker.mjs',import.meta.url),{type:'module'});
  const id=++shotOddsId,worker=shotOddsWorker;
  return new Promise((resolve,reject)=>{
@@ -329,7 +332,7 @@ async function estimateWorkerShot(spec,hole,signal){
    signal.removeEventListener('abort',cancel);
   };
   const cancel=()=>{
-   clean();worker.postMessage({id,cancel:true});
+   clean();worker.postMessage({id,cancel:true,kind});
    reject(new DOMException('Forecast canceled.','AbortError'));
   };
   const broken=()=>{clean();worker.terminate();if(shotOddsWorker===worker)shotOddsWorker=null;reject(new Error('Forecast worker unavailable.'));};
@@ -341,7 +344,7 @@ async function estimateWorkerShot(spec,hole,signal){
   worker.addEventListener('message',receive);
   worker.addEventListener('error',broken);
   signal.addEventListener('abort',cancel,{once:true});
-  worker.postMessage({id,course:currentCourse.id,hole,spec});
+  worker.postMessage({id,course,hole,spec,kind});
  });
 }
 function queueForecast(edit=true){
@@ -460,7 +463,7 @@ function updateMap(){
  if(otherBalls.length)ui.map.setAttribute('aria-describedby',key.id);
  else ui.map.removeAttribute('aria-describedby');
  const badges=plan.draw({from,target,max:max(),curve:curve(),shot:snapshot?.preview,hasAim:distance(from,target)>=minStroke(),enabled:true,green,putting,
-   zoomLevel:zoomLevels[zoomIndex],centre:zoomCentre,panning:Boolean(mapPan),otherBalls});
+   zoomLevel:zoomLevels[zoomIndex],centre:zoomCentre,panning:Boolean(mapPan),moving:motionMap,otherBalls});
  const w=ui.map.width,h=ui.map.height;
  const [cx,cy]=plan.tx(pin),cup=green?cupMarkerPosition(cx,cy,w,h):{x:cx,y:cy};
  const marked=[plan.tx(from),[cup.x,cup.y],...badges.map(m=>m.badge)];
@@ -469,12 +472,42 @@ function updateMap(){
  corners.sort((a,b)=>clearance(b)-clearance(a));
  mapWind.dataset.corner=corners[0][0];
 }
+async function paintShotPreview(){
+ if(previewBusy||!previewRequest)return;
+ previewBusy=true;
+ const job=previewRequest;
+ const ctl=new AbortController();
+ job.abort=ctl;
+ try{
+  const result=await estimateWorkerShot(job.spec,job.hole,ctl.signal,'preview',job.course).catch(error=>{
+   if(ctl.signal.aborted||previewRequest!==job)throw error;
+   return new Promise((resolve,reject)=>setTimeout(()=>{
+    if(ctl.signal.aborted||previewRequest!==job){reject(error);return;}
+    try{resolve(simulate(job.spec));}catch(e){reject(e);}
+   },0));
+  });
+  if(previewRequest===job&&!ctl.signal.aborted&&phase==='plan'&&currentHole.number===job.hole&&currentCourse.id===job.course){
+   snapshot={preview:result};rangeUpdate();updateMap();
+  }
+ }catch{/* Dirty or unsupported previews do not block input. */}
+ finally{
+  if(previewRequest===job)previewRequest=null;
+  previewBusy=false;
+  if(previewRequest)void paintShotPreview();
+ }
+}
+function queuePreview(){
+ const skills=mySkills();
+ previewRequest=skills&&phase==='plan'&&!ui['shot-planner'].hidden&&distance(from,target)>=minStroke()?{
+  course:currentCourse.id,hole:currentHole.number,
+  spec:{from:[...from],target:[...target],club:club(),curve:curve(),spin:spin(),pace:pace(),skills,weather,liePenalty:newLieRules()},
+ }:null;
+ if(previewRequest)void paintShotPreview();
+}
 function adjust(raw=target,edit=true){
  target=limitTarget(from,raw,max());
- const skills=mySkills();
- snapshot=skills&&phase==='plan'&&distance(from,target)>=minStroke()?
-  {preview:simulate({from,target,club:club(),curve:curve(),spin:spin(),pace:pace(),skills,weather,liePenalty:newLieRules()})}:null;
- rangeUpdate();updateMap();queueForecast(edit);
+ snapshot=null;
+ rangeUpdate();updateMap();queueForecast(edit);queuePreview();
 }
 function chooseAtBall(){
  plannerClubs();
@@ -491,7 +524,8 @@ function chooseAtBall(){
 function syncPlanner(){
  const show=phase==='plan'&&!ui.build.open&&!ui.result.open&&!ui['main-menu'].open;
  ui['shot-planner'].hidden=!show;
- if(!show)drag=null;
+ if(!show){drag=null;previewRequest?.abort?.abort();previewRequest=null;}
+ else if(!snapshot?.preview&&!previewRequest)queuePreview();
  queueForecast();
 }
 function enter(p,t=performance.now()){
@@ -1116,6 +1150,19 @@ ui.map.addEventListener('pointerdown',e=>{
  ui.map.setPointerCapture(e.pointerId);
  if(drag==='target')adjust(inputMap(e));
 });
+let aimMove,aimPaint=0;
+function flushAimMove(){
+ if(aimPaint){cancelAnimationFrame(aimPaint);aimPaint=0;}
+ const p=aimMove;aimMove=null;
+ if(!p||phase!=='plan'||!drag)return;
+ if(drag==='target')adjust(p);
+ else{
+   const d=distance(from,target)||1,m=[(from[0]+target[0])/2,(from[1]+target[1])/2],dx=target[0]-from[0],dz=target[1]-from[1];
+   const c=cl(Math.round(((p[0]-m[0])*dz/d-(p[1]-m[1])*dx/d)/d*260),-55,55);
+   if(c===Number(ui.curve.value))return;
+   ui.curve.value=c;adjust();
+ }
+}
 ui.map.addEventListener('pointermove',e=>{
  if(phase!=='plan')return;
  if(mapPan){
@@ -1128,21 +1175,17 @@ ui.map.addEventListener('pointermove',e=>{
    return;
  }
  if(!drag)return;
- const p=inputMap(e);
- if(drag==='target')adjust(p);
- else {
-   const d=distance(from,target)||1,m=[(from[0]+target[0])/2,(from[1]+target[1])/2],dx=target[0]-from[0],dz=target[1]-from[1];
-   const c=cl(Math.round(((p[0]-m[0])*dz/d-(p[1]-m[1])*dx/d)/d*260),-55,55);
-   ui.curve.value=c;adjust();
- }
+ aimMove=inputMap(e);
+ if(!aimPaint)aimPaint=requestAnimationFrame(flushAimMove);
 });
 for(const event of ['pointerup','pointercancel','lostpointercapture'])ui.map.addEventListener(event,e=>{
  if(mapPan?.id===e.pointerId){
    mapPan=null;delete ui.map.dataset.panning;
    if(panPaint){cancelAnimationFrame(panPaint);panPaint=0;}
-   updateMap();
+   motionMap=false;clearTimeout(mapMotionTimer);updateMap();
  }
- drag=null;
+ if(event==='pointerup'&&drag==='target')aimMove=inputMap(e);
+ flushAimMove();drag=null;
 });
 ui.map.addEventListener('keydown',e=>{
  if(phase!=='plan')return;

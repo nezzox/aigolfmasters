@@ -1,25 +1,26 @@
-import {loadCourse,selectHole} from './course.mjs';
+import {currentHole,loadCourse,selectHole} from './course.mjs';
 import {forecastShot} from './shot-forecast.mjs';
+import {simulate} from './golf.mjs?v=bag2';
 
 // Keep surveyed terrain evaluation and sampling off the render thread.
 // Course loading is shared; a later request cancels an older one.
-let latest=null;
+const latest={};
 self.addEventListener('message',async event=>{
- const {id,course,hole,spec,cancel}=event.data;
+ const {id,course,hole,spec,cancel,kind='forecast'}=event.data;
  if(cancel){
-  if(latest?.id===id)latest.abort.abort();
+  if(latest[kind]?.id===id)latest[kind].abort.abort();
   return;
  }
- latest?.abort.abort();
+ latest[kind]?.abort.abort();
  const task={id,abort:new AbortController()};
- latest=task;
+ latest[kind]=task;
  try{
   await loadCourse(course,{allowDraft:true});
-  if(task!==latest||task.abort.signal.aborted)return;
-  selectHole(hole,course);
-  const result=await forecastShot(spec,{hole,signal:task.abort.signal,budgetMs:14});
-  if(task===latest&&!task.abort.signal.aborted)self.postMessage({id,result});
+  if(task!==latest[kind]||task.abort.signal.aborted)return;
+  if(currentHole.number!==hole||currentHole.courseId!==course)selectHole(hole,course);
+  const result=kind==='preview'?simulate(spec):await forecastShot(spec,{hole,signal:task.abort.signal,budgetMs:14});
+  if(task===latest[kind]&&!task.abort.signal.aborted)self.postMessage({id,result});
  }catch(error){
-  if(task===latest&&!task.abort.signal.aborted)self.postMessage({id,error:error?.message??'Estimate unavailable'});
+  if(task===latest[kind]&&!task.abort.signal.aborted)self.postMessage({id,error:error?.message??'Estimate unavailable'});
  }
 });

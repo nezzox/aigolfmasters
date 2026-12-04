@@ -114,25 +114,37 @@ function offMapMarker(ctx,m,w,h,label){
 }
 export function planner(canvas){
  const ctx=canvas.getContext('2d'),base=document.createElement('canvas'),paper=base.getContext('2d');
- let tx=p=>p,inverse=p=>p,key='',scale=1,reliefKey='',relief;
+ let tx=p=>p,inverse=p=>p,key='',scale=1,reliefKey='',relief,painted=null;
  const screen=e=>{
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
- function draw({from,target,max,curve,shot,actual,enabled,hasAim=true,green=false,putting=false,zoomLevel=1,centre=null,panning=false,otherBalls=[]}){
+ function draw({from,target,max,curve,shot,actual,enabled,hasAim=true,green=false,putting=false,zoomLevel=1,centre=null,panning=false,moving=false,otherBalls=[]}){
    const w=canvas.width,h=canvas.height,old=currentHole.courseId===OLD_COURSE_ID,dyke=old&&currentHole.number===2,burn=old&&currentHole.number===1;
    const [x0,x1,z0,z1]=bounds;
    const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||green;
    const zoom=green?Math.max(.92,dist*1.08+.55):near?Math.max(14,dist*1.15):0;
    const xMid=centre?.[0]??(near?(from[0]+pin[0])/2:burn||dyke?6:(x0+x1)/2),zMid=centre?.[1]??(near?(from[1]+pin[1])/2:dyke?219:burn?181:(z0+z1)/2);
-   const zoomKey=[currentHole.courseId,currentHole.number,w,h,zoom,zoomLevel,xMid,zMid,green,panning].join(',');
+   const layer=[currentHole.courseId,currentHole.number,w,h,zoom,green].join(',');
+   const zoomKey=[layer,zoomLevel,xMid,zMid].join(',');
    if(zoomKey!==key){
     key=zoomKey;
     scale=zoomLevel*(green?Math.min(h-40,w-34)/(zoom*2):zoom?(h-54)/(zoom*2):Math.min((h-45)/(dyke?465:burn?377:z1-z0),(w-32)/(burn||dyke?195:x1-x0)));
     tx=([x,z])=>[w/2+(x-xMid)*scale,h/2-(z-zMid)*scale];
     inverse=([x,y])=>[xMid+(x-w/2)/scale,zMid-(y-h/2)/scale];
+   }
+   const live=panning||moving;
+   const rasterInView=()=>{
+    if(painted?.layer!==layer)return false;
+    const ratio=scale/painted.scale,[x,y]=tx([painted.xMid,painted.zMid]);
+    const halfW=w*ratio/2,halfH=h*ratio/2;
+    const overlap=(size,at,half)=>Math.max(0,Math.min(size,at+half)-Math.max(0,at-half));
+    return overlap(w,x,halfW)*overlap(h,y,halfH)>=w*h*.82;
+   };
+   if(!(live&&rasterInView())&&(painted?.key!==zoomKey||painted.coarse&&!live)){
+    painted={key:zoomKey,layer,xMid,zMid,scale,coarse:live};
     base.width=w;base.height=h;
     paper.fillStyle=instrument.board;paper.fillRect(0,0,w,h);
-    const step=panning?4:2;
+    const step=live?8:2;
     const reliefID=green?[currentHole.courseId,currentHole.number,...from].join(','):'';
     if(reliefKey!==reliefID){
       reliefKey=reliefID;
@@ -157,7 +169,7 @@ export function planner(canvas){
       const b=tx([-64,-14]),c=tx([83,381]);paper.strokeRect(b[0],c[1],c[0]-b[0],b[1]-c[1]);
     }
     paper.setLineDash([]);
-    if(relief)drawGreenContours(paper,w,h,inverse,height,isGreen,relief,panning);
+    if(relief&&!live)drawGreenContours(paper,w,h,inverse,height,isGreen,relief,false);
     const label=(s,p,dX=0,dY=0,col='#b4cfd5')=>{
       const [x,y]=tx(p);paper.font='9px ui-monospace, monospace';paper.textAlign='left';
       paper.lineWidth=2.7;paper.lineJoin='round';paper.strokeStyle='#0b1722d9';
@@ -192,7 +204,9 @@ export function planner(canvas){
     paper.fillStyle='#b9dbe5';paper.textAlign='left';paper.font='9px ui-monospace, monospace';paper.fillText(bar+' m',sx,sy-5);
     paper.textAlign='right';paper.fillText(green?'ELEVATION':'LOCAL GRID',w-13,sy);
    }
-   ctx.clearRect(0,0,w,h);ctx.drawImage(base,0,0);
+   ctx.fillStyle=instrument.board;ctx.fillRect(0,0,w,h);
+   const ratio=scale/painted.scale,[rx,ry]=tx([painted.xMid,painted.zMid]);
+   ctx.drawImage(base,rx-w*ratio/2,ry-h*ratio/2,w*ratio,h*ratio);
    const dot=(p,r,stroke,fill)=>{
      const [x,y]=tx(p);ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=1.5;ctx.strokeStyle=stroke;ctx.stroke();}
    };
