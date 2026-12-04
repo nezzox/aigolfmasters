@@ -1,0 +1,621 @@
+/** Visual interpretation of survey-backed courses. Playing features are source
+ * geometry. Habitat distribution, building heights/rooflines, materials and
+ * surface motion are models, not surveyed trees or architectural drawings.
+ * https://tpc.com/sawgrass/the-players-stadium-course/
+ * https://gdi.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/
+ * https://www.royalmelbourne.com.au/courses/the-west-course/
+ * https://www.royalmelbourne.com.au/heathland/
+ * https://shop.masters.com/details.aspx?cat=24&pn=MSTRI096
+ */
+import {roofTriangles} from './pebble-world.mjs';
+import {flightTreeEnvelope} from './course-flight.mjs';
+import {TURNBERRY_LIGHT_GRID} from './course-registry.mjs';
+import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,crownSprays,crownLeader} from './vegetation.mjs';
+
+const ids={
+ 'abu-dhabi-national':'desert','emirates-majlis':'desert','royal-melbourne-west':'sandbelt',
+ 'tpc-sawgrass-stadium':'wetland','augusta-national':'georgia','bethpage-black':'northeast',
+ 'pine-valley':'sandhills','pinehurst-no-2':'sandhills','oakmont':'open-park',
+ 'shinnecock-hills':'links','carnoustie-championship':'links','prestwick':'links',
+ 'royal-county-down':'links','turnberry-ailsa':'links','cape-kidnappers':'cliffs',
+ 'torrey-pines-south':'cliffs','valderrama':'iberian','wentworth-west':'northeast'
+};
+const profiles=Object.freeze({
+ desert:{code:1,rough:[.646,.572,.431],heavy:[.612,.554,.408],sand:[.863,.766,.608],grass:[.322,.428,.221],wild:'palm',bed:'arid',treeCap:146},
+ sandbelt:{code:2,rough:[.460,.430,.315],heavy:[.368,.403,.305],sand:[.850,.798,.692],grass:[.326,.404,.205],wild:'gum',bed:'heath',treeCap:150},
+ wetland:{code:3,rough:[.325,.418,.213],heavy:[.300,.384,.215],sand:[.848,.807,.720],grass:[.301,.427,.207],wild:'live-oak',bed:'wet',treeCap:150},
+ georgia:{code:4,rough:[.369,.438,.236],heavy:[.283,.355,.183],sand:[.920,.893,.815],grass:[.287,.426,.205],wild:'pine',bed:'wood',treeCap:175},
+ northeast:{code:5,rough:[.360,.413,.225],heavy:[.302,.355,.203],sand:[.848,.799,.692],grass:[.313,.417,.218],wild:'oak',bed:'wood',treeCap:169},
+ sandhills:{code:6,rough:[.500,.455,.338],heavy:[.429,.416,.304],sand:[.814,.759,.647],grass:[.340,.432,.222],wild:'pine',bed:'wiregrass',treeCap:166},
+ 'open-park':{code:7,rough:[.404,.445,.255],heavy:[.365,.401,.225],sand:[.844,.790,.682],grass:[.334,.428,.218],wild:'oak',bed:'open',treeCap:64},
+ links:{code:8,rough:[.425,.410,.229],heavy:[.435,.415,.239],sand:[.807,.725,.544],grass:[.329,.405,.201],wild:'hawthorn',bed:'heath',treeCap:52},
+ cliffs:{code:9,rough:[.387,.427,.237],heavy:[.360,.397,.222],sand:[.837,.790,.686],grass:[.342,.438,.230],wild:'cypress',bed:'heath',treeCap:110},
+ iberian:{code:10,rough:[.438,.451,.279],heavy:[.357,.404,.264],sand:[.820,.769,.665],grass:[.337,.435,.229],wild:'cork-oak',bed:'heath',treeCap:156},
+});
+export function landscapeProfile(id){return profiles[ids[id]??'northeast'];}
+const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,v));
+const sub=(a,b)=>a.map((v,i)=>v-b[i]);
+const norm=a=>a.map(v=>v/(Math.hypot(...a)||1));
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const len=(a,b)=>Math.hypot(...sub(a,b));
+const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const shade=(color,value)=>color.map(v=>clamp(v*value));
+const TAU=Math.PI*2;
+const inset=new Set(['tee','fairway','green','short-grass','sand','water','building']);
+function random(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)/4294967296;};}
+function ringContains(ring,x,z){
+ let yes=false;
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+   const [a,b]=ring[i],[c,d]=ring[j];
+   if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)yes=!yes;
+ }
+ return yes;
+}
+const extents=r=>r.reduce(([a,b,c,d],[x,z])=>[Math.min(a,x),Math.max(b,x),Math.min(c,z),Math.max(d,z)],[Infinity,-Infinity,Infinity,-Infinity]);
+function distanceSquared(r,x,z,limit=Infinity){
+ let min=limit;
+ for(let i=0,j=r.length-1;i<r.length;j=i++){
+   const [a,b]=r[j],[c,d]=r[i];
+   const dx=Math.max(0,Math.min(a,c)-x,x-Math.max(a,c)),dz=Math.max(0,Math.min(b,d)-z,z-Math.max(b,d));
+   if(dx*dx+dz*dz>=min)continue;
+   const u=c-a,v=d-b,t=clamp(((x-a)*u+(z-b)*v)/(u*u+v*v||1));
+   min=Math.min(min,(x-a-u*t)**2+(z-b-v*t)**2);
+ }
+ return min;
+}
+const pondCache=new WeakMap();
+export function makeWaterTable(h,ground){
+ const scenery=h.scenery();
+ if(pondCache.has(scenery))return pondCache.get(scenery);
+ const ponds=[];
+ for(const p of scenery.polygons){
+   if(p.kind!=='water')continue;
+   const [x0,x1,z0,z1]=extents(p.outline),spanX=x1-x0,spanZ=z1-z0;
+   if(spanX*spanZ<12)continue;
+   const within=(x,z)=>ringContains(p.outline,x,z)&&!p.holes.some(inset=>ringContains(inset,x,z));
+   const test=(x,z)=>within(x,z)&&Math.min(distanceSquared(p.outline,x,z),...p.holes.map(r=>distanceSquared(r,x,z)))>4.0;
+   const heights=[],bank=[],countX=Math.max(2,Math.min(14,Math.ceil(spanX/15))),countZ=Math.max(2,Math.min(14,Math.ceil(spanZ/15)));
+   for(let j=0;j<countZ;j++)for(let i=0;i<countX;i++){
+     const x=x0+(i+.50)*spanX/countX,z=z0+(j+.50)*spanZ/countZ;
+     if(!test(x,z))continue;
+     const value=h.surveyHeight?.(x,z);if(Number.isFinite(value))heights.push(value);
+   }
+   for(const [x,z] of p.outline.filter((_,i)=>!(i%3))){
+    const y=h.surveyHeight?.(x,z)??ground(x,z);if(Number.isFinite(y))bank.push(y);
+   }
+   // The interior median / representative bank estimates a waterline, not a
+   // dam. Cap it at the lowest retaining shoreline (including islands), so
+   // real lows in the terrain cannot expose the underside of a flat lake.
+   // Sample line segments, not just vertices: a long mapped edge can cross
+   // a trough which is absent at either of its endpoints.
+   let spill=Infinity;
+   for(const ring of [p.outline,...p.holes])for(let i=0;i<ring.length;i++){
+    const a=ring[i],b=ring[(i+1)%ring.length],span=len(a,b),steps=Math.max(1,Math.ceil(span/1.6));
+    for(let j=0;j<steps;j++){
+     const [x,z]=lerp(a,b,j/steps),y=h.sceneryHeight?.(x,z)??ground(x,z);
+     if(Number.isFinite(y))spill=Math.min(spill,y);
+    }
+   }
+   const median=heights.sort((a,b)=>a-b)[heights.length>>1];
+   const q=bank.sort((a,b)=>a-b)[Math.floor(bank.length*.23)];
+   if(!Number.isFinite(median)&&!Number.isFinite(q))continue;
+   const isModeled=h.terrainMode==='modeled';
+   const raw=isModeled?(q??median)-.34:median??q-.22;
+   const level=Math.min(raw+.052,spill-.12);
+   const bedY=(x,z,y,pad=1.6)=>{
+    // Keep an intact, dry shoulder where terrain triangles straddle the
+    // polygon, then feather into the submerged bed. Never raise the original
+    // landscape or change the ball's physics height outside a water hazard.
+    const bottom=level-.175;
+    if(y<=bottom)return y;
+    const blend=Math.max(1.05,pad*.62);
+    let edgeSq=distanceSquared(p.outline,x,z,(pad+blend)**2);
+    for(const ring of p.holes)edgeSq=distanceSquared(ring,x,z,edgeSq);
+    const t=clamp((Math.sqrt(edgeSq)-pad)/blend);
+    return y+(bottom-y)*t*t*(3-2*t);
+   };
+   ponds.push({...p,bounds:[x0,x1,z0,z1],within,level,bedY});
+ }
+ const tiles=new Map(),cell=34;
+ for(const p of ponds){
+   const [x0,x1,z0,z1]=p.bounds;
+   for(let x=Math.floor(x0/cell);x<=Math.floor(x1/cell);x++)for(let z=Math.floor(z0/cell);z<=Math.floor(z1/cell);z++){
+     const key=x+':'+z;
+     if(!tiles.has(key))tiles.set(key,[]);
+     tiles.get(key).push(p);
+   }
+ }
+ const lakeAt=(x,z)=>{
+   const list=tiles.get(Math.floor(x/cell)+':'+Math.floor(z/cell))??[];
+   return list.find(p=>x>=p.bounds[0]&&x<=p.bounds[1]&&z>=p.bounds[2]&&z<=p.bounds[3]&&p.within(x,z))??null;
+ };
+ const result={ponds,lakeAt};pondCache.set(scenery,result);
+ return result;
+}
+
+function species(env,tag,seed){
+ const r=random(seed),wild=env.wild;
+ if(/palm|phoenix/i.test(tag??''))return 'palm';
+ if(/pine|pinus/i.test(tag??''))return 'pine';
+ if(/eucalypt/i.test(tag??''))return 'gum';
+ if(wild==='pine'&&r()<.23)return 'oak';
+ if(wild==='live-oak'&&r()<.45)return 'pine';
+ if(wild==='cypress'&&r()<.29)return 'pine';
+ return wild;
+}
+function tall(kind,seed){
+ const r=random(seed^38125);
+ return kind==='palm'?5.0+7.6*r():kind==='pine'?12.4+9.6*r():kind==='gum'?7.9+10.6*r():kind==='hawthorn'?2.9+3.3*r():kind==='cork-oak'?5.9+6.6*r():kind==='cypress'?6.9+6.1*r():6.7+8.8*r();
+}
+function distanceToRoute(h,x,z){
+ const line=h.route??[h.tee,h.pin];
+ return Math.min(...line.slice(1).map(([b,d],i)=>{
+    const [a,c]=line[i],u=b-a,v=d-c,t=clamp(((x-a)*u+(z-c)*v)/(u*u+v*v||1));
+    return Math.hypot(x-a-u*t,z-c-v*t);
+ }));
+}
+function lineSamples(h){
+ const pts=[],line=h.route??[h.tee,h.pin];
+ for(let k=1;k<line.length;k++){
+  const a=line[k-1],b=line[k],N=Math.max(1,Math.min(11,Math.floor(len(a,b)/36)));
+  for(let j=0;j<N;j++)pts.push(lerp(a,b,(j+.58)/N));
+ }
+ return pts;
+}
+function treeRig(x,z,Y,H,kind,seed){
+ const r=random(seed);
+ if(kind==='palm'){
+  const lean=H*(r()-.47)*.34,twist=(r()-.5)*H*.09;
+  return {r,at:t=>[x+lean*t*t,Y+H*t,z+twist*t],R:H*.024};
+ }
+ const lean=H*(r()-.48)*(kind==='cypress'?.54:.22);
+ const scale=kind==='gum'?.018:['hawthorn','cork-oak'].includes(kind)?.038:kind==='pine'?.026:.033;
+ return {r,at:t=>[x+lean*t*t,Y+H*t,z+H*.045*Math.sin(t*4.4)],R:H*scale};
+}
+function sourceTrees(h,env){
+ const [x0,x1,z0,z1]=h.bounds;
+ return (h.sceneryPoints?.()??h.scenery().points).flatMap(({kind,id,tag,location:[x,z]})=>{
+  if(kind!=='tree'||x<x0-32||x>x1+32||z<z0-32||z>z1+32||['water','green','tee','building'].includes(h.mappedAt(x,z)))return [];
+  const tree=species(env,tag,id);
+  return [{x,z,id,tree,mapped:true,dist:distanceToRoute(h,x,z),H:tall(tree,id)}];
+ }).sort((a,b)=>a.dist-b.dist||a.id-b.id).slice(0,env.treeCap);
+}
+// The renderer and simulation consume the same deterministic mapped and
+// inferred-tree placement, without building meshes on the server.
+const treePlacementCache=new Map();
+export function surveyTrees(h,env=landscapeProfile(h.courseId)){
+ const key=h.sceneryPoints??h.scenery;
+ if(treePlacementCache.has(key)){
+   const cached=treePlacementCache.get(key);
+   treePlacementCache.delete(key);treePlacementCache.set(key,cached);
+   return cached;
+ }
+ const [x0,x1,z0,z1]=h.bounds;
+ const clear=(x,z,pad)=>[[x-pad,z],[x+pad,z],[x,z-pad],[x,z+pad]].every(p=>!inset.has(h.mappedAt(...p)));
+ const inView=(x,z,pad)=>x>=x0-pad&&x<=x1+pad&&z>=z0-pad&&z<=z1+pad;
+ const space=h.worldAt;
+ const base=space(0,0),ux=sub(space(1,0),base),uz=sub(space(0,1),base);
+ const local=(e,n)=>[(e-base[0])*ux[0]+(n-base[1])*ux[1],(e-base[0])*uz[0]+(n-base[1])*uz[1]];
+ const [xEmin,xEmax,xNmin,xNmax]=extents([[x0-39,z0-37],[x1+39,z0-37],[x0-39,z1+46],[x1+39,z1+46]].map(p=>space(...p)));
+ const mapped=sourceTrees(h,env),trees=[];
+ const nearRoute=(x,z)=>distanceToRoute(h,x,z);
+ const poles=new Map(),poleSize=5;
+ for(const {x,z} of mapped)poles.set(Math.floor(x/poleSize)+':'+Math.floor(z/poleSize),true);
+ const step=env.code===1?15:env.code===8?15:10.4;
+ const wantsPalms=env.code===1&&mapped.length<30;
+ for(let e=Math.floor(xEmin/step);e<=Math.ceil(xEmax/step);e++)for(let n=Math.floor(xNmin/step);n<=Math.ceil(xNmax/step);n++){
+   const seed=Math.imul(e+276,186917)+Math.imul(n-425,117737),r=random(seed);
+   const [x,z]=local(step*(e+r()),step*(n+r())),key=Math.floor(x/poleSize)+':'+Math.floor(z/poleSize);
+   if(!inView(x,z,23)||poles.has(key))continue;
+   const area=h.mappedAt(x,z);
+   // Forests are filled only in mapped woods. A few decorative oasis palms
+   // may grow by the irrigated edge when no source trees were mapped there.
+   if(area!=='wood'&&!(wantsPalms&&area==='rough'&&r()<.36&&nearRoute(x,z)<48)||!clear(x,z,2.1))continue;
+   const tree=species(env,'',seed);trees.push({x,z,id:seed,tree,mapped:false,dist:nearRoute(x,z),H:tall(tree,seed)});
+   poles.set(key,true);
+ }
+ trees.sort((a,b)=>a.dist-b.dist||a.id-b.id);
+ const placement=mapped.concat(trees.slice(0,env.treeCap-mapped.length));
+ treePlacementCache.set(key,placement);
+ if(treePlacementCache.size>16)treePlacementCache.delete(treePlacementCache.keys().next().value);
+ return placement;
+}
+
+/** Tight tapered cores follow the rendered trunk. An inset leaf mass can
+ * shed ball speed, but is not a solid extension of the bark. */
+function surveyTreeShapes(h,groundHeight,trees){
+ return trees.map(({x,z,id,tree,H,mapped})=>{
+  const Y=groundHeight(x,z),{at,R}=treeRig(x,z,Y,H,tree,id);
+  const ts=tree==='palm'?[-.02,.16,.34,.54,.73,.92,1.005]:[-.018,.16,.34,.52,.70,.85,.96];
+  const points=ts.map(at),endpoint=at(.36);
+  const taper=t=>tree==='palm'?1.04-.37*t:.98-.81*t;
+  const palm=tree==='palm',pine=tree==='pine',centre=at(palm?1.055:pine?.74:.70);
+  const branch=H*(palm?.155:pine?.17:.245);
+  return {id,x,z,mapped,base:Y,top:endpoint[1],topX:endpoint[0],topZ:endpoint[2],radius:R*.49,
+    segments:points.slice(1).map((to,i)=>({from:points[i],to,radius:R*taper(ts[i+1])})),
+    crowns:[{centre,radii:[branch,H*(palm?.12:pine?.225:.17),branch],resistance:palm?.31:pine?.45:.40}]};
+ });
+}
+export function mappedTreeTrunks(h,groundHeight){
+ if(typeof h.scenery!=='function')return [];
+ return surveyTreeShapes(h,groundHeight,sourceTrees(h,landscapeProfile(h.courseId)));
+}
+export function surveyTreeCollision(h,groundHeight){
+ if(typeof h.scenery!=='function')return [];
+ return surveyTreeShapes(h,groundHeight,surveyTrees(h));
+}
+
+export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=makeWaterTable(h,groundHeight)}){
+ const built=[],teeMarks=[],foliage=[],water=[],flightTrees=[];
+ const shape=h.scenery(),env=landscapeProfile(h.courseId),{rough,sand,wild,bed}=env;
+ const [x0,x1,z0,z1]=h.bounds;
+ const at=(x,z,d=0)=>[x,groundHeight(x,z)+d,z];
+ const xz=(x,z,y)=>[x,y,z];
+ const clear=(x,z,pad=1.1)=>[[x,z],[x-pad,z],[x+pad,z],[x,z-pad],[x,z+pad]].every(p=>!inset.has(h.mappedAt(...p)));
+ const inView=(x,z,pad=0)=>x>=x0-pad&&x<=x1+pad&&z>=z0-pad&&z<=z1+pad;
+ const space=h.worldAt;
+ const base=space(0,0),ux=sub(space(1,0),base),uz=sub(space(0,1),base);
+ const local=(e,n)=>[(e-base[0])*ux[0]+(n-base[1])*ux[1],(e-base[0])*uz[0]+(n-base[1])*uz[1]];
+ function tube(arr,a,b,ra,rb,color,material,sides=6){
+   const d=norm(sub(b,a)),u=norm(cross(d,Math.abs(d[1])>.9?[1,0,0]:[0,1,0])),v=cross(d,u);
+   const p=(o,R,j)=>o.map((q,i)=>q+R*(Math.cos(j*TAU/sides)*u[i]+Math.sin(j*TAU/sides)*v[i]));
+   for(let i=0;i<sides;i++)quad(arr,shade(color,.87+i%4*.075),material,p(a,ra,i),p(a,ra,i+1),p(b,rb,i+1),p(b,rb,i));
+ }
+ function sprig([x,y,z],width,height,a,tone,material,lean=0,variant=null){
+   const dx=Math.cos(a)*width,dz=Math.sin(a)*width;
+   const A=[x-dx,y,z-dz],B=[x+dx,y,z+dz],C=[x+dx+lean,y+height,z+dz+lean*.53],D=[x-dx+lean,y+height,z-dz+lean*.53];
+   const flip=variant!==null&&Math.sin(a*23)>.05;
+   const lo=variant===null?0:crownUV(variant,Number(flip)),hi=variant===null?1:crownUV(variant,Number(!flip));
+   foliage.push(...A,lo,1,tone,material,...B,hi,1,tone,material,...C,hi,0,tone,material,
+                ...A,lo,1,tone,material,...C,hi,0,tone,material,...D,lo,0,tone,material);
+ }
+ function extraWater(){
+   for(const lake of lakes.ponds){
+    const y=lake.level;
+    const geometry=roofTriangles(lake.outline,lake.holes);
+    // Keep islands and peninsulas above water. Analytic waves are only a
+    // material; mapped pond boundaries are real vector polygons.
+    for(const [a,b,c] of geometry)tri(water,[.245,.346,.332],MAT.pond,xz(...a,y),xz(...b,y),xz(...c,y));
+    if(h.courseId==='tpc-sawgrass-stadium'&&h.number===17){
+     const ring=lake.outline,center=h.pin;
+     // Low timbers inspired by the documented bulkhead. Only install beside
+     // the mapped island, not across the path or around the whole lake.
+     for(const chain of [ring,...lake.holes])for(let i=0;i<chain.length;i++){
+      const a=chain[i],b=chain[(i+1)%chain.length],p=lerp(a,b,.5);
+      if(len(p,center)>33||len(a,b)>13||len(a,b)<.16||groundHeight(...p)-y>2.65)continue;
+      const A=xz(...a,Math.max(y+.17,Math.min(y+1.15,groundHeight(...a)+.15)));
+      const B=xz(...b,Math.max(y+.17,Math.min(y+1.15,groundHeight(...b)+.15)));
+      const pad=[.328,.252,.175];
+      quad(built,pad,MAT.bark,xz(...a,y-.12),xz(...b,y-.12),B,A);
+      tube(built,A,B,.09,.08,shade(pad,1.26),MAT.bark,5);
+      const n=Math.max(1,Math.ceil(len(a,b)/1.8));
+      for(let j=0;j<n;j++){
+       const p=lerp(A,B,j/n);tube(built,[p[0],y-.15,p[2]],[p[0],p[1]+.075,p[2]],.084,.078,shade(pad,.86),MAT.bark,5);
+      }
+     }
+    }
+   }
+ }
+ extraWater();
+ if(h.stream){
+  for(const {segments} of h.stream.chains)for(const {a,b,y0,y1,side} of segments){
+   const m=h.stream.halfWidth;
+   const atSide=(p,y,sign)=>[p[0]+side[0]*m*sign,y,p[1]+side[1]*m*sign];
+   quad(water,[.256,.349,.32],MAT.pond,atSide(a,y0,1),atSide(a,y0,-1),atSide(b,y1,-1),atSide(b,y1,1));
+  }
+ }
+ for(const path of shape.lines){
+   if(h.stream?.chains.some(s=>s.id===path.id))continue;
+   const {kind,chain}=path;
+   const pathType=kind==='cartpath',wet=!pathType&&['stream','ditch','canal','river'].includes(kind);
+   if(!pathType&&!wet)continue;
+   for(let i=1;i<chain.length;i++){
+    const a=chain[i-1],b=chain[i],d=len(a,b);
+    if(d<.09||d>90)continue;
+    const m=wet?(kind==='river'?1.5:kind==='canal'?1.15:kind==='stream'?.65:.40):.84;
+    const x=(b[1]-a[1])/d*m,z=(a[0]-b[0])/d*m;
+    const n=Math.ceil(d/2.5);
+    for(let j=0;j<n;j++){
+      const p=lerp(a,b,j/n),q=lerp(a,b,(j+1)/n),v=lerp(p,q,.5);
+      if(!inView(...v,40)||['green','tee','sand','building','water'].includes(h.mappedAt(...v)))continue;
+      const P=[at(p[0]+x,p[1]+z,.032),at(p[0]-x,p[1]-z,.032),at(q[0]-x,q[1]-z,.032),at(q[0]+x,q[1]+z,.032)];
+      if(wet)quad(water,[.303,.363,.308],MAT.pond,...P);
+      else quad(built,env.code===1?[.526,.481,.402]:[.389,.381,.343],MAT.asphalt,...P);
+    }
+   }
+ }
+ // The two custom forms are tied to the source-named footprint, not
+ // invented landmarks. Architectural shape is illustrative, referencing the
+ // operator photos; no images or models of the real buildings are shipped.
+ function clubLandmark(p){
+   const falcon=h.courseId==='abu-dhabi-national'&&p.id===91207505;
+   const majlis=h.courseId==='emirates-majlis'&&p.id===359502861;
+   if(!falcon&&!majlis)return false;
+   const world=h.worldAt(0,0),xAxis=sub(h.worldAt(1,0),world),zAxis=sub(h.worldAt(0,1),world);
+   const v=falcon?[-.47,-.88]:[.99,-.10];
+   const front=norm([v[0]*xAxis[0]+v[1]*xAxis[1],v[0]*zAxis[0]+v[1]*zAxis[1]]);
+   const across=[-front[1],front[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
+   const sh=p.outline.map(q=>[dot(q,across),dot(q,front)]),[s0,s1,f0,f1]=extents(sh);
+   const centre=[(s0+s1)*.5*across[0]+(f0+f1)*.5*front[0],(s0+s1)*.5*across[1]+(f0+f1)*.5*front[1]];
+   if(!inView(...centre,109))return true;
+   const origin=groundHeight(...centre);
+   const W=(s1-s0)*.5,D=(f1-f0)*.5;
+   const P=(u,y,v)=>[centre[0]+u*W*across[0]+v*D*front[0],origin+y,centre[1]+u*W*across[1]+v*D*front[1]];
+   const lime=[.822,.774,.667],canvas=[.902,.877,.798],shadedGlass=[.173,.336,.349];
+   const base=falcon?2.54:1.55;
+   for(let i=0;i<p.outline.length;i++){
+    const a=p.outline[i],b=p.outline[(i+1)%p.outline.length];
+    quad(built,lime,MAT.stone,xz(...a,groundHeight(...a)-.20),xz(...b,groundHeight(...b)-.20),xz(...b,origin+base),xz(...a,origin+base));
+   }
+   for(const a of roofTriangles(p.outline,p.holes))tri(built,lime,MAT.stone,...a.map(v=>xz(...v,origin+base)));
+   if(falcon){
+     // Outstretched wings, tea-green glass and warm travertine cornices.
+     const band=[[.05,9.45],[.31,11.52],[.49,12.55],[.73,10.15],[.96,7.19]];
+     for(const side of [-1,1])for(let i=1;i<band.length;i++){
+       const [p,h0]=band[i-1],[q,h1]=band[i],a=side*p,b=side*q;
+       const back=x=>-.48+.29*x,facade=x=>.51-.25*x;
+       const fa=facade(p),fb=facade(q);
+       quad(built,shade(canvas,1-i*.031),MAT.paint,P(a,h0,fa),P(b,h1,fb),P(b,h1-1.42,back(q)),P(a,h0-1.42,back(p)));
+       quad(built,lime,MAT.stone,P(a,base,back(p)),P(b,base,back(q)),P(b,h1-1.47,back(q)),P(a,h0-1.47,back(p)));
+       const pieces=Math.max(2,Math.round((q-p)*W/2.34));
+       for(let j=0;j<pieces;j++){
+         const A=j/pieces,B=(j+1)/pieces,at=(t,y,depth=0)=>P(a+(b-a)*t,y,fa+(fb-fa)*t+depth);
+         const yy=t=>h0+(h1-h0)*t;
+         quad(built,shade(shadedGlass,.88+.13*(j%4)/3),MAT.glass,at(A,base+.5),at(B,base+.5),at(B,yy(B)-.22),at(A,yy(A)-.22));
+         tube(built,at(A,base+.49,.005),at(A,yy(A)-.24,.006),.051,.051,lime,MAT.metal,4);
+       }
+       tube(built,P(a,h0-.09,fa+.012),P(b,h1-.09,fb+.012),.22,.19,canvas,MAT.paint,5);
+       tube(built,P(a,base+.26,fa+.03),P(b,base+.26,fb+.03),.17,.16,lime,MAT.paint,5);
+       if(i===band.length-1)
+        quad(built,lime,MAT.stone,P(b,base,fb),P(b,base,back(q)),P(b,h1-1.42,back(q)),P(b,h1,fb));
+     }
+     // The central light tower and rounded entry read as the head and ball
+     // from across the lake, without claiming as-built architectural detail.
+     for(let k=0;k<8;k++){
+       const a=k*TAU/8,b=(k+1)*TAU/8;
+       const ball=(q,y,s)=>P(Math.cos(q)*.102*s,y,.55+Math.sin(q)*.183*s);
+       quad(built,shade(lime,.91+.11*(k%4)/3),MAT.stone,ball(a,2.4,.72),ball(b,2.4,.72),ball(b,5.1,1),ball(a,5.1,1));
+       quad(built,shade(lime,.98+.11*(k%3)/2),MAT.stone,ball(a,5.1,1),ball(b,5.1,1),ball(b,7.3,.57),ball(a,7.3,.57));
+     }
+     const spine=[[0,6.5],[.13,7.9],[.18,13.3],[.09,15.1],[-.045,14.4],[-.08,11.2]];
+     for(const side of [-1,1])for(let k=1;k+1<spine.length;k++){
+       const q=i=>P(spine[i][0]*.39,spine[i][1],.36+.19*side*(1-i*.095));
+       tri(built,shade(canvas,side===1?1.04:.86),MAT.paint,q(0),q(k),q(k+1));
+     }
+   }else{
+     // Repeated pale peaks over glazed arched tent fronts. Dimensions and
+     // counts are modelled; position and outer plinth are source geometry.
+     const tents=[[-.69,.06,.24,.43,8.9],[-.30,-.10,.28,.52,11.3],[.16,-.05,.34,.58,13.2],[.62,-.13,.25,.46,9.9],[.80,-.34,.16,.37,7.6]];
+     for(const [x,z,r,d,H] of tents){
+       const ring=(y,scale,j)=>{const a=j*TAU/12+TAU/24;return P(x+Math.cos(a)*r*scale,y,z+Math.sin(a)*d*scale);};
+       for(let i=0;i<12;i++){
+         const q=i+1,c=shade(canvas,.85+(i%6)*.026);
+         const t=ring(base+.31,1,i),u=ring(base+.31,1,q),v=ring(H*.65,.72,i),w=ring(H*.65,.72,q);
+         quad(built,c,MAT.paint,t,u,w,v);
+         tri(built,shade(canvas,1.04),MAT.paint,v,w,P(x+.014,H,z-.06));
+         const wy=H*.49,g1=ring(base+.53,1.006,i),g2=ring(base+.53,1.006,q),
+          g3=ring(wy,.898,i),g4=ring(wy,.898,q);
+         const middle=lerp(g3,g4,.5);middle[1]+=H*.072;
+         const A=lerp(g1,g2,.15),B=lerp(g1,g2,.85),C=lerp(g3,g4,.77),D=lerp(g3,g4,.23);
+         tri(built,shadedGlass,MAT.glass,A,B,middle);
+         tri(built,shadedGlass,MAT.glass,A,middle,D);
+         tri(built,shadedGlass,MAT.glass,B,C,middle);
+       }
+       tube(built,P(x+.014,H-.07,z-.06),P(x+.014,H+.48,z-.06),.08,.025,canvas,MAT.metal,4);
+     }
+   }
+   return true;
+ }
+
+ function building(p){
+   if(clubLandmark(p))return;
+   const a=p.outline, box=extents(a),size=(box[1]-box[0])*(box[3]-box[2]);
+   if(size<12||a.length>105)return;
+   const centre=[(box[0]+box[1])/2,(box[2]+box[3])/2],r=random(p.id),past=centre[2]<z0-32||centre[2]>z1+43,routeDist=distanceToRoute(h,...centre);
+   if(!inView(...centre,55)||routeDist>186||past&&routeDist>67&&r()<.63)return;
+   const levels=size>198&&r()>.29?2:1,desert=env.code===1;
+   const lowest=a.map(v=>groundHeight(...v)),roofY=lowest.slice().sort((a,b)=>a-b)[lowest.length>>1]+levels*(desert?2.68:2.49)+.31;
+   const winding=Math.sign(a.reduce((sum,p,i)=>sum+p[0]*a[(i+1)%a.length][1]-p[1]*a[(i+1)%a.length][0],0));
+   const wall=shade(desert?[.758,.699,.578]:env.code===3?[.817,.779,.677]:[.703,.669,.562],.84+r()*.19);
+   const roof=shade(desert?[.669,.621,.532]:env.code===3?[.434,.281,.206]:[.359,.323,.269],.91+r()*.20);
+   for(let i=0;i<a.length;i++){
+     const j=(i+1)%a.length,[p,q]=[a[i],a[j]],d=len(p,q);
+     if(d<.12)continue;
+     quad(built,wall,MAT.stone,xz(...p,lowest[i]-.16),xz(...q,lowest[j]-.16),xz(...q,roofY),xz(...p,roofY));
+     const n=routeDist<82?Math.min(7,Math.floor(d/2.9)):0;
+     for(let k=0;k<n;k++){
+      const m=(k+.54)/n,w=Math.min(.57/d,.29/n),s=lerp(p,q,m-w),t=lerp(p,q,m+w);
+      const por=.045*winding;
+      const u=(p[1]-q[1])/d*por,v=(q[0]-p[0])/d*por;
+      for(let fi=0;fi<levels;fi++){
+       const y=roofY-.65-2.61*fi;
+       quad(built,[.196,.236,.245],MAT.glass,[s[0]+u,y-1.10,s[1]+v],[t[0]+u,y-1.10,t[1]+v],[t[0]+u,y,t[1]+v],[s[0]+u,y,s[1]+v]);
+      }
+     }
+   }
+   for(const points of roofTriangles(a,p.holes)){
+     const centre=[points.reduce((s,p)=>s+p[0]/3,0),points.reduce((s,p)=>s+p[1]/3,0)];
+     const rise=desert?.07:Math.min(1.7,Math.sqrt(Math.min(...points.map(q=>len(q,centre))))*.53);
+     for(let j=0;j<3;j++)tri(built,roof,MAT.roof,xz(...points[j],roofY),xz(...points[(j+1)%3],roofY),xz(...centre,roofY+rise));
+   }
+ }
+ for(const p of shape.polygons)if(p.kind==='building')building(p);
+ // The Northern Lighthouse Board publishes the Turnberry light's
+ // position and 29 m tower. The lantern and masonry are authored art.
+ if(h.courseId==='turnberry-ailsa'){
+  const [x,z]=local(...TURNBERRY_LIGHT_GRID);
+  if(inView(x,z,165)&&h.coastDistance(x,z)>0){
+   const y=groundHeight(x,z),axis=d=>[x,y+d,z];
+   const chalk=[.91,.889,.806],trim=[.27,.259,.228],metal=[.25,.25,.23],lantern=[.598,.680,.666];
+   const round=(lo,hi,r1,r2,color,material=MAT.paint)=>tube(built,axis(lo),axis(hi),r1,r2,color,material,20);
+   round(-.55,.65,2.77,2.77,trim,MAT.stone);
+   round(.54,23.5,2.55,1.81,chalk);
+   round(23.45,24.32,1.81,2.24,chalk);
+   round(24.28,24.67,2.37,2.37,trim,MAT.metal);
+   round(24.62,27.05,1.54,1.54,lantern,MAT.glass);
+   round(26.99,27.26,1.70,1.65,metal,MAT.metal);
+   round(27.24,28.96,1.65,.16,metal,MAT.metal);
+   const p=(a,r,d)=>[x+Math.cos(a)*r,y+d,z+Math.sin(a)*r];
+   for(let j=0;j<20;j++){
+    const a=TAU*j/20,b=TAU*(j+1)/20;
+    tube(built,p(a,2.19,24.66),p(a,2.19,25.39),.035,.035,metal,MAT.metal,4);
+    tube(built,p(a,2.19,25.39),p(b,2.19,25.39),.034,.034,metal,MAT.metal,4);
+    if(j%2===0)tube(built,p(a,1.55,24.64),p(a,1.55,27.10),.047,.047,metal,MAT.metal,4);
+   }
+   for(const [a,d] of [[.27,5.25],[3.42,11.50],[.29,17.35]]){
+    const r=2.57-(d/23.5)*.75;
+    quad(built,trim,MAT.glass,p(a-.091,r,d-.59),p(a+.091,r,d-.59),p(a+.091,r-.037,d+.59),p(a-.091,r-.037,d+.59));
+   }
+  }
+ }
+ for(const x of [h.tee[0]-1.6,h.tee[0]+1.6]){
+  const z=h.tee[1],y=groundHeight(x,z);
+  box(teeMarks,x,y+.05,z,.144,.13,.144,[.51,.49,.42],MAT.paint);
+  box(teeMarks,x,y+.119,z,.126,.018,.126,[.89,.887,.80],MAT.paint);
+ }
+ function palm(x,z,seed,H,distance){
+   const {r,at:p,R:rad}=treeRig(x,z,groundHeight(x,z),H,'palm',seed);
+   const accent=treeFinish('palm',seed),habit=crownHabit('palm',seed),bark=habit.bark;
+   roundedTimber(foliage,MAT.bark,Array.from({length:10},(_,i)=>{
+    const t=i/9;
+    return [p(-.025+1.025*t),rad*(1.11-.42*t+.032*Math.sin(t*56))];
+   }),bark,distance<42?12:8,{seed,flare:.092,knurl:.017});
+   const top=p(1.005);
+   for(let j=0;j<(distance<30?12:10);j++){
+    const a=j*2.39996+r()*.33,d=H*(.265+.135*r())*(.86+.25*Math.sin(a+habit.turn)**2)*(j>=10?.78:1),u=Math.cos(a),v=Math.sin(a),s=[-v,u],k=H*(.14+.15*r());
+    const w=shade(j%4===0?[.393,.445,.229]:j%3===1?[.194,.380,.203]:[.254,.463,.236],accent.tint);
+    const spine=t=>[top[0]+u*d*t,top[1]+k*Math.sin(Math.PI*t)*.72-k*t*t*.61,top[2]+v*d*t];
+    // Flat rachis ribbons leave enough vertices for finer leaflets without
+    // growing the model or the shadow pass. Weathered tips keep their seed.
+    const rib=(t,f)=>{
+     const p=spine(t),w=rad*(.16*(1-t)+.014);
+     return [p[0]+s[0]*w*f,p[1],p[2]+s[1]*w*f];
+    };
+    for(const [a,b] of [[0,.44],[.44,1]])quad(foliage,shade(w,.76),MAT.foliage,rib(a,-1),rib(a,1),rib(b,1),rib(b,-1));
+    const tint=random(seed^Math.imul(j+22,117737));
+    for(let i=0;i<13;i++){
+     const t=(i+1)/15,p0=spine(t),p1=spine(t+.046),W=d*.237*(1-t*.59)*(.62+.38*Math.sin(Math.PI*t));
+     for(const f of [-1,1]){
+       const width=W*(.89+.15*tint()),advance=d*(.125+.09*(1-t));
+       const end=[p0[0]+s[0]*width*f+u*advance,p0[1]-width*(.37+.20*t),p0[2]+s[1]*width*f+v*advance];
+       const tone=shade(w,.84+tint()*.33);
+       if(distance<24&&i%2===0){
+        const fold=lerp(p0,end,.49);fold[1]+=width*.13;
+        const edge=lerp(p1,end,.53);edge[1]-=width*.027;
+        quad(foliage,tone,MAT.foliage,p0,p1,edge,fold);
+        tri(foliage,shade(tone,.92),MAT.foliage,fold,edge,end);
+       }else tri(foliage,tone,MAT.foliage,p0,p1,end);
+     }
+    }
+    for(let n=0;n<14;n++)r(); // Preserve the established seeded frond layout.
+   }
+ }
+ function nativeTree(x,z,seed,H,species,distance){
+   const detail=distance<58,close=distance<26;
+   if(species==='palm'){palm(x,z,seed,H,distance);return;}
+   const {r,at:track,R}=treeRig(x,z,groundHeight(x,z),H,species,seed);
+   const pine=species==='pine',gum=species==='gum',small=['hawthorn','cork-oak'].includes(species);
+   const finish=treeFinish(species,seed);
+   const habit=crownHabit(species,seed),bark=habit.bark,k=close?6:detail?5:3;
+   roundedTimber(foliage,MAT.bark,Array.from({length:k+1},(_,i)=>{
+    const t=i/k;
+    return [track(t-.018*(1-t)),R*(.20+.86*(1-t)**.81+.22*Math.exp(-t*18))];
+   }),bark,close?14:detail?10:8,{seed,flare:gum?.06:.16});
+   if(pine)crownLeader(foliage,MAT.bark,MAT.pine,track,H,bark,finish.crown,seed,habit.width);
+   const b=detail?9:5;
+   for(let j=0;j<b;j++){
+    const t=j/b,a=j*2.39996+r()*.64+habit.turn*.37;
+    const start=track((pine?.42:gum?.53:.43)+t*(pine?.52:.39));
+    const profile=pine?1-t*.74:gum?.70+.28*Math.sin(t*2.6):species==='cypress'?.86+.26*Math.sin(t*3.8):.74+.28*Math.sin(t*2.9);
+    const d=H*(pine?.27:small?.36:gum?.31:species==='cypress'?.32:.38)*profile*(.64+r()*.43)*habit.width*(1+habit.bias*Math.cos(a-habit.turn));
+    const end=[start[0]+Math.cos(a)*d,start[1]+H*(gum?.16:pine?.045:.08)+H*.061*r(),start[2]+Math.sin(a)*d];
+    const elbow=lerp(start,end,.59);elbow[1]-=H*(pine?.038:.026);
+    roundedTimber(foliage,MAT.bark,detail?[[start,R*(.43-t*.28)],[elbow,R*.14],[end,.009]]:
+      [[start,R*(.40-t*.28)],[elbow,R*.13]],bark,close?7:5,{seed:seed+j});
+    for(let i=0;i<(detail?5:3);i++){
+     const ang=a+i*2.39996,scale=d*(pine?.48:.50)*(.66+.49*r()),P=lerp(elbow,end,.24+r()*.77),mat=pine||species==='cypress'?MAT.pine:MAT.treeLeaves;
+     P[0]+=Math.cos(ang)*scale*.72;P[2]+=Math.sin(ang)*scale*.72;P[1]-=scale*.36;
+     const w=scale*(small?1.31:1.04)*finish.width*(.90+.20*Math.cos(ang+habit.turn)**2),height=scale*(gum?1.16:pine?.95:1.32)*habit.tall,tint=((gum?.50:pine?.38:.47)+r()*.24)*finish.tint;
+     crownSprays(foliage,mat,P,w,height,ang,tint,finish.crown,{
+       seed:seed+i*677+j*1951,spread:pine?.58:species==='cypress'?.66:gum?.32:.44,droop:pine?.12:gum?.25:.14
+     });
+    }
+   }
+ }
+ const nearRoute=(x,z)=>distanceToRoute(h,x,z);
+ for(const {x,z,id,H,tree,dist} of surveyTrees(h,env)){
+  const start=foliage.length;nativeTree(x,z,id,H,tree,dist);
+  flightTrees.push(flightTreeEnvelope(foliage,start,x,z));
+ }
+ // Distinct near-ground ecosystems in mapped rough margins. Decorative
+ // shrub beds never replace a tee, green, fairway, bunker, path lake or house.
+ const scatter=random((h.number??1)*34177+env.code*131);
+ const understory={grass:MAT.grassCard,leaf:MAT.leafCard,fescue:MAT.fescue,heather:MAT.heather,gorse:MAT.gorse};
+ const localPlantRoll=(x,z)=>random(Math.imul(Math.floor(x*11),283703)^Math.imul(Math.floor(z*11),12553))();
+ const lowerPlant=(k,roll)=>understory[regionalUnderstory(env.code,bed==='wet'&&k!=='wood',k==='wood',roll)];
+ const spread=bed==='arid'?950:1275;
+ for(let j=0;j<spread;j++){
+   const x=x0+(x1-x0)*scatter(),z=z0+(z1-z0)*scatter(),k=h.mappedAt(x,z);
+   if(!clear(x,z,.49)||k==='beach'||k==='bare_rock'||(scatter()>.29&&k!=='rough'&&k!=='scrub'&&k!=='wood'))continue;
+   if(bed==='arid'&&k!=='scrub'&&scatter()<.70)continue;
+   const d=nearRoute(x,z);
+   if(d>87)continue;
+   const H=bed==='arid'?.10+scatter()*.31:bed==='heath'?.21+scatter()*.65:.14+scatter()*.57;
+   const a=scatter()*TAU,m=lowerPlant(k,bed==='wood'?scatter():localPlantRoll(x,z));
+   const P=at(x,z,-.022);
+   sprig(P,H*.34,H,a,.39+scatter()*.27,m,H*.17);
+   sprig(P,H*.36,H*.85,a+1.48,.41+scatter()*.26,m,H*.12);
+ }
+ // Low ground-level details stay inside their mapped lies. Dense turf
+ // strands are foreground-only; distant fairway has the GPU-painted mowing
+ // pattern instead, avoiding a carpet of bright geometry or costly LOD.
+ const grassSeed=random(53246+h.number*31+env.code*119);
+ for(const [x,z,r,L] of [[h.tee[0],h.tee[1],10.5,1450],[h.pin[0],h.pin[1],16,1450],
+                         ...lineSamples(h).map(([x,z])=>[x,z,10.6,275])]){
+   for(let j=0;j<L;j++){
+     const a=grassSeed()*TAU,d=r*Math.sqrt(grassSeed()),X=x+Math.sin(a)*d,Z=z+Math.cos(a)*d,lie=h.mappedAt(X,Z);
+     if(lie!=='tee'&&lie!=='fairway'&&lie!=='short-grass')continue;
+     if([[X-.13,Z],[X+.13,Z],[X,Z-.13],[X,Z+.13]].some(q=>['green','sand','water'].includes(h.mappedAt(...q))))continue;
+     const Y=groundHeight(X,Z)-.003,v=grassSeed(),H=.014+(.035-v*.019)*grassSeed(),B=.004+grassSeed()*.005;
+     const c=shade(env.grass,.83+grassSeed()*.39);
+     const dx=Math.cos(a)*B,dz=Math.sin(a)*B;
+     tri(foliage,c,MAT.grassBlade,[X-dx,Y,Z-dz],[X+dx,Y,Z+dz],[X+H*.22,Y+H,Z+H*.18]);
+   }
+ }
+ // The surveyed rough corridor is allowed to be lush at foot level while
+ // dunes and woodland paths outside it keep their own lower vegetation.
+ const tufts=bed==='arid'?17:bed==='heath'?26:bed==='wiregrass'?34:38;
+ for(const [x,z,r] of [[h.tee[0],h.tee[1],21],[h.pin[0],h.pin[1],24],...lineSamples(h).map(p=>[p[0],p[1],17])]){
+   for(let j=0;j<tufts;j++){
+     const a=grassSeed()*TAU,d=r*(.48+.65*grassSeed()),X=x+Math.cos(a)*d,Z=z+Math.sin(a)*d;
+     const area=h.mappedAt(X,Z);
+     if(!clear(X,Z,.61)||bed==='arid'&&!['rough','scrub'].includes(area))continue;
+     const kind=lowerPlant(area,bed==='wet'||bed==='wood'?localPlantRoll(X,Z):grassSeed());
+     const H=.18+grassSeed()*(bed==='heath'?.52:.37),count=5+Math.floor(grassSeed()*4);
+     for(let k=0;k<count;k++){
+       const angle=grassSeed()*TAU,R=H*.78*Math.sqrt(grassSeed()),u=X+Math.cos(angle)*R,v=Z+Math.sin(angle)*R;
+       if(!clear(u,v,Math.max(.18,H*.77)))continue;
+       const P=at(u,v,-.015);
+       sprig(P,H*.59,H*(.57+grassSeed()*.46),angle,.35+grassSeed()*.31,kind,H*.13);
+       if(k%2===0)sprig(P,H*.47,H*.88,angle+1.57,.39+grassSeed()*.27,kind,H*.17);
+     }
+   }
+ }
+ if(env.code===4&&[6,13,16].includes(h.number)){
+  // Seasonal accents at documented azalea/dogwood holes, outside the
+  // mapped putting complexes. Not a claimed plant-level survey.
+  for(let j=0;j<290;j++){
+   const a=scatter()*TAU,d=15+scatter()*32,x=h.pin[0]+Math.cos(a)*d,z=h.pin[1]+Math.sin(a)*d;
+   if(!clear(x,z,1.3)||scatter()<.24)continue;
+   const Y=groundHeight(x,z),H=.31+scatter()*.48;
+   for(let k=0;k<4;k++){
+    const a=scatter()*TAU,s=scatter()*.5,X=x+Math.sin(a)*s,Z=z+Math.cos(a)*s;
+    const c=j%4?[.735,.239,.417]:[.876,.823,.730];
+    const P=[X,Y+H*.48,Z],U=[X+s*.37,Y+H*.77,Z+s*.23],V=[X-s*.21,Y+H*.83,Z+s*.32];
+    sprig([X,Y-.026,Z],.27,H,a,.51+scatter()*.26,MAT.leafCard,.03);
+    tri(foliage,c,MAT.foliage,P,U,V);
+   }
+  }
+ }
+ return {built,teeMarks,water,foliage,flightTrees,flex:new Float32Array(foliage.length/7*4)};
+}

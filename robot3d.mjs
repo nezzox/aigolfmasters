@@ -887,8 +887,15 @@ function makeProfile(name,rows){
  }
  const exponent=(x)=>Math.sign(x)*Math.abs(x)**.80;
  const point=(y,a)=>{
-   const [w,d,z]=section(y);
-   return [Math.max(0,w)*exponent(Math.cos(a)),y,z+Math.max(0,d)*exponent(Math.sin(a))];
+   const [w,d,z]=section(y),x=Math.cos(a),g=Math.sin(a);
+   // Keep the fitted visor's front profile exactly. Behind its equator,
+   // one continuous ovoid replaces the stepped rear taper: no local
+   // swell around the lower skull when the face pitches towards the ball.
+   if(g<0){
+     const round=Math.sqrt(Math.max(0,1-y*y));
+     return [Math.max(0,w)*x,y,z+round*(.085+.0055*y)*g];
+   }
+   return [Math.max(0,w)*exponent(x),y,z+Math.max(0,d)*exponent(g)];
  };
  const result={point,key};
  profileCache.set(key,result);
@@ -1256,17 +1263,24 @@ export function drawRobot(arr,state,{tri,triSurface}){
    return [o,w,d,.065];
  });
  const fromChest=(h,f=0)=>add(p.chest,add(mul(p.torsoUp,h),mul(p.torsoFront,f)));
+ // The old neck ran all the way to the middle of the helmet and flared
+ // out again at the end. When the visor pitched down the last rings
+ // emerged through the back as a second shell. Taper into the lower
+ // interior instead; the helmet's shape and tracking frame stay intact.
+ const neckBase=lerp(p.chest,p.neck,.92),socketAxis=unit(sub(p.head,neckBase),p.torsoUp);
+ const neckSocket=add(p.head,mul(socketAxis,-.042));
+ const neckTrack=t=>add(lerp(neckBase,neckSocket,t),mul(p.torsoFront,.008*Math.sin(Math.PI*t)));
  const body=[
    [fromHip(.003,-.006),.147,.099,.018],
    ...torsoSpine,
    [fromChest(-.072,.013),.151,.108,.045],[fromChest(-.012,.013),.183,.111,.035],
    [fromChest(.042,.006),.195,.098,.03],[fromChest(.076,-.002),.184,.081,.035],
    [fromChest(.109,-.008),.144,.071,.05],[fromChest(.140,-.007),.091,.058,.07],
-   [lerp(p.chest,p.neck,.92),.059,.047,.09],
-   [lerp(p.neck,p.head,.24),.049,.044,.09],
-   [lerp(p.neck,p.head,.53),.048,.044,.095],
-   [lerp(p.neck,p.head,.78),.053,.048,.045],
-   [p.head,.054,.047,.027],
+   [neckBase,.055,.044,.09],
+   [neckTrack(.27),.043,.034,.09],
+   [neckTrack(.53),.034,.028,.095],
+   [neckTrack(.80),.027,.023,.077],
+   [neckSocket,.022,.019,.068],
  ];
  // Fold crests travel on the suit's drape rather than its projected
  // screen coordinate. Under chest/hip twist, diagonal weight gathers
@@ -1354,7 +1368,7 @@ export function drawRobot(arr,state,{tri,triSurface}){
  const helmet=makeProfile('compact-cowl',cowlProfile);
  skin(headF,helmet,.122,hs.hue,hs.shadow,{
    lat:20,lon:36,finish:'ceramic',
-   zone:(y,a)=>.20*(1-smooth(-.62,-.29,y))*(.55+.45*Math.abs(Math.cos(a))),
+   zone:(y,a)=>.20*(1-smooth(-.62,-.29,y))*(.55+.45*Math.abs(Math.cos(a)))*smooth(-.03,.22,Math.sin(a)),
    glaze:{wrap:.99,lower:-.42,upper:.68,rim:[.077,.097,.113],color:[.011,.020,.030],face:screenFace(hs.face)},
  });
  function limbSkin(a,b,c,kind,style,hint,gloved=false,axialRoll=0){
