@@ -227,13 +227,36 @@ test('the lead left hand grips the butt side and the trail right pinky overlaps 
     assert.ok(along(finger.at(-1),finger[0])>.017,'finger wraps diagonally instead of forming a horizontal ring');
    }
   }
-  assert.ok(len(l.thumb.at(-1),r.palmFrame[0])<.032,'left thumb nests in the lower right palm');
+  assert.ok(along(r.thumb.at(-1),l.thumb.at(-1))>.04,'thumbs are staggered along the shaft');
+  assert.ok(l.thumb.slice(2).every(t=>radius(t)>=.019&&radius(t)<=.025),'the lead thumb follows the outside of the grip');
+  assert.ok(r.thumb.slice(2).every(t=>radius(t)>=.019&&radius(t)<=.025),'the trail thumb follows the outside of the grip');
   const overlap=swingClub==='full'?r.fingers[0]:l.fingers[3],other=swingClub==='full'?l.fingers[3]:r.fingers[0];
   const link=Math.min(...overlap.slice(2).flatMap(a=>other.slice(1).map(b=>len(a,b))));
   assert.ok(link>.008&&link<.023,'overlapping fingers meet without coincident cores');
   assert.ok(radius(overlap.at(-1))>.029,'little finger or putting index overlays instead of grips the rubber');
  }
 });
+test('thumb pads face the ball side of the shaft while fingers wrap inward',()=>{
+ const minus=(a,b)=>a.map((v,i)=>v-b[i]);
+ const reject=(v,n)=>v.map((q,i)=>q-dot(v,n)*n[i]);
+ for(const [swingClub,swingAnimation,slot] of [
+  ['full','full','driver'],['full','full','iron-7'],['full','chip','wedge-sw'],
+  ['full','bunker','wedge-sw'],['full','slice','driver'],['putt','putt','putter'],
+ ])for(const aim of [[55,103],[-45,130],[-40,-32]]){
+  const selectedClub=starterClubs.find(c=>c.slot===slot);
+  assert.ok(selectedClub,slot);
+  const p=robotPose({...scene,aim,selectedClub,swingClub,swingAnimation,swingProgress:0});
+  // Project ball-side onto the shaft's cross-section, so the assertion
+  // is independent of course heading and the club's lie.
+  const projected=reject(p.xAxis,p.handleAxis),out=projected.map(v=>v/Math.hypot(...projected));
+  for(const a of p.arms){
+   const side=point=>dot(minus(point,a.hand),out);
+   assert.ok(a.glove.thumb.slice(2).every(t=>side(t)>.014),'the visible thumb pad faces outward');
+   assert.ok(a.glove.fingers.every(f=>side(f[2])<-.009),'all four fingers curl inward');
+  }
+ }
+});
+
 test('all five selectable faces are distinct and remain mounted to the screen',()=>{
  const faces=new Set();
  for(let mood=0;mood<faceNames.length;mood++){

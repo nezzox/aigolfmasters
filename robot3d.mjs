@@ -216,43 +216,49 @@ function golfGlove(sign,isPutt,hand,axis,palm,face,{solo=0}={}){
  const heel=point(lead?-.008:.010,lead?-.035:-.029,.039-.008*solo);
  const palmBase=point(lead?-.004:.007,lead?-.016:-.014,.033-.008*solo);
  const palmCenter=point(lead?.004:-.005,-.004,.028-.007*solo);
+ // The shaft's exposed rail is on the thumbs' side at address. Wrap
+ // the other digits behind the handle without moving either wrist.
+ // The one-handed bag pickup still grips the thinner shaft conventionally.
+ const wrap=a=>a*(2*solo-1);
  const knuckles=curl(.47,-.004,.033);
  const basic=(i)=>{const y=-.029+i*.017;
    const tipRadius=i===3?.021:.020;
    return [
-     curl(.21,y-.003,.035),
-     curl(.77,y+.006,.032),
-     curl(1.40,y+.016,.025),
-     curl(2.07,y+.024,.022),
-     curl(i===0?2.54:i===3?2.67:2.79,y+.027,tipRadius),
+     curl(wrap(.21),y-.003,.035),
+     curl(wrap(.77),y+.006,.032),
+     curl(wrap(1.40),y+.016,.025),
+     curl(wrap(2.07),y+.024,.022),
+     curl(wrap(i===0?2.54:i===3?2.67:2.79),y+.027,tipRadius),
    ];
  };
  const fingers=Array.from({length:4},(_,i)=>basic(i));
- // Overlap is anchored to the other hand's actual crossing point. This
- // keeps the right little finger on the left index even when hand rolls
- // differ on a putter or the caddie is still holding the club alone.
+ // The overlap seats on the back of the other hand, leaving the two
+ // thumbs staggered along the exposed rail.
  const join=lead===isPutt,peerSign=-sign;
  if(join&&solo<.99){
    const peerPalm=twist(palm,axis,wristRoll(peerSign,isPutt)-wristRoll(sign,isPutt));
    const peerAcross=unit(cross(peerPalm,axis),face);
    const otherHand=add(hand,mul(axis,handStation(peerSign)-handStation(sign)));
    const peerStation=lead?-.029:.022;
-   const peerAngle=lead?1.40:1.17;
+   const peerAngle=wrap(lead?1.40:1.17);
    const seat=add(otherHand,add(mul(axis,peerStation+(lead?.018:.012)),add(
-     mul(peerPalm,Math.cos(peerAngle)*.039),mul(peerAcross,peerSign*Math.sin(peerAngle)*.039))));
+     mul(peerPalm,Math.cos(peerAngle)*.042),mul(peerAcross,peerSign*Math.sin(peerAngle)*.042))));
    const i=lead?3:0,base=fingers[i],hold=[
      base[0],base[1],lerp(base[1],seat,.57),
      lerp(base[1],seat,.83),seat,
    ];
    fingers[i]=base.map((p,j)=>lerp(hold[j],p,solo));
  }
- const thumb=lead?[
-   curl(-.10,-.024,.036),curl(-.66,-.004,.033),curl(-1.25,.017,.024),
-   curl(-1.96,.040,.021),curl(isPutt?-2.49:-2.69,.060,.0205),
+ const thumbRail=lead?(isPutt?1.43:.86):1.66;
+ const thumbAngles=lead?[.08,.38,.68,.87,1]:[.08,.43,.73,.92,1];
+ const thumbSteps=lead?[
+   [-.10,-.024,.036],[-.66,-.004,.033],[-1.25,.017,.024],
+   [-1.96,.040,.021],[isPutt?-2.49:-2.69,.060,.0205],
  ]:[
-   curl(-.13,-.022,.035),curl(-.72,-.009,.030),
-   curl(-1.21,.012,.024),curl(-1.28,.032,.021),curl(-1.13,.052,.020),
+   [-.13,-.022,.035],[-.72,-.009,.030],[-1.21,.012,.024],
+   [-1.28,.032,.021],[-1.13,.052,.020],
  ];
+ const thumb=thumbSteps.map(([a,y,r],j)=>curl(thumbRail*thumbAngles[j]*(1-solo)+a*solo,y,r));
  return {wrist,heel,palmBase,palmFrame:[palmCenter,palmX,palmY,palm],knuckles,fingers,thumb};
 }
 
