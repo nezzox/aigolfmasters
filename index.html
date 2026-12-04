@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-5">
+  <meta name="agm-build" content="true-courses-6">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-5">
+  <link rel="stylesheet" href="./style.css?v=true-courses-6">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./releases/true-courses-5/app.mjs"></script>
+  <script type="module" src="./releases/true-courses-6/app.mjs"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -161,7 +161,11 @@
             <span><strong>Skills</strong><small>Build your robot golfer</small></span><span class="menu-arrow" aria-hidden="true">↗</span>
           </button>
         </div>
-        <button class="menu-back" type="button" id="new-round" hidden>Start a new round</button>
+        <p id="career-status" role="status"></p>
+        <div class="menu-preview">
+          <button type="button" id="new-round" hidden>Start a new round</button>
+          <button type="button" id="new-career" aria-haspopup="dialog" aria-controls="confirm-new-career">New Career</button>
+        </div>
       </section>
       <section id="menu-panel-courses" class="menu-page menu-detail" aria-labelledby="course-library-title" hidden>
         <button class="menu-back" type="button" data-menu-back>← Main menu</button>
@@ -261,6 +265,17 @@
       <div class="player-name-actions">
         <button class="text-btn" value="cancel" autofocus>Stay in round</button>
         <button class="primary" value="leave">Leave round</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-new-career" aria-labelledby="confirm-new-career-title" aria-describedby="new-career-details">
+    <form method="dialog" class="player-name-form">
+      <h2 id="confirm-new-career-title">Start a new career?</h2>
+      <p id="new-career-details">Your Crypt, purchased clubs, skill points and saved solo rounds on every course will reset on this browser. You’ll keep your player name, sound settings and robot’s appearance.</p>
+      <div class="player-name-actions">
+        <button class="text-btn" value="cancel" autofocus>Keep current career</button>
+        <button class="primary" value="new-career">Start new career</button>
       </div>
     </form>
   </dialog>

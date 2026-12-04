@@ -305,3 +305,9 @@ dialog::backdrop{background:#10241c9e;backdrop-filter:blur(4px)}
 .update-status{position:absolute;z-index:5;right:10px;top:51px;max-width:min(330px,90vw);border-radius:8px;padding:8px;color:#edecd1;background:#183327e8;pointer-events:none;font-size:.78rem}
 .update-status:empty{display:none}
 @media(max-width:510px){#update-game span{display:none}.update-status{top:48px}}
+
+.career-intro{background:#0b1417;color:#e3efed;border-color:#587273;width:min(460px,calc(100% - 24px));overflow:hidden}
+.career-intro::backdrop{background:#0a1112f3}
+.career-intro video{display:block;width:100%;height:min(73dvh,646px);object-fit:contain;background:#0b1417}
+.career-intro footer{display:flex;justify-content:center;align-items:center;gap:12px;padding:12px;background:#102123}
+.career-intro .primary{padding:7px 15px}
