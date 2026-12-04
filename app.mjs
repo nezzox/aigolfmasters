@@ -1,6 +1,7 @@
 import {faceNames,fixedRobotModels,normalizeRobotParts,robotFaceModel,robotFaceMood} from './robot-face.mjs';
 import {mountBuildUpdate} from './build-update.mjs';
 import {localMultiplayerPrizeTotal,multiplayerPrizePool,recordMultiplayerPrize} from './multiplayer-prizes.mjs';
+import {localShotRewardTotal,recordMultiplayerShotRewards,shotTouchdownReward} from './shot-rewards.mjs';
 import {tee,pin,bounds,height,surface,currentHole,currentCourse,selectHole,holes,loadCourse,getCourse,OLD_COURSE_ID,COURSE_CATALOG} from './course.mjs';
 import {addressCamera,planningCamera,cinematicFrameDelta,ballChasePose} from './course-camera.mjs';
 import {startGameLoop} from './game-loop.mjs';
@@ -70,10 +71,10 @@ function checkpointFor(course){
  return profile&&validCheckpoint(previous,course)?previous:null;
 }
 let checkpoint=checkpointFor(soloCourse);
-let results=[],roundStarted=false,workshopOrigin='round',workshopStartsRound=false;
+let results=[],landingRewards=0,roundStarted=false,workshopOrigin='round',workshopStartsRound=false;
 let activeSwing=null,lastDistance=-1,viewMemory=null,waitingViewKey=null,offscreenSandTrails=[];
 let mpState=null,mpSelf=null,mpReplay=null,mpPlanKey='',mpBusy=false,mpOnline=false,mpJoining=false,mpSetup=null,mpError='',mpNetwork='';
-let mpResuming=false,mpSeenTurn=0,mpClockTick=-1,selectingCourse=false;
+let mpResuming=false,mpSeenTurn=0,mpClockTick=-1,mpStrokeRewards=null,selectingCourse=false;
 const inMatch=()=>Boolean(mpState&&mpState.phase!=='lobby');
 const mySkills=()=>inMatch()?mpSelf?.skills:careerSkills();
 const playerName=playerNameSetup({onName:name=>{
@@ -92,23 +93,25 @@ const courseLabel=()=>currentCourse.id===OLD_COURSE_ID?'Old Course':currentCours
 const numberLabel=()=>String(currentHole.number).padStart(2,'0');
 const money=n=>n.toLocaleString('en-GB')+' Crypt';
 const prizeStorage=()=>{try{return localStorage;}catch{return null;}};
-let observedPrizeTotal=0;
+let observedPrizeTotal=0,observedShotRewardTotal=0;
 function cash(){
- const n=Number(progressSave?.bank??read('bank',0)),baseline=progressSave?.prizeBaseline??0;
- observedPrizeTotal=localMultiplayerPrizeTotal(prizeStorage(),savePrefix,progressSave?.prizeEpoch)??baseline;
- return (Number.isFinite(n)&&n>=0?n:0)+Math.max(0,observedPrizeTotal-baseline);
+ const n=Number(progressSave?.bank??read('bank',0)),baseline=progressSave?.prizeBaseline??0,shotBaseline=progressSave?.shotRewardBaseline??0;
+ const storage=prizeStorage(),epoch=progressSave?.prizeEpoch;
+ observedPrizeTotal=localMultiplayerPrizeTotal(storage,savePrefix,epoch)??baseline;
+ observedShotRewardTotal=localShotRewardTotal(storage,savePrefix,epoch)??shotBaseline;
+ return (Number.isFinite(n)&&n>=0?n:0)+Math.max(0,observedPrizeTotal-baseline)+Math.max(0,observedShotRewardTotal-shotBaseline);
 }
 function saveCareer(round,bank=cash(),equipment=progressSave?.equipment,upgrades=progressSave?.upgrades){
  const rounds={...progressSave?.rounds},last=progressSave?.round;
  const oldId=last?.courseId??OLD_COURSE_ID;
  if(last&&!Object.hasOwn(rounds,oldId))rounds[oldId]=last;
  if(round)rounds[soloCourseId]=round;else delete rounds[soloCourseId];
- progressSave={...progressSave,bank,prizeBaseline:observedPrizeTotal,round,equipment,upgrades,rounds,introPlayed};save('career',progressSave);checkpoint=round;
+ progressSave={...progressSave,bank,prizeBaseline:observedPrizeTotal,shotRewardBaseline:observedShotRewardTotal,round,equipment,upgrades,rounds,introPlayed};save('career',progressSave);checkpoint=round;
 }
 function saveStroke(number=currentHole.number,ball=from,count=strokes,bank=cash()){
  // A scorecard can point to the next hole before it has begun. Never
  // save the last hole's wind vector on that next tee.
- const snapshot=number===currentHole.number?{weather}:{};
+ const snapshot=number===currentHole.number?{weather,landingRewards}:{landingRewards:0};
  saveCareer({courseId:soloCourseId,number,ball,count,results,length:roundLength,season,elapsed:elapsedWeatherTime(),...snapshot},bank);
 }
 function resumeRound(){
@@ -558,7 +561,7 @@ function startHole(number,saved=null){
  offscreenSandTrails=[];
  if(number!==currentHole.number||currentCourse.id!==soloCourseId){selectHole(number,soloCourseId);render?.setCourse();}
  setHoleWeather(weatherForHole(season,saved?.elapsed??elapsedWeatherTime(),currentHole.bearing,saved?.weather),!saved);
- from=[...(saved?.ball??tee)];strokes=saved?.count??0;shot=null;activeSwing=null;snapshot=null;
+ from=[...(saved?.ball??tee)];strokes=saved?.count??0;landingRewards=saved?.landingRewards??0;shot=null;activeSwing=null;snapshot=null;
  target=from.slice();
  zoomIndex=fitZoom;zoomCentre=null;ui.club.value=0;ui.curve.value=0;ui.spin.value=0;ui.pace.value=100;
  saveStroke();
@@ -822,9 +825,15 @@ function multiplayerResult(){
  ui['result-kicker'].textContent=courseLabel().toUpperCase()+' · MULTIPLAYER';
  ui.rating.textContent=mpState.finishedReason==='round_complete'?'Round complete.':'Round ended.';
  ui['result-line'].textContent=mpSelf.name+' · '+theScore.strokes+' strokes · '+scoreLabel(theScore.strokes-theScore.par);
- const credit=recordMultiplayerPrize(prizeStorage(),savePrefix,progressSave?.prizeEpoch,mpState,mpSelf.id);
- ui.purse.textContent=credit.amount?(credit.saved?'Your prize: '+money(credit.amount)+' · Balance: '+money(cash()):'Your prize: '+money(credit.amount)+' · Could not save to this browser.'):
-  'Par '+par+' · Lobby '+mpState.code;
+ const storage=prizeStorage(),epoch=progressSave?.prizeEpoch;
+ const credit=recordMultiplayerPrize(storage,savePrefix,epoch,mpState,mpSelf.id);
+ const roundId=mpState.prize?.roundId;
+ const bonuses=roundId?localShotRewardTotal(storage,savePrefix,epoch,roundId,mpSelf.id)??0:0;
+ const payout=[];
+ if(credit.amount)payout.push('Tournament prize: '+money(credit.amount)+(credit.saved?'':' (not saved)'));
+ if(bonuses)payout.push('Shot and hole bonuses: '+money(bonuses));
+ if(payout.length)payout.push('Balance: '+money(cash()));
+ ui.purse.textContent=payout.length?payout.join(' · '):'Par '+par+' · Lobby '+mpState.code;
  ui.again.firstChild.textContent='Back to multiplayer ';
  ui['main-menu'].close();enter('finished');
  if(!ui.result.open)ui.result.showModal();
@@ -835,7 +844,7 @@ function syncMultiplayer(state,id){
  if(!state||!mpSelf){
   const leaveDialog=$('confirm-leave-multiplayer');
   if(leaveDialog.open)leaveDialog.close('cancel');
-  mpState=null;mpSelf=null;mpReplay=null;mpSeenTurn=0;mpPlanKey='';
+  mpState=null;mpSelf=null;mpReplay=null;mpStrokeRewards=null;mpSeenTurn=0;mpPlanKey='';
   if(wasMatch){
    if(ui.result.open)ui.result.close();
    if(currentHole.number!==1||currentCourse.id!==soloCourseId){selectHole(1,soloCourseId);render?.setCourse();}from=[...tee];target=[...tee];activeSwing=null;shot=null;
@@ -848,6 +857,12 @@ function syncMultiplayer(state,id){
  const holeChanged=!wasMatch||currentHole.number!==state.hole||currentCourse.id!==multiplayerCourseId();
  if(holeChanged&&state.weather)setHoleWeather(state.weather,wasMatch||firstStart);
  if(holeChanged){switchMultiplayerHole(state.hole);startFly();}
+ // Apply the points as soon as the authenticated server publishes the
+ // shot, even when this golfer already acknowledged the replay.
+ if(state.phase==='replay'){
+  const awards=recordMultiplayerShotRewards(prizeStorage(),savePrefix,progressSave?.prizeEpoch,state,id,{hole:currentHole,clubById,lieAt:surface});
+  mpStrokeRewards={turn:state.turn,awards};
+ }
  const score=totalMP(mpSelf);
  ui['round-score'].textContent=score.strokes?scoreLabel(score.strokes-score.par):'—';
  ui['round-score'].title='Completed holes in this multiplayer round';
@@ -904,7 +919,7 @@ function lock(){
 function drawScorecard(final){
  const body=$('scorecard-body'),table=document.createElement('table');
  const header=table.createTHead().insertRow();
- for(const name of ['Hole','Par','Strokes','Score']){
+ for(const name of ['Hole','Par','Strokes','Score','Rewards']){
   const cell=document.createElement('th');cell.scope='col';cell.textContent=name;header.append(cell);
  }
  const rows=table.createTBody();
@@ -912,7 +927,7 @@ function drawScorecard(final){
   const result=results[number-1],row=rows.insertRow(),title=document.createElement('th');
   title.scope='row';title.textContent=number+' · '+name;row.append(title);
   row.classList.toggle('unplayed',!result);
-  for(const v of [par,result?.strokes??'–',result?scoreLabel(result.score):'–'])row.insertCell().textContent=v;
+  for(const v of [par,result?.strokes??'–',result?scoreLabel(result.score):'–',result?money(result.reward):'–'])row.insertCell().textContent=v;
  }
  body.replaceChildren(table);$('scorecard').open=final;
 }
@@ -922,18 +937,26 @@ function finish(t){
   from=r.end.slice();target=from.slice();activeSwing=null;
   enter('waiting',t);
   ui['scene-title'].textContent=mpReplay.player.name;
-  ui['scene-detail'].textContent={holed:'Holed',water:'Water · 1 penalty stroke',out:'Out of bounds · 1 penalty stroke',stopped:'Ball at rest'}[r.result]??'Shot complete';
+  const detail={holed:'Holed',water:'Water · 1 penalty stroke',out:'Out of bounds · 1 penalty stroke',stopped:'Ball at rest'}[r.result]??'Shot complete';
+  const awards=r.playerId===mpSelf.id&&mpStrokeRewards?.turn===mpReplay.turn?mpStrokeRewards.awards:[];
+  ui['scene-detail'].textContent=[detail,...awards.map(b=>b.label+': +'+money(b.amount)+(b.saved?'':' (not saved)'))].join(' · ');
   mpReplay.at=t+730;return;
  }
  const end=shot.end.slice(),outcome=shot.result,carry=distance(shotStart,shot.landing);
+ const touchdown=shotTouchdownReward(shot,activeSwing?.selectedClub,shotStart,surface);
+ const landingCredit=touchdown?.amount??0;
+ landingRewards+=landingCredit;
+ // Update bank and checkpoint together. Refreshing after this save
+ // resumes from the next lie without replaying or re-paying this stroke.
+ const strokeBank=cash()+landingCredit;
  if(outcome==='holed'){
   from=end;
   enter('finished',t);
-  const result=holeResult(currentHole,strokes);
+  const result=holeResult(currentHole,strokes,landingRewards);
   results.push(result);
   drawRoundScore();
   const total=roundTotal(results),final=results.length===roundLength;
-  const bank=cash()+result.reward;
+  const bank=strokeBank+result.reward-result.landingRewards;
   if(final)saveCareer(null,bank);
   else saveStroke(currentHole.number+1,[...soloCourse.holes[currentHole.number].tee],0,bank);
   ui['result-kicker'].textContent=courseLabel().toUpperCase()+(final?' · ROUND COMPLETE':' · HOLE '+numberLabel());
@@ -942,7 +965,8 @@ function finish(t){
    ?total.strokes+' strokes · Par '+total.par+' · '+scoreLabel(total.score)
    :strokes+(strokes===1?' stroke':' strokes')+' · Par '+result.par+' · Round '+scoreLabel(total.score);
   drawScorecard(final);
-  ui.purse.textContent=(final?'Round prize: '+money(total.reward):'Hole prize: '+money(result.reward))+' · Balance: '+money(bank);
+  const breakdown='Score bonus: '+money(result.reward-result.landingRewards)+' · Landing bonuses: '+money(result.landingRewards);
+  ui.purse.textContent=(final?'Round rewards: '+money(total.reward)+' · Last hole: ':'Hole rewards: '+money(result.reward)+' · ')+breakdown+' · Balance: '+money(bank);
   ui.again.firstChild.textContent=final?'Play round again ':'Continue to hole '+(currentHole.number+1)+' ';
   ui['scene-title'].textContent='Holed';
   ui['scene-detail'].textContent='Hole '+currentHole.number+' complete';
@@ -951,10 +975,11 @@ function finish(t){
   from=end;
   const penalty=outcome==='water'||outcome==='out';
   if(penalty)strokes++;
-  saveStroke();
+  saveStroke(currentHole.number,from,strokes,strokeBank);
   enter('plan',t);
   ui['scene-title'].textContent=outcome==='water'?'Water · 1 penalty stroke':outcome==='out'?'Out of bounds · 1 penalty stroke':lieNames[surface(...from)];
-  ui['scene-detail'].textContent=(penalty?'Play from the position shown on the map.':activeSwing.type==='putt'?'Putt finished '+distance(from,pin).toFixed(2)+' m from the cup.':'Carry: '+carry.toFixed(1)+' m. Plan your next shot.');
+  const detail=penalty?'Play from the position shown on the map.':activeSwing.type==='putt'?'Putt finished '+distance(from,pin).toFixed(2)+' m from the cup.':'Carry: '+carry.toFixed(1)+' m. Plan your next shot.';
+  ui['scene-detail'].textContent=detail+(touchdown?' · '+touchdown.label+': +'+money(landingCredit):'');
   chooseAtBall();
  }
 }

@@ -12,7 +12,7 @@ test('two different holes keep independent scores and add to the round total',()
 
 test('par and score presentation do not assume every hole has par four',()=>{
  const ace=holeResult({number:3,name:'Test',par:3},1);
- assert.deepEqual([ace.rating,ace.reward,ace.score],['Hole in one',500,-2]);
+ assert.deepEqual([ace.rating,ace.reward,ace.score],['Hole in one',400,-2]);
  assert.deepEqual([scoreLabel(0),scoreLabel(2),scoreLabel(-1)],['E','+2','−1']);
 });
 
@@ -26,5 +26,26 @@ test('round selector has all four lengths and a resume checkpoint preserves play
  assert.equal(validCheckpoint({...saved,number:17},holes),false);
  assert.equal(validCheckpoint({...saved,length:9},holes),false);
  assert.equal(validCheckpoint({...saved,results:[...results.slice(0,16),{...results.at(-1),score:99}]},holes),false);
- assert.deepEqual(roundTotal([...results,holeResult(holes[17],4)]),{strokes:73,par:72,score:1,reward:2575});
+ assert.deepEqual(roundTotal([...results,holeResult(holes[17],4)]),{strokes:73,par:72,score:1,reward:2600});
+});
+
+test('legacy rounds keep already-paid scores and mixed old/new results validate without repricing',()=>{
+ const holes=Array.from({length:6},(_,i)=>({number:i+1,name:'Hole '+(i+1),par:4,bounds:[-50,50,-15,390]}));
+ const old=(index,strokes,reward)=>{const {landingRewards,...result}=holeResult(holes[index],strokes);return {...result,reward};};
+ const results=[old(0,4,175),old(1,2,500),old(2,1,750),holeResult(holes[3],4,75)];
+ const saved={number:5,length:6,ball:[10,23],count:1,results,season:52,elapsed:1542,landingRewards:25};
+ assert.equal(validCheckpoint(saved,holes),true);
+ assert.equal(roundTotal(results).reward,1700);
+ assert.equal(validCheckpoint({...saved,landingRewards:100},holes),false);
+ assert.equal(validCheckpoint({...saved,landingRewards:1},holes),false);
+ assert.equal(validCheckpoint({...saved,results:[...results.slice(0,3),{...results[3],reward:200}]},holes),false);
+ assert.equal(validCheckpoint({...saved,results:[...results.slice(0,3),{...results[3],landingRewards:225}]},holes),false);
+});
+
+test('scoring bonuses add to, rather than replace, placement rewards',()=>{
+ const h={number:1,name:'Five',par:5};
+ assert.deepEqual([6,5,4,3,2,1].map(strokes=>holeResult(h,strokes).reward),[0,200,300,400,500,600]);
+ const result=holeResult(h,4,125);
+ assert.equal(result.landingRewards,125);
+ assert.equal(result.reward,425);
 });
