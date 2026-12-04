@@ -39,8 +39,11 @@ export function ballRotationTrack(frames,spin=0,radius=.055){
   const dx=frame.x-prev.x,dz=frame.z-prev.z,step=Math.hypot(dx,dz);
   if(step<.00001||frame.phase==='cup'||frame.phase==='rest'){track.push(q);continue;}
   const roll=frame.phase==='roll'||prev.phase==='roll'&&frame.phase!=='air'&&frame.phase!=='bounce';
-  // Limit visible spin of the dimple pattern to avoid temporal aliasing.
-  const theta=roll?Math.min(1.05,step/radius):-(.27+spin*.0015)*Math.min(1,step/.04);
+  // Rotate by the travelled distance during a putt or slowing roll. At
+  // faster speeds keep it below half a turn per sample to avoid apparent
+  // backward rotation from temporal aliasing of the dimple pattern.
+  const rise=(frame.y??0)-(prev.y??0);
+  const theta=roll?Math.min(2.7,Math.hypot(step,rise)/radius):-(.27+spin*.0015)*Math.min(1,step/.04);
   const x=dz/step*Math.sin(theta*.5),z=-dx/step*Math.sin(theta*.5),w=Math.cos(theta*.5);
   const [a,b,c,d]=q;
   track.push(normalize([w*a+x*d-z*b,w*b+z*a-x*c,w*c+x*b+z*d,w*d-x*a-z*c]));

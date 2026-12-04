@@ -209,7 +209,7 @@ export function planner(canvas){
    }
    if(enabled&&hasAim){
      const landing=tx(target);
-     if(shot){
+     if(shot&&!putting){
        ctx.strokeStyle=instrument.trace;ctx.lineWidth=1.45;ctx.setLineDash([4,3]);ctx.beginPath();
        ctx.moveTo(...tx(from));
        const landingFrame=shot.frames.findIndex(f=>f.phase==='contact');
@@ -227,6 +227,15 @@ export function planner(canvas){
      if(!putting&&reach*scale>24)dot(pathPoint(from,target,curve,.5),5,instrument.aim,instrument.board);
      if(putting){
       ctx.strokeStyle=instrument.aim;ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(landing[0]-4,landing[1]);ctx.lineTo(landing[0]+4,landing[1]);ctx.moveTo(landing[0],landing[1]-4);ctx.lineTo(landing[0],landing[1]+4);ctx.stroke();
+      if(shot?.frames.length>1){
+       ctx.save();ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(...tx(from));
+       const end=shot.frames.length-1,skip=Math.max(1,Math.floor(end/85));
+       for(let i=skip;i<end;i+=skip){const f=shot.frames[i];ctx.lineTo(...tx([f.x,f.z]));}
+       const last=shot.frames[end];ctx.lineTo(...tx([last.x,last.z]));
+       ctx.setLineDash([4,3]);ctx.lineWidth=3.8;ctx.strokeStyle=instrument.board;ctx.stroke();
+       ctx.lineWidth=1.9;ctx.strokeStyle=instrument.trace;ctx.stroke();ctx.restore();
+       if(shot.result==='stopped')dot(shot.end,3.8,instrument.trace,instrument.board);
+      }
      }else{
       dot(target,6.6,instrument.aim,instrument.board);
       ctx.beginPath();

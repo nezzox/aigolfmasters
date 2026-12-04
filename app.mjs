@@ -4,13 +4,13 @@ import {localMultiplayerPrizeTotal,multiplayerPrizePool,recordMultiplayerPrize} 
 import {tee,pin,bounds,height,surface,currentHole,currentCourse,selectHole,holes,loadCourse,getCourse,OLD_COURSE_ID,COURSE_CATALOG} from './course.mjs';
 import {addressCamera,planningCamera,cinematicFrameDelta,ballChasePose} from './course-camera.mjs';
 import {greenPaletteRamp} from './green-relief.mjs';
-import {skillNames,validBuild,maxCarry,clubLieProfile,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
+import {skillNames,validBuild,maxCarry,clubLieProfile,limitTarget,pathPoint,simulate,shotTimelineIndex,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
 import {view3d} from './view3d.mjs?v=bag2';
 import {starterClubs,starterBag,clubBrands,shopClubs,clubById,starterClubIndex,normalizeBag,clubSummary} from './equipment.mjs';
 import {forecastShot} from './shot-forecast.mjs';
 import {robotStudio} from './robot-studio.mjs';
 import {planner,cupMarkerPosition,panMapCentre,zoomMapCentre} from './planner.mjs?v=mapzoom1';
-import {SWING_IMPACT,SWING_SIDE,CLUB_PICKUP_MS,swingAnimation,bagCameraFocus,bagFacing} from './robot3d.mjs?v=bag2';
+import {SWING_IMPACT,SWING_SIDE,CLUB_PICKUP_MS,swingAnimation,bagCameraFocus,bagFacing,defaultRobotColors} from './robot3d.mjs?v=bag2';
 import {createGolfAudio,robotMotionCues} from './audio.mjs';
 import {ballRotationTrack,interpolatedBallRotation,STILL_BALL} from './ball3d.mjs';
 
@@ -42,7 +42,7 @@ const cl=(n,a,b)=>Math.max(a,Math.min(n,b)), distance=(a,b)=>Math.hypot(a[0]-b[0
 const lieNames={tee:'Tee',fairway:'Fairway',green:'Green',rough:'Rough',heavy:'Deep rough',sand:'Bunker',gravel:'Path / hardpan',water:'Water',out:'Out of bounds'};
 const skillLabels={power:'Power',control:'Control',curve:'Curve',spin:'Spin'};
 const partLabels=['Head','Arms','Torso','Legs'];
-const defaultParts=fixedRobotModels.map((model,i)=>({model,color:['#dfded6','#e4e6e1','#e6e4dc','#d6dbd8'][i]}));
+const defaultParts=fixedRobotModels.map((model,i)=>({model,color:defaultRobotColors[i]}));
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(savePrefix+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem(savePrefix+key,JSON.stringify(value));}catch{/* private mode */}};
 let profile=read('player',null);
@@ -381,7 +381,7 @@ function showMapWind({speed,angle,direction}){
  mapWind.setAttribute('aria-label',label);
  mapWind.title=label;
 }
-const greenGradeKey=$('green-grade-key');
+const greenGradeKey=$('green-grade-key'),restLegendLabel=$('rest-legend-label');
 greenGradeKey.style.setProperty('--green-ramp',greenPaletteRamp);
 function rangeUpdate(){
  const isPlan=phase==='plan',canSpin=Boolean(club().loft);
@@ -403,7 +403,8 @@ function rangeUpdate(){
  ui['zoom-in'].disabled=zoomIndex===zoomLevels.length-1;
  ui['zoom-value'].value=zoomLevels[zoomIndex]+'×';
  ui['aim-legend'].textContent=canSpin?'Aim point':'Putt aim';
- ui['rest-legend'].hidden=!canSpin||!snapshot?.preview;
+ ui['rest-legend'].hidden=!snapshot?.preview;
+ restLegendLabel.textContent=canSpin?'Estimated rest':'Estimated roll';
  greenGradeKey.hidden=!greenMap();
  ui['green-read'].textContent=greenMap()?'Darker turf is higher. Closer contours mean a steeper slope.':'Select a line on the map and adjust the pace.';
  ui.map.setAttribute('aria-label',greenMap()?'Green contour map. Darker is higher. CUP marks the hole or points to it off the map. Click or tap to aim. Use arrow keys to fine-tune or scroll to zoom. Right-drag to pan.':'Course map. Click or tap to aim. Use the arrow keys to fine-tune or scroll to zoom. Right-drag to pan.');
@@ -428,12 +429,12 @@ function rangeUpdate(){
    ?'Driver from the turf: much less carry and control. Try a fairway wood or iron.'
    :'This club is a poor fit for this lie. Try more loft.';
  ui['aim-hint'].textContent=hasAim
-   ?(canSpin?'Solid: your aim. Dashed: estimated flight and rollout.':'Read the contours and set your pace.')
+   ?(canSpin?'Solid: your aim. Dashed: estimated flight and rollout.':'Gold: your aim. Blue dashed: estimated roll with slope and pace.')
    :(canSpin?'Choose where to aim on the map.':'Choose an aim point on the green.');
  const estimate=snapshot?.preview;
  ui.yards.textContent=!hasAim?'No aim set':canSpin
    ?'Aim '+reach.toFixed(1)+' m'+(estimate?' · carry ≈ '+distance(from,estimate.landing).toFixed(1)+' m':'')
-   :'Putt '+reach.toFixed(2)+' m';
+   :'Putt '+reach.toFixed(2)+' m'+(estimate?.result==='stopped'?' · est. '+distance(estimate.end,pin).toFixed(2)+' m to cup':'');
  ui.lie.textContent=lieNames[surface(...from)]+' · to the pin '+distance(from,pin).toLocaleString('en-GB',{maximumFractionDigits:1})+' m';
  ui.strokes.textContent=strokes;
 }
@@ -455,7 +456,7 @@ function updateMap(){
  }
  if(otherBalls.length)ui.map.setAttribute('aria-describedby',key.id);
  else ui.map.removeAttribute('aria-describedby');
- const badges=plan.draw({from,target,max:max(),curve:curve(),shot:putting?null:snapshot?.preview,hasAim:distance(from,target)>=minStroke(),enabled:true,green,putting,
+ const badges=plan.draw({from,target,max:max(),curve:curve(),shot:snapshot?.preview,hasAim:distance(from,target)>=minStroke(),enabled:true,green,putting,
    zoomLevel:zoomLevels[zoomIndex],centre:zoomCentre,panning:Boolean(mapPan),otherBalls});
  const w=ui.map.width,h=ui.map.height;
  const [cx,cy]=plan.tx(pin),cup=green?cupMarkerPosition(cx,cy,w,h):{x:cx,y:cy};
@@ -467,7 +468,9 @@ function updateMap(){
 }
 function adjust(raw=target,edit=true){
  target=limitTarget(from,raw,max());
- if(mySkills()&&phase==='plan')snapshot=club().loft&&distance(from,target)>=minStroke()?{preview:simulate({from,target,club:club(),curve:curve(),spin:spin(),skills:mySkills(),weather,liePenalty:newLieRules()})}:null;
+ const skills=mySkills();
+ snapshot=skills&&phase==='plan'&&distance(from,target)>=minStroke()?
+  {preview:simulate({from,target,club:club(),curve:curve(),spin:spin(),pace:pace(),skills,weather,liePenalty:newLieRules()})}:null;
  rangeUpdate();updateMap();queueForecast(edit);
 }
 function chooseAtBall(){
@@ -965,7 +968,7 @@ function update(now){
    enter('flight',activeSwing.start+SWING_IMPACT*activeSwing.duration);
    audio.shot(swingClub);
   }
-  if(phase==='flight'&&(playbackTime-phaseTime)/1000*MOTION_FPS>shot.frames.length+26){
+  if(phase==='flight'&&(playbackTime-phaseTime)/1000*MOTION_FPS>(shot.frames.at(-1)?.time??shot.frames.length-1)+26){
    sandTrail={frames:shot.frames,index:shot.frames.length-1};
    finish(now);
   }
@@ -999,7 +1002,8 @@ function update(now){
  let b={x:robot[0],z:robot[1],y:height(...robot)+MOTION_BALL_RADIUS},rotation=STILL_BALL,fly=false;
  if(waitingClub)swingClub=waitingClub.loft?'full':'putt';
  if(phase==='flight'){
-  const f=Math.max(0,(playbackTime-phaseTime)/1000*MOTION_FPS);
+  const elapsed=Math.max(0,(playbackTime-phaseTime)/1000*MOTION_FPS);
+  const f=shotTimelineIndex(shot.frames,elapsed);
   const i=Math.min(shot.frames.length-1,Math.floor(f)),next=shot.frames[Math.min(i+1,shot.frames.length-1)],first=shot.frames[i],k=cl(f-i,0,1);
   sandTrail={frames:shot.frames,index:i};
   b={x:first.x+(next.x-first.x)*k,y:first.y+(next.y-first.y)*k,z:first.z+(next.z-first.z)*k};
@@ -1008,7 +1012,7 @@ function update(now){
   rotation=interpolatedBallRotation(activeSwing.rotation,i,k);
   const side=addressCamera(robot,a,shot.frames[0].y,progress,innerWidth<=700,SWING_SIDE);
   const isPutt=swingClub==='putt',remaining=shot.frames.length-i;
-  const chase=ballChasePose(shot.frames,f,b,activeSwing.heading??side.along,cameraDt,height,isPutt,SWING_SIDE);
+  const chase=ballChasePose(shot.frames,elapsed,b,activeSwing.heading??side.along,cameraDt,height,isPutt,SWING_SIDE,shotTimelineIndex);
   activeSwing.heading=chase.heading;
   const sinceImpact=Math.max(0,playbackTime-phaseTime);
   // Ease both position and gaze into the chase with a gentle head start

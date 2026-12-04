@@ -79,9 +79,10 @@ const sampleHeight=(frames,t)=>{
 // Follow the physical ball for framing, but guide the rig with a wider
 // tangent and a soft vertical rail. Small bounces and low-speed reversals
 // never change the facing by an instant half-turn.
-export function ballChasePose(frames,t,ball,heading,dt,ground,putt=false,side=1){
- const at=Math.min(frames.length-1,Math.floor(t));
- const before=frames[Math.max(0,at-8)],after=frames[Math.min(frames.length-1,at+9)];
+export function ballChasePose(frames,t,ball,heading,dt,ground,putt=false,side=1,toIndex=null){
+ const at=Math.min(frames.length-1,Math.floor(toIndex?toIndex(frames,t):t));
+ const indexAt=offset=>Math.floor(clamp(toIndex?toIndex(frames,t+offset):t+offset,0,frames.length-1));
+ const before=frames[indexAt(-8)],after=frames[indexAt(9)];
  const vx=after.x-before.x,vz=after.z-before.z,speed=Math.hypot(vx,vz);
  let [dx,dz]=heading;
  if(speed>(putt?.045:.15)&&frames[at].phase!=='cup'){
@@ -93,7 +94,8 @@ export function ballChasePose(frames,t,ball,heading,dt,ground,putt=false,side=1)
    [dx,dz]=[dx*cos-dz*sin,dx*sin+dz*cos];
   }
  }
- const h=(sampleHeight(frames,t-6)+2*sampleHeight(frames,t-3)+4*ball.y+2*sampleHeight(frames,t+3)+sampleHeight(frames,t+6))/10;
+ const h0=offset=>sampleHeight(frames,toIndex?toIndex(frames,t+offset):t+offset);
+ const h=(h0(-6)+2*h0(-3)+4*ball.y+2*h0(3)+h0(6))/10;
  const y=ball.y+clamp(h-ball.y,-.32,.32),groundY=ground(ball.x,ball.z);
  const air=smooth((y-groundY-.13)/6),trail=putt?2.45:5.25+2.35*air,flank=putt?.64:.91;
  const x=ball.x-dx*trail+side*dz*flank,z=ball.z-dz*trail-side*dx*flank;

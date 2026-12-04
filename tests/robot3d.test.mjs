@@ -417,3 +417,24 @@ test('sway never overrides the caddie pickup, swing/putt replay or workshop',()=
  assert.equal(green.showClub,false);
  assert.equal(green.relaxedHands,true);
 });
+
+test('the portrait face and slim shell read as one humanoid in the workshop',()=>{
+ const state={...scene,studio:true,parts:scene.parts.map(part=>({...part,color:'#ecf0f3'}))};
+ const pose=robotPose(state),headLocal=point=>point.map((v,i)=>v-pose.head[i]);
+ const glass=[],paint=[],dark=[];
+ drawRobot([],state,{triSurface:(unused,c,finish,ps)=>{
+  if(finish==='lacquer'&&c.every(v=>v<.04)&&ps.every(p=>len(p,pose.head)<.20))glass.push(...ps);
+  if(finish==='ceramic'&&c.every(v=>v>.78))paint.push(...ps);
+  if(finish==='ceramic'&&c.every(v=>v<.30)&&ps.every(p=>len(p,pose.hip)<.19))dark.push(...ps);
+ }});
+ const dimensions=(samples,axis)=>{
+   const values=samples.map(p=>dot(headLocal(p),axis));
+   return Math.max(...values)-Math.min(...values);
+ };
+ assert.ok(glass.length>700&&dark.length>230);
+ const h=dimensions(glass,pose.headUp),w=dimensions(glass,pose.headSide);
+ assert.ok(h>.210&&w<.165&&h/w>1.45,'the display is a tall single cowl, not a wide helmet');
+ for(const p of [pose.neck,...pose.legs.map(l=>l.ankle)]){
+   assert.ok(paint.some(v=>len(v,p)<.068),'the painted shell reaches from neck and ankles into their joints');
+ }
+});

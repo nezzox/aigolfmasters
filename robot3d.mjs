@@ -1,6 +1,6 @@
 import {height,surface,tee,pin} from './course.mjs';
 import {bagSlots,starterClubs,clubBrands} from './equipment.mjs';
-import {screenFace,fixedRobotModels,robotFaceModel,robotFaceMood} from './robot-face.mjs';
+import {screenFace,robotFaceModel,robotFaceMood} from './robot-face.mjs';
 
 export const SWING_IMPACT=.67;
 export const CLUB_PICKUP_MS=2800;
@@ -638,8 +638,8 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
  const [hipDepth,chestDepth,shoulderPitch,headCounter]=isPutt?[0,0,.29*stroke,0]:balance(t);
  const hipLine=vec(turn(hipYaw)),chestLine=vec(turn(chestYaw));
  const swingDepth=({draw:-.050,hook:-.090,fade:.020,slice:.030}[swingAnimation]??0)*smooth(.15,.43,t)*(1-smooth(.53,.66,t));
- const hip=studio?at(-.77,.91,0):at(-.825+hipDepth+swingDepth*.43,.874+hipY,hipZ);
- const chest=studio?at(-.76,1.395,0):at(-.630+chestDepth+swingDepth,1.348+chestY,chestZ);
+ const hip=studio?at(-.784,.925,0):at(-.825+hipDepth+swingDepth*.43,.874+hipY,hipZ);
+ const chest=studio?at(-.77,1.413,0):at(-.630+chestDepth+swingDepth,1.348+chestY,chestZ);
  const torsoUp=unit(sub(chest,hip)),hipFront=unit(cross(up,hipLine),xAxis);
  // Pelvis pitch and side bend counter the shoulder tilt. Lead-leg
  // extension lets the belt rise just before the rib cage unwinds.
@@ -673,7 +673,7 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
    // then trade places after release instead of moving as a rigid crossbar.
    const glide=sign===1?.021*carry-.014*crossOver:-.012*carry+.027*crossOver;
    let sb=add(chest,add(mul(torsoSide,sign*(.205-.007*carry)),add(mul(torsoUp,.019+.009*carry),mul(torsoFront,glide))));
-   const hand=studio?at(-.661,.735,sign*.268):add(grip,mul(handleAxis,handStation(sign)));
+   const hand=studio?at(-.666,.758,sign*.247):add(grip,mul(handleAxis,handStation(sign)));
    const palm=studio?xAxis:twist(handleSide,handleAxis,wristRoll(sign,isPutt));
    const glove=studio?null:golfGlove(sign,isPutt,hand,handleAxis,palm,clubFace);
    const wrist=glove?.wrist??hand;
@@ -700,7 +700,7 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
    const bend=isPutt||studio?downHint:vec(armSwivelTrack(swingName,selectedClub,shaftLength)[sign===1?0:1](t,local));
    const elbow=joint(sb,wrist,bend,.350,.346);
    arms.push({shoulder:sb,elbow,hand,wrist,palm,glove});
-   const toe=at(studio?-.688:-.674,0,(studio?.189:stance)*sign);
+   const toe=at(studio?-.688:-.674,0,(studio?.134:stance)*sign);
    toe[1]=footGround(toe[0],toe[2])+.055;
    const lift=sign===1||isPutt||studio?0:bodyScale*(.224*smooth(.593,.865,t)-.014*smooth(.899,1,t));
    const roll=sign===1||isPutt||studio?0:.548*smooth(.624,.935,t);
@@ -720,51 +720,16 @@ const armorBase=[.150,.176,.183],seal=[.075,.089,.092],metal=[.56,.63,.64],darkM
 const glow=[.34,.66,.82];
 const mix=(a,b,t)=>lerp(a,b,t);
 const hex=(s,fallback)=>/^#[0-9a-f]{6}$/i.test(s??'')?s.slice(1).match(/../g).map(x=>parseInt(x,16)/255):fallback;
-const defaults=['#dfded6','#e4e6e1','#e6e4dc','#d6dbd8'];
+export const defaultRobotColors=Object.freeze(['#e9edf0','#e8ebee','#ecf0f3','#e5e9ec']);
 const keys=['head','arms','torso','legs'];
-// Profile rings from lower tip to upper tip. Values on each row describe
-// width, depth and forward sweep at three stations on a closed contour.
-// Ten chassis and five sculpted finishes preserve the 50 saved indices.
-const helmetProfiles=[
- [[.056,.080,.012],[.111,.108,.003],[.091,.084,-.014]], // pilot
- [[.087,.076,.008],[.132,.107,-.008],[.102,.085,-.021]], // wide blade
- [[.049,.074,.021],[.085,.102,.018],[.084,.093,-.012]], // narrow crown
- [[.084,.129,.026],[.105,.122,.009],[.092,.075,-.036]], // swept wedge
- [[.068,.104,.047],[.114,.122,.016],[.071,.103,-.021]], // prow
- [[.077,.065,.018],[.151,.092,-.016],[.102,.074,-.042]], // low halo
- [[.068,.065,.007],[.106,.108,.009],[.118,.111,.008]], // high dome
- [[.064,.099,.009],[.094,.130,-.008],[.073,.099,-.044]], // saddle
- [[.049,.066,.025],[.108,.109,.013],[.126,.106,-.030]], // cowl
- [[.098,.080,.007],[.115,.107,-.005],[.103,.100,-.020]], // aero
-];
-const helmetHeight=[.132,.108,.15,.117,.127,.108,.145,.119,.133,.137];
-const chestProfiles=[
- [[.108,.085,.014],[.178,.113,.016],[.169,.094,.023]],
- [[.094,.100,.021],[.141,.135,.030],[.185,.070,.007]],
- [[.151,.079,.014],[.168,.101,.017],[.122,.086,.005]],
- [[.087,.094,.007],[.165,.098,.019],[.193,.094,.030]],
- [[.119,.053,.015],[.153,.103,.038],[.145,.136,.021]],
- [[.092,.085,.028],[.187,.086,.013],[.127,.111,.005]],
- [[.121,.097,.012],[.132,.109,.022],[.137,.109,.018]],
- [[.158,.131,.020],[.142,.106,.019],[.140,.075,.016]],
- [[.103,.119,.024],[.169,.087,.014],[.177,.078,-.004]],
- [[.080,.117,.021],[.155,.109,.011],[.179,.083,.013]],
-];
-const trims=[
- // width distribution low-to-high, depth factors, forward bias, squareness
- [[1,1,1],[1,1,1],[0,0,0],.93], // seamless
- [[.79,.94,1.15],[1.16,.94,.85],[.014,.012,-.007],.81], // flare
- [[1.14,.91,.85],[.91,1.10,1.14],[-.007,.008,.013],1.04], // tear
- [[.94,1.12,.91],[1.05,.86,1.10],[-.004,-.012,.013],.76], // blade
- [[1.12,.96,1.06],[.87,1.15,1.06],[.008,.024,-.009],.87], // keel
-];
+// The single humanoid cowl uses an oval, tall face instead of a wide
+// helmet. Nearly upright sides keep the glass oblong at normal distances.
+const cowlProfile=[[.061,.069,.009],[.074,.089,.009],[.075,.076,-.008]];
 const profileCache=new Map();
-function makeProfile(name,id,trim,rows){
- const key=name+':'+id+':'+trim;
+function makeProfile(name,rows){
+ const key=name;
  if(profileCache.has(key))return profileCache.get(key);
- const [wf,df,offset,power]=trims[trim];
- const middle=rows.map(([w,d,z],i)=>[w*wf[i],d*df[i],z+offset[i]]);
- const [a,b,c]=middle;
+ const [a,b,c]=rows;
  const dims=[[0,0,a[2]],[a[0]*.63,a[1]*.70,a[2]],a,b,c,
    [c[0]*.67,c[1]*.70,c[2]],[0,0,c[2]]];
  // Cosine-spaced stations taper into pole caps instead of snapping at
@@ -782,7 +747,7 @@ function makeProfile(name,id,trim,rows){
    return a.map((v,k)=>(2*t3-3*t2+1)*v+(t3-2*t2+t)*m*(b[k]-p[k])
      +(-2*t3+3*t2)*b[k]+(t3-t2)*n*(q[k]-v));
  }
- const exponent=(x)=>Math.sign(x)*Math.abs(x)**power;
+ const exponent=(x)=>Math.sign(x)*Math.abs(x)**.80;
  const point=(y,a)=>{
    const [w,d,z]=section(y);
    return [Math.max(0,w)*exponent(Math.cos(a)),y,z+Math.max(0,d)*exponent(Math.sin(a))];
@@ -811,9 +776,9 @@ function loftMesh(profile,radius,lat,lon){
 }
 function style(parts,i){
  const p=Array.isArray(parts)?parts[i]:parts?.[keys[i]];
- const id=fixedRobotModels[i],face=i===0?robotFaceModel(robotFaceMood(Number(p?.model))):null;
- const hue=hex(p?.color,hex(defaults[i]));
- return {face,profile:id%10,trim:Math.floor(id/10),hue,sheen:mix(hue,[.88,.94,.96],.36),shadow:mix(hue,seal,.62)};
+ const face=i===0?robotFaceModel(robotFaceMood(Number(p?.model))):null;
+ const hue=hex(p?.color,hex(defaultRobotColors[i]));
+ return {face,hue,shadow:mix(hue,seal,.62)};
 }
 
 // Component templates are shared by all poses; the per-frame work is only
@@ -1004,17 +969,17 @@ export function drawRobot(arr,state,{tri,triSurface}){
    }
    if(glaze){
      const surface=(x,v,lift=.004)=>{
-       const edge=Math.abs(x)**3,lo=glaze.lower+.32*edge,hi=glaze.upper-.34*edge;
+       const edge=Math.abs(x)**4,lo=glaze.lower+.26*edge,hi=glaze.upper-.26*edge;
        return place(sample(lo+(hi-lo)*(v+1)*.5,Math.PI/2+glaze.wrap*x),lift);
      };
-     const rows=Array.from({length:25},(_,i)=>Array.from({length:11},(_,j)=>surface(i/12-1,j/5-1)));
-     for(let i=1;i<rows.length;i++)for(let j=1;j<11;j++){
+     const rows=Array.from({length:27},(_,i)=>Array.from({length:15},(_,j)=>surface(i/13-1,j/7-1)));
+     for(let i=1;i<rows.length;i++)for(let j=1;j<15;j++){
        const a=rows[i-1],b=rows[i];
-       const bezel=i===1||i===24||j===1||j===10;
+       const bezel=i===1||i===26||j===1||j===14;
        quadSmooth(bezel?glaze.rim:glaze.color,'lacquer',a[j-1],a[j],b[j],b[j-1]);
      }
      for(const stroke of glaze.face.strokes){
-       const rows=stroke.map(pair=>pair.map(([x,v])=>surface(x,v,.0058)));
+       const rows=stroke.map(pair=>pair.map(([x,v])=>surface(x*.85,v*.68+.01,.0058)));
        for(let i=1;i<rows.length;i++){
          const a=rows[i-1],b=rows[i];
          quadSmooth(glaze.face.color,'emissive',a[0],a[1],b[1],b[0]);
@@ -1026,7 +991,18 @@ export function drawRobot(arr,state,{tri,triSurface}){
  // A skin runs over the joint itself rather than ending each shell at a
  // sphere. Transport the same ring through the bend, and derive normals
  // across adjacent sections so even joint highlights are continuous.
- function flowingSkin(rows,color,shadow,{facets=16,hint=p.torsoSide,finish='ceramic'}={}){
+ function flowingSkin(rows,color,shadow,{facets=16,hint=p.torsoSide,finish='ceramic',material,badge,subdivide=1}={}){
+   if(subdivide>1){
+     const positions=rows;
+     rows=positions.flatMap((row,i)=>{
+       if(i===positions.length-1)return [row];
+       const next=positions[i+1];
+       return Array.from({length:subdivide},(_,v)=>{
+         const s=v/subdivide;
+         return [lerp(row[0],next[0],s),...row.slice(1).map((w,j)=>w+(next[j+1]-w)*s)];
+       });
+     });
+   }
    const tangents=rows.map(([o],i)=>unit(sub(rows[Math.min(rows.length-1,i+1)][0],rows[Math.max(0,i-1)][0]),p.torsoUp));
    let x=unit(reject(hint,tangents[0]),unit(cross(tangents[0],p.f),p.xAxis));
    const rings=rows.map(([o,width,depth],i)=>{
@@ -1035,7 +1011,7 @@ export function drawRobot(arr,state,{tri,triSurface}){
      const z=unit(cross(v,x),p.torsoFront);
      return Array.from({length:facets},(_,j)=>{
        const a=j*2*Math.PI/facets,c=Math.cos(a),q=Math.sin(a);
-       return {p:add(o,add(mul(x,c*width),mul(z,q*depth))),n:unit(add(mul(x,c/width),mul(z,q/depth)))};
+       return {p:add(o,add(mul(x,c*width),mul(z,q*depth))),n:unit(add(mul(x,c/width),mul(z,q/depth))),radial:add(mul(x,c),mul(z,q))};
      });
    });
    for(let i=0;i<rings.length;i++)for(let j=0;j<facets;j++){
@@ -1044,10 +1020,27 @@ export function drawRobot(arr,state,{tri,triSurface}){
      if(dot(a.n,n)>.19)a.n=n;
    }
    for(let i=1;i<rings.length;i++)for(let j=0;j<facets;j++){
-     const k=(j+1)%facets,a=rings[i-1],b=rings[i];
+     const k=(j+1)%facets,l=(j+facets-1)%facets,a=rings[i-1],b=rings[i];
      const seam=(rows[i-1][3]+rows[i][3])*.5;
      const tone=seam*(.72+.28*Math.sin((j+.5)*2*Math.PI/facets)**2);
-     quadSmooth(mix(color,shadow,tone),finish,a[j],a[k],b[k],b[j]);
+     const [pigment,surface]=material?.((i-.5)/subdivide,unit(add(a[j].radial,a[k].radial)),tone)??[mix(color,shadow,tone),finish];
+     quadSmooth(pigment,surface,a[j],a[k],b[k],b[j]);
+     if(badge&&i===Math.floor((badge.row-.40)*subdivide)+1&&[k,l].every(q=>dot(a[j].radial,badge.front)>=dot(a[q].radial,badge.front))){
+       // Raised by less than two millimetres, following the fairing itself.
+       for(const off of [-2,-1,0,1]){
+         const u=(off+facets+j)%facets,v=(u+1)%facets;
+         const mark=(h,t,lift=.0017)=>{
+           const n=unit(lerp(lerp(a[u].n,a[v].n,h),lerp(b[u].n,b[v].n,h),t));
+           return {p:add(lerp(lerp(a[u].p,a[v].p,h),lerp(b[u].p,b[v].p,h),t),mul(n,lift)),n};
+         };
+         const start=off===-2?.90:0,end=off===1?.10:1;
+         for(let q=0;q<2;q++){
+           const m=start+(end-start)*q/2,n=start+(end-start)*(q+1)/2;
+           quadSmooth(obsidian,'lacquer',mark(m,.23,.0008),mark(n,.23,.0008),mark(n,.86,.0008),mark(m,.86,.0008));
+           quadSmooth(badge.color,'emissive',mark(m,.36),mark(n,.36),mark(n,.72),mark(m,.72));
+         }
+       }
+     }
    }
  }
  function panel(frame,pos,sz,c,ch=.28,finish='metal'){
@@ -1057,112 +1050,86 @@ export function drawRobot(arr,state,{tri,triSurface}){
    for(let i=1;i<points.length;i++)stem(points[i-1],points[i],r,r,color,5,finish,false);
  }
  const carbon=[.042,.057,.070],obsidian=[.025,.038,.057],alloy=[.65,.74,.79],porcelain=mix(ts.hue,[.88,.94,.96],.12);
- const torsoF=[p.chest,p.torsoSide,p.torsoUp,p.torsoFront],pelvisSide=unit(reject(p.hipLine,p.pelvisUp),p.hipLine),pelvisF=[p.hip,pelvisSide,p.pelvisUp,unit(cross(p.pelvisUp,pelvisSide),p.hipFront)];
- bubble(pelvisF,[0,-.015,.002],[.166,.114,.107],mix(porcelain,ts.shadow,.32),9,18,.80,'ceramic');
- const waistNodes=p.spine.map(([o],i)=>[o,[.136,.122,.115,.115,.123,.142][i],
-   [.088,.082,.077,.079,.084,.093][i],[.26,.39,.45,.43,.33,.15][i]]);
- // The smooth belt-to-chest fairing flexes with the torso. Seams are
- // inset by material rather than separating the armor into floating plates.
- flowingSkin([
-   [add(p.hip,mul(p.pelvisUp,-.051)),.112,.084,.18],
-   ...waistNodes,[add(p.chest,mul(p.torsoUp,-.065)),.148,.096,.10],
- ],porcelain,ts.shadow,{hint:pelvisSide,facets:20});
- const torsoHeight=[.199,.204,.185,.210,.193,.196,.207,.185,.213,.194][ts.profile];
- const torso=makeProfile('torso',ts.profile,ts.trim,chestProfiles[ts.profile]);
- const chestSurface=skin(torsoF,torso,torsoHeight,porcelain,ts.shadow,{
-   lat:13+ts.profile%4,lon:24+2*ts.trim,
-   zone:(y,a)=>{
-     const front=Math.sin(a);
-     const threshold=ts.trim===0?Math.min(-.67-front,.36-y):
-       ts.trim===1?.34+Math.max(0,y)*.20-Math.abs(front):
-       ts.trim===2?-.37+front*.23-y:
-       ts.trim===3?-.39+y*.42-front:
-       Math.min(front-.74,.30-Math.abs(y));
-     return smooth(-.09,.22,threshold)*.93;
-   },
- });
- // Split ceramic fascia with dark panel gaps that follow the actual
- // chest loft, plus an inset status bar across the collar.
- function inlay(frame,sample,points,half,color,finish='rubber',lift=.003){
-   const zero=[[0,0,0],...frame.slice(1)];
-   const at=(y,a)=>{
-     const {p,n}=sample(y,a);
-     return {p:offset(frame,...add(p,mul(n,lift))),n:offset(zero,...n)};
-   };
-   const rows=points.map(([y,a])=>[at(y-half,a),at(y+half,a)]);
-   for(let i=1;i<rows.length;i++){
-     const [a,b]=rows[i-1], [c,d]=rows[i];
-     quadSmooth(color,finish,a,b,d,c);
-   }
- }
- const fascia=(radius,curve,base)=>Array.from({length:19},(_,i)=>{
-   const u=i/9-1;return [base+curve*u*u,Math.PI/2+radius*u];
- });
- inlay(torsoF,chestSurface,fascia(1.09,.28,-.43),.014,carbon);
- inlay(torsoF,chestSurface,fascia(.91,.18,.51),.019,carbon);
- inlay(torsoF,chestSurface,fascia(.32,.08,.51),.010,glow,'emissive',.0048);
- const backJoint=Array.from({length:15},(_,i)=>{
-   const u=i/7-1;
-   return [-.53+.15*u*u,-Math.PI/2+.92*u];
- });
- inlay(torsoF,chestSurface,backJoint,.017,carbon,'rubber',.0018);
- flowingSkin([
-   [lerp(p.chest,p.neck,.43),.089,.072,.16],
-   [lerp(p.chest,p.neck,.76),.081,.067,.25],
-   [p.neck,.058,.048,.58],
-   [lerp(p.neck,p.head,.34),.049,.043,.65],
-   [lerp(p.neck,p.head,.72),.063,.052,.28],
-   [p.head,.070,.060,.16],
- ],porcelain,mix(ts.shadow,carbon,.32),{hint:p.torsoSide});
+ const pelvisSide=unit(reject(p.hipLine,p.pelvisUp),p.hipLine);
+ const chassis=mix([.029,.038,.049],ts.shadow,.14),graySeal=mix(chassis,porcelain,.21);
+ const fromHip=(h,f=0)=>add(p.hip,add(mul(p.pelvisUp,h),mul(p.hipFront,f)));
 
- const headF=[p.head,p.headSide,p.headUp,p.gaze];
- const hp=hs.profile,helmet=makeProfile('head',hp,hs.trim,helmetProfiles[hp]);
- const crown=helmetHeight[hp]*[1,.92,1.08,.94,1.05][hs.trim];
- const visor=[1.11,1.26,.98,1.15,.98,1.36,1.11,1.00,1.24,1.25][hp]+[-.04,.04,.12,-.03,.00][hs.trim];
- const glass=[.023,.031,.042],rim=mix(glass,alloy,.51);
- const helmetSurface=skin(headF,helmet,crown,hs.hue,hs.shadow,{
-   lat:18+hs.profile%4,lon:32+2*hs.trim,finish:'ceramic',
-   zone:(y,a)=>{
-     const front=Math.sin(a);
-     const threshold=hs.trim===1?y-.68:
-       hs.trim===2?Math.min(-front-.28,-y-.18):
-       hs.trim===3?Math.min(.24-Math.abs(front),y+.10):
-       hs.trim===4?Math.min(.16-front,front+.43,y+.36,.49-y):-1;
-     return smooth(-.08,.22,threshold);
-   },
-   glaze:{wrap:visor,lower:-.76,upper:.71,rim,color:glass,face:screenFace(hs.face)},
+ // Sculpt and skin an unbroken taper from the hip insert through the
+ // chest and shoulders to the collar. The ribcage follows the six moving
+ // spine frames, so the white shell flexes instead of separating.
+ const torsoSpine=p.spine.map(([o],i)=>{
+   const w=[.122,.111,.103,.106,.114,.139][i],d=[.088,.086,.084,.085,.092,.098][i];
+   return [o,w,d,.065];
  });
- // Side modules are partly recessed rather than bolted on to the front.
- for(const sign of [-1,1]){
-   const ear=helmetSurface(-.05,sign<0?Math.PI:0);
-   const anchor=offset(headF,...ear.p),axis=mul(p.headSide,sign);
-   const at=d=>add(anchor,mul(axis,d));
-   stem(at(-.011),at(.012),.044,.044,carbon,20,'rubber');
-   stem(at(.010),at(.025),.040,.033,alloy,24);
-   stem(at(.024),at(.029),.025,.024,hs.shadow,20,'lacquer');
- }
+ const fromChest=(h,f=0)=>add(p.chest,add(mul(p.torsoUp,h),mul(p.torsoFront,f)));
+ const body=[
+   [fromHip(-.133,-.012),.008,.014,0],[fromHip(-.109,-.012),.073,.066,0],
+   [fromHip(-.065,-.010),.132,.092,0],[fromHip(-.017,-.004),.147,.099,.02],
+   ...torsoSpine,
+   [fromChest(-.072,.013),.151,.108,.045],[fromChest(-.012,.013),.183,.111,.035],
+   [fromChest(.042,.006),.195,.098,.03],[fromChest(.076,-.002),.184,.081,.035],
+   [fromChest(.109,-.008),.144,.071,.05],[fromChest(.140,-.007),.091,.058,.07],
+   [lerp(p.chest,p.neck,.92),.059,.047,.09],
+   [lerp(p.neck,p.head,.24),.049,.044,.09],
+   [lerp(p.neck,p.head,.53),.048,.044,.095],
+   [lerp(p.neck,p.head,.78),.053,.048,.045],
+   [p.head,.054,.047,.027],
+ ];
+ flowingSkin(body,porcelain,ts.shadow,{hint:pelvisSide,facets:36,subdivide:2,badge:{row:12,front:p.torsoFront,color:glow},
+   material:(station,radial,tone)=>{
+     const y=station-3,front=dot(radial,p.torsoFront);
+     const upper=smooth(5.15,7.35,y+front*.37);
+     const sideBound=.79+.08*Math.abs(y-4.1);
+     const shield=smooth(.04,.18,front-sideBound)*smooth(2.40,3.55,y)*(1-smooth(5.65,6.65,y));
+     const gasket=smooth(-.04,.05,front-sideBound)*smooth(2.05,3.10,y)*(1-smooth(5.95,6.75,y));
+     const dark=mix(chassis,graySeal,gasket*(1-upper));
+     const chest=mix(porcelain,ts.shadow,tone);
+     const abdominalInsert=mix(chest,graySeal,.34);
+     return [mix(mix(dark,abdominalInsert,shield),chest,upper),'ceramic'];
+   }
+ });
+ const headF=[p.head,p.headSide,p.headUp,p.gaze];
+ const helmet=makeProfile('cowl',cowlProfile);
+ skin(headF,helmet,.148,hs.hue,hs.shadow,{
+   lat:20,lon:36,finish:'ceramic',
+   zone:(y,a)=>.10*smooth(.28,.92,-Math.sin(a))*(1-smooth(.64,.93,y)),
+   glaze:{wrap:1.42,lower:-.91,upper:.94,rim:[.087,.110,.132],color:[.010,.018,.030],face:screenFace(hs.face)},
+ });
  function limbSkin(a,b,c,kind,style,hint){
    const bend=dot(unit(sub(b,a)),unit(sub(c,b))),flex=smooth(-.93,.42,bend);
    const upper=t=>lerp(a,b,t),lower=t=>lerp(b,c,t);
    // Smooth the corner but tighten the inner elbow on larger flexions so
    // the surface stays inside the previous sleeve clearance envelope.
    const corner=t=>lerp(lerp(upper(.87),b,t),lerp(b,lower(.14),t),t);
-   const leg=kind==='leg',size=leg?1.27:1;
-   const start=leg?.100:.070;
+   const leg=kind==='leg',size=leg?1.14:.91;
+   const start=leg?.088:.079;
    const rows=[
-     [upper(-.16),start*.49,start*.48,.30],[upper(.03),start,start*.90,.17],
-     [upper(.22),.073*size,.064*size,0],[upper(.50),.063*size,.056*size,.02],
-     [upper(.76),.053*size,.046*size,.06],[corner(0),.046*size,.041*size,.17],
-     [corner(.38),(.034+.010*flex)*size,(.028+.013*flex)*size,.33],
-     [corner(.63),(.033+.011*flex)*size,(.028+.012*flex)*size,.38],
-     [corner(1),.044*size,.040*size,.20],[lower(.27),.054*size,.048*size,.03],
-     [lower(.49),.050*size,.044*size,.02],[lower(.73),.041*size,.037*size,.08],
-     [lower(.91),.030*size,.029*size,.22],[lower(1.09),.023*size,.023*size,.47],
+     [upper(-.16),start*.53,start*.47,.11],[upper(.04),start,start*.90,.02],
+     [upper(.22),.073*size,.064*size,0],[upper(.50),.060*size,.056*size,.011],
+     [upper(.76),.051*size,.044*size,.023],[corner(0),.044*size,.041*size,.058],
+     [corner(.38),(.034+.010*flex)*size,(.028+.013*flex)*size,.08],
+     [corner(.63),(.033+.011*flex)*size,(.028+.012*flex)*size,.09],
+     [corner(1),.044*size,.039*size,.053],[lower(.27),.059*size,.047*size,.011],
+     [lower(.49),.050*size,.041*size,.018],[lower(.73),.035*size,.031*size,.030],
+     [lower(.91),.026*size,.023*size,.05],[lower(1.11),.024*size,.022*size,.07],
    ];
-   flowingSkin(rows,style.hue,mix(style.shadow,armorBase,.27),{hint});
+   const rear=unit(reject(p.xAxis,unit(sub(c,b))),p.torsoFront),inner=mul(p.hipLine,-Math.sign(dot(sub(a,p.hip),p.hipLine)));
+   flowingSkin(rows,style.hue,style.shadow,{hint,facets:16,
+     material:(station,radial,tone)=>{
+       const back=-dot(radial,rear),fold=station>4.5&&station<8.5;
+       const calf=leg&&station>7.5&&station<11.5&&dot(radial,inner)>.6;
+       // Behind each joint a small flex insert absorbs deformation;
+       // the visible white plating stays uninterrupted across the front.
+       const crease=fold?smooth(leg?.58:.78,.90,back)*smooth(4.5,6.2,station)*(1-smooth(6.7,8.5,station)):0;
+       const inset=calf?smooth(.22,.64,back)*smooth(7.5,8.8,station)*(1-smooth(10.3,11.5,station)):0;
+       const ratio=Math.max(crease,inset);
+       const seam=leg&&station>5.5&&station<6.5&&back>-.44?.09:0;
+       return [mix(mix(style.hue,style.shadow,tone+seam),mix(chassis,style.shadow,.20),ratio),ratio>.68?'rubber':'ceramic'];
+     }
+   });
  }
  const trimArm=mix(as.hue,alloy,.39),handArmor=mix(trimArm,[.83,.87,.86],.46),fingerPads=mix(trimArm,seal,.62);
- const legShell=ls.hue,lightBoot=mix(ls.hue,alloy,.21);
+ const legShell=ls.hue,lightBoot=mix(ls.hue,[.88,.94,.96],.12);
  for(let i=0;i<2;i++){
    const a=p.arms[i], sign=i===0?1:-1;
    const upper=unit(sub(a.elbow,a.shoulder)),fore=unit(sub(a.wrist,a.elbow));
@@ -1183,7 +1150,7 @@ export function drawRobot(arr,state,{tri,triSurface}){
        }
      }
      traced(thumb,.0088,handArmor);
-   }else if(p.relaxedHands){
+   }else if(p.relaxedHands||state.studio){
      const down=unit(add(mul(up,-1),add(mul(p.torsoFront,.20),mul(p.torsoSide,sign*.15))));
      const axis=unit(sub(a.wrist,a.elbow),down),reach=unit(lerp(axis,down,.39),down);
      const across=unit(reject(mul(p.torsoFront,.81),reach),p.torsoSide);
@@ -1215,20 +1182,19 @@ export function drawRobot(arr,state,{tri,triSurface}){
        .map(k=>offset(handF,...k));
      traced(thumb,.0075,trimArm);
    }
-   const leg=p.legs[i],legRoot=add(leg.hip,add(mul(p.hipLine,-sign*.019),mul(p.pelvisUp,.025)));
+   const leg=p.legs[i],legRoot=add(leg.hip,add(mul(p.hipLine,-sign*.019),mul(p.pelvisUp,.034)));
    limbSkin(legRoot,leg.knee,leg.ankle,'leg',ls,p.hipLine);
    const shoe=lerp(leg.heel,leg.toe,.52),shoeF=unit(sub(leg.toe,leg.heel));
    const shoeS=unit(cross(shoeF,up),p.f),shoeUp=unit(cross(shoeS,shoeF),up);
    const foot=[shoe,shoeS,shoeUp,shoeF];
-   const w=[.064,.068,.060,.066,.059,.062,.069,.061,.069,.063][ls.profile];
-   const shape=[.81,.70,.99,.76,.94][ls.trim];
-   bubble(foot,[0,-.025,-.010],[w,.030,.129],seal,8,16,.65,'rubber');
-   bubble(foot,[0,.018,-.003],[w*.97,.049,.128],legShell,11,18,shape,'ceramic');
+   const w=.051,shape=.82;
+   bubble(foot,[0,-.026,-.009],[w,.030,.125],chassis,9,20,.65,'rubber');
+   bubble(foot,[0,.012,-.018],[w*.93,.053,.113],legShell,11,22,shape,'ceramic');
    // The loaded toe plate remains horizontal as the trail heel leaves grass.
    const toeF=unit(reject(shoeF,up),p.xAxis), toeSide=unit(cross(toeF,up),p.f);
    const toeFrame=[leg.toe,toeSide,up,toeF];
-   bubble(toeFrame,[0,-.028,.011],[w*.94,.024,.051],seal,7,14,.64,'rubber');
-   bubble(toeFrame,[0,.009,.006],[w*.91,.026,.057],lightBoot,8,15,shape,'ceramic');
+   bubble(toeFrame,[0,-.027,.011],[w*.85,.025,.048],chassis,8,18,.66,'rubber');
+   bubble(toeFrame,[0,.007,-.001],[w*.86,.024,.051],lightBoot,9,18,shape,'ceramic');
  }
  if(state.studio)return;
  function shapeClub(rig,club,compact=false){

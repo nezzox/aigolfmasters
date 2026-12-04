@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tee,pin,height,surface} from '../course.mjs';
-import {MOTION_FPS,MOTION_BALL_RADIUS,clubs,simulate} from '../golf.mjs';
+import {readFile} from 'node:fs/promises';
+import {tee,pin,height,surface,loadCourse,selectHole} from '../course.mjs';
+import {starterClubs} from '../equipment.mjs';
+import {MOTION_FPS,MOTION_BALL_RADIUS,clubs,simulate,shotTimelineIndex} from '../golf.mjs';
 
 const skills={power:20,control:15,curve:10,spin:5}, calm={side:0,tail:0,wet:0};
 const play=(opts={})=>simulate({from:tee,target:[0,175],club:clubs[0],spin:0,curve:0,skills,weather:calm,...opts});
 const gap=f=>f.y-height(f.x,f.z)-MOTION_BALL_RADIUS;
-const planSpeed=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)*MOTION_FPS;
+const planSpeed=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)*MOTION_FPS/Math.abs(a.time-b.time);
 const impacts=s=>s.events.filter(e=>e.kind==='impact');
 
 test('dry strike has decaying hops and the ball never tunnels into dry fields',()=>{
@@ -78,4 +80,64 @@ test('a centered green putt at slightly eager pace can drop, not a blasted or of
  assert(centered.events.find(e=>e.kind==='cup').speed>1.45);
  assert.notEqual(play({from,target:[pin[0],pin[1]+2.4],club}).result,'holed');
  assert.notEqual(play({from,target:[pin[0]+.18,pin[1]+1.85],club}).result,'holed');
+});
+
+test('sub-frame contact keeps speed continuous in the actual replay timeline',()=>{
+ const s=play({spin:-100}),hits=impacts(s);
+ assert(hits.length>=3);
+ assert(s.frames.every((f,i)=>i===0?f.time===0:f.time>s.frames[i-1].time&&f.time<=s.frames[i-1].time+1));
+ const fractional=hits.slice(1).map(h=>h.frame).filter(i=>s.frames[i].time-s.frames[i-1].time<.4);
+ assert(fractional.length>=1);
+ for(const i of fractional){
+   const f=s.frames[i],before=s.frames[i-1],after=s.frames[i+1];
+   const p=planSpeed(before,f),q=planSpeed(f,after);
+   assert(p>q&&q>1,'braking survives interpolation through a short touchdown tick');
+   assert.equal(shotTimelineIndex(s.frames,f.time),i);
+   assert(Math.abs(shotTimelineIndex(s.frames,(f.time+before.time)*.5)-(i-.5))<1e-10);
+ }
+ assert.equal(shotTimelineIndex(s.frames,s.frames.at(-1).time+5),s.frames.length-1);
+ assert.equal(shotTimelineIndex([{}, {}, {}],1.6),1.6,'archived untimed frames still use their original indices');
+});
+
+test('a steep pitch checks with a low first hop; a driver skips longer on firm fairway',()=>{
+ const from=[pin[0],pin[1]-45],target=pin,club=clubs[2];
+ const pitch=play({from,target,club}),bite=play({from,target,club,spin:100}),drive=play();
+ const peak=s=>Math.max(...s.frames.filter(f=>f.phase==='bounce').map(gap));
+ const run=s=>Math.hypot(s.end[0]-s.landing[0],s.end[1]-s.landing[1]);
+ assert.equal(impacts(pitch)[0].surface,'green');
+ assert(peak(pitch)>.1&&peak(pitch)<.36);
+ assert(peak(drive)>peak(pitch)+.12&&peak(drive)<.88);
+ assert(run(pitch)>.8&&run(pitch)<6);
+ assert(run(bite)<run(pitch)-1);
+ assert(run(drive)>18&&run(drive)<32);
+});
+
+test('a direct zero-motion request stays at the ball without creating a bounce',()=>{
+ for(const club of [clubs[0],clubs.at(-1)]){
+  const from=[pin[0]+2,pin[1]+1],s=play({from,target:from,club});
+  assert.equal(s.result,'stopped');
+  assert.deepEqual(s.end,from);
+  assert.deepEqual(s.landing,from);
+  assert.deepEqual(s.events,[]);
+  assert.equal(s.frames.length,2);
+  assert(s.frames.every(f=>f.x===from[0]&&f.z===from[1]));
+ }
+});
+
+test('Valderrama 8: clipping the stepped tee on the way up cannot re-launch a driver',async()=>{
+ const id='valderrama';
+ await loadCourse(id,{fetchFile:async url=>({ok:true,json:async()=>JSON.parse(await readFile(url,'utf8'))})});
+ try{
+   selectHole(8,id);
+   const from=[...tee],target=[2,10+(pin[1]-10)*.67];
+   const s=simulate({from,target,club:starterClubs[0],
+     skills:{power:13,control:13,curve:12,spin:12},weather:{side:1.6,tail:-1,wet:.6},
+     seed:8,spin:-50,curve:0});
+   const first=impacts(s)[0];
+   assert.equal(first.surface,'tee');
+   assert(s.frames[first.frame].time<5);
+   assert(Math.hypot(s.landing[0]-from[0],s.landing[1]-from[1])<4);
+   assert(!s.frames.slice(first.frame+1).some(f=>f.phase==='bounce'));
+   assert(Math.hypot(s.end[0]-s.landing[0],s.end[1]-s.landing[1])<20);
+ }finally{selectHole(1);}
 });

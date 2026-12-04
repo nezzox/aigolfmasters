@@ -38,3 +38,11 @@ test('putt paint rolls forward, stays unit length and freezes at rest',()=>{
  assert.deepEqual(track[2],track[3]);
  assert(Math.abs(Math.hypot(...interpolatedBallRotation(track,1,.43))-1)<1e-12);
 });
+
+test('a medium-speed roll rotates by the real distance, without a premature spin clamp',()=>{
+ const radius=.02135,step=radius*2.1;
+ const track=ballRotationTrack([{x:0,z:0,phase:'roll'},{x:0,z:step,phase:'roll'}],0,radius);
+ assert(Math.abs(2*Math.acos(track[1][3])-2.1)<1e-12);
+ const midway=interpolatedBallRotation(track,0,.5);
+ assert(Math.abs(2*Math.acos(midway[3])-1.05)<1e-12);
+});

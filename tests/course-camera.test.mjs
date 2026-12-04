@@ -70,3 +70,19 @@ test('a sustained sub-2 Hz renderer still completes the replay instead of spendi
  for(let i=0;i<9;i++)cinematicFrameDelta(clock,t+=990);
  assert.equal(cinematicFrameDelta(clock,t+=995),995);
 });
+
+test('extra contact samples do not move the ball camera look-ahead in time',()=>{
+ const regular=Array.from({length:32},(_,i)=>({x:i*.02,y:i*.003,z:i*.13,time:i,phase:'roll'}));
+ const middle={x:.31,y:.0465,z:2.015,time:15.5,phase:'contact'};
+ const extra=[...regular.slice(0,16),middle,...regular.slice(16)];
+ const lookup=(frames,t)=>{
+  if(t<=0)return 0;
+  if(t>=frames.at(-1).time)return frames.length-1;
+  const j=frames.findIndex(f=>f.time>t),prev=frames[j-1];
+  return j-1+(t-prev.time)/(frames[j].time-prev.time);
+ };
+ const sample={x:.36,y:.054,z:2.34};
+ const old=ballChasePose(regular,18,sample,[0,1],16,()=>0,false,1);
+ const current=ballChasePose(extra,18,sample,[0,1],16,()=>0,false,1,lookup);
+ assert.deepEqual(current,old);
+});
