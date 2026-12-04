@@ -16,7 +16,7 @@ for(const swingClub of ['full','putt']){
   for(let i=0;i<=200;i++){
    const p=robotPose({...scene,swingClub,swingProgress:i/200});
    near(len(p.grip,p.clubHead),p.shaftLength);
-   near(len(p.arms[0].hand,p.arms[1].hand),.073);
+   near(len(p.arms[0].hand,p.arms[1].hand),.063);
    for(const a of p.arms){
     near(len(a.shoulder,a.elbow),.350);
     near(len(a.elbow,a.wrist),.346);
@@ -55,6 +55,23 @@ test('clubface stays orthogonal and turns without snapping through the whole swi
   assert.ok(dot(impact.clubFace,impact.f)>.998);
  }
 });
+test('right-handed stance is across the ball while takeaway and follow-through keep the shot direction',()=>{
+ for(const aim of [[-20,110],[90,-4],[-25,-9]]){
+  const at=(swingProgress,swingClub)=>robotPose({...scene,aim,swingProgress,swingClub});
+  for(const swingClub of ['full','putt']){
+   const address=at(0,swingClub),back=at(.49,swingClub),hit=at(SWING_IMPACT,swingClub),through=at(.86,swingClub);
+   const fromBall=p=>[p[0]-scene.robot[0],0,p[2]-scene.robot[1]];
+   const opposite=[address.f[2],0,-address.f[0]];
+   for(const foot of address.legs)assert.ok(dot(fromBall(foot.toe),opposite)>.64);
+   assert.ok(dot(fromBall(address.chest),opposite)>.55);
+   assert.ok(dot(fromBall(back.grip),address.f)<dot(fromBall(address.grip),address.f)-.13);
+   assert.ok(dot(fromBall(through.grip),address.f)>dot(fromBall(hit.grip),address.f)+.15);
+   near(dot(fromBall(hit.clubHead),opposite),0);
+   assert.ok(dot(hit.clubFace,address.f)>.998,'strike continues down the intended line');
+   assert.ok(dot(address.arms[0].shoulder.map((v,i)=>v-address.arms[1].shoulder[i]),address.f)>.35);
+  }
+ }
+});
 test('preload shifts weight before takeaway and momentum settles after release',()=>{
  const at=t=>robotPose({...scene,swingProgress:t});
  const address=at(0),press=at(.057),takeaway=at(.22),wrap=at(.90),hold=at(1);
@@ -80,8 +97,8 @@ test('strike does not reset body velocity or jerk hands and club across the ball
   if(previous)assert.ok(len(previous.clubFace,p.clubFace)<.040);
   p.arms.forEach((a,i)=>{
     near(dot(a.palm,p.handleAxis),0);
-    near(dot(a.wrist.map((v,j)=>v-a.hand[j]),a.palm),.042);
-    near(dot(a.wrist.map((v,j)=>v-a.hand[j]),p.handleAxis),i===0?-.017:.012);
+    near(dot(a.wrist.map((v,j)=>v-a.hand[j]),a.palm),.044);
+    near(dot(a.wrist.map((v,j)=>v-a.hand[j]),p.handleAxis),i===0?-.032:-.021);
   });
   previous=p;
  }
@@ -197,6 +214,35 @@ test('hands center on the rendered club shaft, not a second invisible axis',()=>
   }
   const tip=p.shaftTip.map((v,j)=>v-p.grip[j]);
   near(dot(tip,p.handleAxis),len(p.grip,p.shaftTip));
+ }
+});
+test('full swing sets a right-handed overlapping grip; putting reverses the overlap',()=>{
+ const minus=(a,b)=>a.map((v,i)=>v-b[i]);
+ const distanceToAxis=(v,axis)=>{
+   const y=dot(v,axis);
+   return Math.hypot(...v.map((q,j)=>q-y*axis[j]));
+ };
+ for(const swingClub of ['full','putt'])for(let i=0;i<=200;i++){
+  const p=robotPose({...scene,swingClub,swingProgress:i/200});
+  const [lead,trail]=p.arms,[l,r]=[lead.glove,trail.glove];
+  const along=(a,b)=>dot(minus(a,b),p.handleAxis);
+  assert.ok(along(trail.hand,lead.hand)>.06,'left hand above right hand');
+  assert.ok(dot(lead.palm,trail.palm)<-.79,'palms face each other');
+  for(const a of p.arms){
+   assert.ok(along(a.glove.thumb.at(-1),a.glove.thumb[0])>.06,'thumb lies down grip');
+   assert.ok(along(a.wrist,a.hand)<-.02,'wrist enters from butt end');
+   for(const [j,finger] of a.glove.fingers.entries()){
+    if(swingClub==='full'&&a===trail&&j===0)continue;
+    assert.ok(distanceToAxis(minus(finger.at(-1),p.grip),p.handleAxis)<.022,'fingers curl onto handle');
+    assert.ok(along(finger.at(-1),finger[0])>.017,'finger wraps diagonally instead of forming a horizontal ring');
+   }
+  }
+  const fingersNear=Math.min(...r.fingers[0].slice(2).flatMap(a=>l.fingers[3].slice(1).map(b=>len(a,b))));
+  assert.ok(fingersNear>.008&&fingersNear<.018,'linking fingers meet without coincident cores');
+  const [palmCenter]=r.palmFrame;
+  assert.ok(len(l.thumb.at(-1),palmCenter)<.032,'lead thumb sits at the trailing palm');
+  const pinkyRadius=distanceToAxis(minus(r.fingers[0].at(-1),p.grip),p.handleAxis);
+  assert.ok(swingClub==='full'?pinkyRadius>.03:pinkyRadius<.022,'the full-swing pinky overlaps rather than grips');
  }
 });
 test('the only status light is seated in its chest mount',()=>{

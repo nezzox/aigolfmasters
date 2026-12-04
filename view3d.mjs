@@ -1,6 +1,6 @@
 import {height,surface,bounds,pin,tee,currentHole} from './course.mjs';
 import {MOTION_BALL_RADIUS,CUP_RADIUS} from './golf.mjs';
-import {drawRobot} from './robot3d.mjs';
+import {drawRobot} from './robot3d.mjs?v=grip1';
 import {ballSphere,visibleBallRadius,STILL_BALL} from './ball3d.mjs';
 import {createAntialias} from './antialias.mjs';
 import {makeResolutionController} from './render-resolution.mjs';

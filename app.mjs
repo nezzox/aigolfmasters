@@ -1,9 +1,9 @@
 import {tee,pin,height,surface,currentHole,selectHole,holes} from './course.mjs';
 import {clubs,skillNames,validBuild,maxCarry,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs';
-import {view3d} from './view3d.mjs';
+import {view3d} from './view3d.mjs?v=grip1';
 import {robotStudio} from './robot-studio.mjs';
 import {planner} from './planner.mjs';
-import {SWING_IMPACT} from './robot3d.mjs';
+import {SWING_IMPACT,SWING_SIDE} from './robot3d.mjs?v=grip1';
 import {createGolfAudio} from './audio.mjs';
 import {ballRotationTrack,interpolatedBallRotation,STILL_BALL} from './ball3d.mjs';
 
@@ -530,7 +530,7 @@ const mix3=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const grounded=p=>p==='roll'||p==='contact'||p==='rest';
 function addressCamera(robot,aim,ballY,t=0,planning=false){
  const dx=aim[0]-robot[0],dz=aim[1]-robot[1],d=Math.hypot(dx,dz)||1;
- const along=[dx/d,dz/d],across=[dz/d,-dx/d];
+ const along=[dx/d,dz/d],across=[SWING_SIDE*dz/d,-SWING_SIDE*dx/d];
  const wide=innerWidth>700;
  const orbit=smooth(t)*.38;
  const top=smooth((t-.12)/.28)*(1-smooth((t-.46)/.33));
@@ -564,7 +564,7 @@ function update(now){
  }
  if(phase==='fly'&&now-phaseTime>=9200)ready(now);
  if(phase==='waiting'&&mpReplay?.at<=now)watchNext();
- let progress=0,swingClub='full';
+ let progress=0,swingClub=club().name==='Putter'?'putt':'full';
  if(activeSwing&&(phase==='swing'||phase==='flight')){
   progress=cl((now-activeSwing.start)/activeSwing.duration,0,1);
   swingClub=activeSwing.type;
@@ -597,7 +597,7 @@ function update(now){
    const length=Math.hypot(targetX,targetZ)||1;
    [dx,dz]=activeSwing.heading=[targetX/length,targetZ/length];
   }
-  const cx=dz,cz=-dx;
+  const cx=SWING_SIDE*dz,cz=-SWING_SIDE*dx;
   const ground=height(b.x,b.z),air=smooth((b.y-ground-.13)/6);
   const trail=isPutt?2.45:5.25+2.35*air, flank=isPutt?1.95:2.28;
   const x=b.x-dx*trail+cx*flank,z=b.z-dz*trail+cz*flank;

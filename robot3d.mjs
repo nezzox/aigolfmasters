@@ -1,6 +1,7 @@
 import {height} from './course.mjs';
 
 export const SWING_IMPACT=.67;
+export const SWING_SIDE=-1; // Mirror gameplay stance and swing camera; studio is unchanged.
 const EPS=1e-7;
 const up=[0,1,0];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -137,7 +138,73 @@ function clubTrack(keys){
 }
 const driverTrack=clubTrack(full),putterTrack=clubTrack(putt);
 
-export function robotPose({robot,aim,swingProgress=0,swingClub='full',studio=false,groundHeight=height}){
+// One club-space Vardon grip: the shaft crosses each hand diagonally,
+// and the right pinky rides over the left index instead of making a second fist.
+function golfGlove(sign,isPutt,hand,axis,palm,face){
+ const lead=sign===1, across=unit(cross(palm,axis),face);
+ const point=(x,y,r)=>add(hand,add(mul(across,x),add(mul(axis,y),mul(palm,r))));
+ const curl=(a,y,r)=>point(sign*Math.sin(a)*r,y,Math.cos(a)*r);
+ const cant=lead?.30:-.25;
+ const palmY=unit(add(axis,mul(across,cant)));
+ const palmX=unit(cross(palm,palmY),across);
+ const wrist=point(lead?-.010:.012,lead?-.032:-.021,.044);
+ const palmBase=point(lead?-.006:.008,lead?-.015:-.012,.032);
+ const gripRadius=.016;
+ const fingers=Array.from({length:4},(_,i)=>{
+   const y=-.024+i*.015;
+   if(!isPutt&&!lead&&i===0){
+     return [curl(.03,y,.037),curl(.54,y-.006,.036),
+       curl(1.05,y-.016,.034),curl(1.48,y-.020,.036),curl(1.85,y-.016,.041)];
+   }
+   const leadIndex=lead&&i===3, trailIndex=!lead&&i===3;
+   const angle=trailIndex?2.12:2.52-(i===0?.14:0);
+   const lengthwise=lead?.021:.017;
+   const reverseOverlap=isPutt&&leadIndex;
+   return [
+     curl(.06,y-.003,.035),
+     curl(.69,y+.003,.029),
+     curl(1.27,y+lengthwise*.52,.025),
+     curl(1.82,y+lengthwise*.82,.023),
+     curl(angle,y+lengthwise+(reverseOverlap?.017:0),gripRadius+.0045)
+   ];
+ });
+ const thumb=lead?[curl(-.18,-.018,.037),curl(-.84,-.010,.033),
+   curl(-1.40,.013,.025),curl(-2.16,.035,.025),curl(isPutt?-2.55:-2.75,.057,.023)]:
+   [curl(-.18,-.018,.037),curl(-.84,-.010,.033),curl(-1.22,.013,.024),curl(-1.64,.046,.022)];
+ return {wrist,palmBase,palmFrame:[point(0,-.004,.029),palmX,palmY,palm],fingers,thumb};
+}
+
+
+// The authored arc stands on the old side of the ball. Reflect the render
+// around the vertical shot plane, not the aim, club travel or ball physics.
+function stanceMirror({robot,aim,studio}){
+ if(studio||SWING_SIDE===1)return null;
+ const dx=aim[0]-robot[0],dz=aim[1]-robot[1],d=Math.hypot(dx,dz);
+ const nx=d>EPS?dz/d:1,nz=d>EPS?-dx/d:0;
+ const a=1-2*nx*nx,b=-2*nx*nz,c=1-2*nz*nz;
+ const [ox,oz]=robot;
+ const point=([x,y,z])=>[ox+a*(x-ox)+b*(z-oz),y,oz+b*(x-ox)+c*(z-oz)];
+ const vector=([x,y,z])=>[a*x+b*z,y,b*x+c*z];
+ const ground=fn=>(x,z)=>fn(ox+a*(x-ox)+b*(z-oz),oz+b*(x-ox)+c*(z-oz));
+ return {point,vector,ground};
+}
+export function robotPose(state){
+ const mirror=stanceMirror(state),p=authoredPose(state,mirror);
+ if(!mirror)return p;
+ const {point,vector}=mirror;
+ for(const k of ['grip','clubHead','hip','chest','neck','head','shaftTip'])p[k]=point(p[k]);
+ for(const k of ['shaft','hipLine','hipFront','torsoUp','torsoSide','torsoFront','gaze','headSide','headUp','xAxis','f','clubUp','clubSide','clubFace','bladeUp','bladeF','handleAxis'])p[k]=vector(p[k]);
+ for(const arm of p.arms){
+  for(const k of ['shoulder','elbow','hand','wrist'])arm[k]=point(arm[k]);
+  arm.palm=vector(arm.palm);
+  const g=arm.glove,[origin,...basis]=g.palmFrame;
+  g.wrist=arm.wrist;g.palmBase=point(g.palmBase);g.palmFrame=[point(origin),...basis.map(vector)];
+  g.fingers=g.fingers.map(f=>f.map(point));g.thumb=g.thumb.map(point);
+ }
+ for(const leg of p.legs)for(const k of ['hip','knee','ankle','heel','toe'])leg[k]=point(leg[k]);
+ return p;
+}
+function authoredPose({robot,aim,swingProgress=0,swingClub='full',studio=false,groundHeight=height},mirror){
  const t=sat(swingProgress),isPutt=swingClub==='putt';
  // Display distances in local metres without flattening the slope under the feet.
  const f=unit([aim[0]-robot[0],0,aim[1]-robot[1]],[0,0,1]),xAxis=[f[2],0,-f[0]];
@@ -183,7 +250,7 @@ export function robotPose({robot,aim,swingProgress=0,swingClub='full',studio=fal
   lookDelay*Math.atan2(length(cross(eyesDown,eyesUp)),dot(eyesDown,eyesUp)));
  const headSide=unit(cross(gaze,up),f);
  const headUp=unit(cross(headSide,gaze),up);
- const stance=isPutt?.234:.266, footGround=studio?height:groundHeight;
+ const stance=isPutt?.234:.266, footGround=studio?height:mirror?mirror.ground(groundHeight):groundHeight;
  const arms=[],legs=[];
  for(const sign of [1,-1]){
    const carry=isPutt||studio?0:smooth(.12,.44,t)*(1-smooth(.53,.70,t));
@@ -192,9 +259,10 @@ export function robotPose({robot,aim,swingProgress=0,swingClub='full',studio=fal
    // then trade places after release instead of moving as a rigid crossbar.
    const glide=sign===1?.021*carry-.014*crossOver:-.012*carry+.027*crossOver;
    const sb=add(chest,add(mul(torsoSide,sign*(.205-.007*carry)),add(mul(torsoUp,.019+.009*carry),mul(torsoFront,glide))));
-   const hand=studio?at(-.697,.78,sign*.282):add(grip,mul(handleAxis,sign===1?-.034:.039));
-   const palm=studio?xAxis:twist(handleSide,handleAxis,sign===1?1.54:-1.66);
-   const wrist=studio?hand:add(add(hand,mul(palm,.042)),mul(handleAxis,sign===1?-.017:.012));
+   const hand=studio?at(-.697,.78,sign*.282):add(grip,mul(handleAxis,sign===1?-.043:.020));
+   const palm=studio?xAxis:twist(handleSide,handleAxis,sign===1?(isPutt?1.45:1.15):(isPutt?-1.57:-1.36));
+   const glove=studio?null:golfGlove(sign,isPutt,hand,handleAxis,palm,clubFace);
+   const wrist=glove?.wrist??hand;
    const addressAmount=studio?0:isPutt?1:1-.95*smooth(.068,.27,t)*(1-smooth(.60,.662,t))-.85*smooth(.680,.80,t);
    // At address let the elbows hang in front of the ribs instead of flaring
    // sideways. Blend to a more open elbow pole only as the torso is turning.
@@ -203,7 +271,7 @@ export function robotPose({robot,aim,swingProgress=0,swingClub='full',studio=fal
    const quietPole=add(mul(torsoSide,sign*(sign===1?.10:.16)),mul(torsoFront,.63));
    const pole=lerp(swingPole,quietPole,addressAmount);
    const elbow=joint(sb,wrist,add(pole,mul(up,sign===1?-.66+.16*crossOver:-.55-.18*carry)),.350,.346);
-   arms.push({shoulder:sb,elbow,hand,wrist,palm});
+   arms.push({shoulder:sb,elbow,hand,wrist,palm,glove});
    const toe=at(studio?-.688:-.674,0,(studio?.189:stance)*sign);
    toe[1]=footGround(toe[0],toe[2])+.055;
    const lift=sign===1||isPutt||studio?0:.224*smooth(.593,.865,t)-.014*smooth(.899,1,t);
@@ -359,13 +427,17 @@ function shellTemplate(r,lat,lon,power){
 }
 
 export function drawRobot(arr,state,{tri,triSurface}){
- const p=robotPose(state);
+ const mirror=stanceMirror(state),p=authoredPose(state,mirror);
  const [hs,as,ts,ls]=[0,1,2,3].map(i=>style(state.parts,i));
  const emit=(c,finish,ps,ns)=>{
    if(triSurface){
      const n=ns?null:unit(cross(sub(ps[1],ps[0]),sub(ps[2],ps[0])));
-     triSurface(arr,c,finish,ps,ns??[n,n,n]);
-   }else tri(arr,c,...ps);
+     const normals=ns??[n,n,n];
+     if(mirror)triSurface(arr,c,finish,[mirror.point(ps[0]),mirror.point(ps[2]),mirror.point(ps[1])],
+       [mirror.vector(normals[0]),mirror.vector(normals[2]),mirror.vector(normals[1])]);
+     else triSurface(arr,c,finish,ps,normals);
+   }else if(mirror)tri(arr,c,mirror.point(ps[0]),mirror.point(ps[2]),mirror.point(ps[1]));
+   else tri(arr,c,...ps);
  };
  const face=(c,a,b,d,e,finish='metal')=>{
    emit(c,finish,[a,b,d]);if(e)emit(c,finish,[a,d,e]);
@@ -557,25 +629,35 @@ export function drawRobot(arr,state,{tri,triSurface}){
    sleeve('arm',0,as,u,.181,armFlow[as.profile][0],'lacquer');
    sleeve('arm',1,as,v,.171,armFlow[as.profile][1]);
    stem(lerp(a.elbow,a.wrist,.86),a.wrist,.034,.026,darkMetal,10);
-   // The grip is shared by both hands. The leading glove is above the
-   // trailing glove; their thumbs point down the shaft instead of outwards.
-   const palmAxis=state.studio?unit(sub(a.wrist,a.elbow)):p.handleAxis;
-   const palmFront=state.studio?unit(reject(p.xAxis,palmAxis),p.clubSide):a.palm;
-   const across=unit(cross(palmFront,palmAxis),p.clubFace);
-   const handF=[a.hand,across,palmAxis,palmFront];
-   const palmBase=offset(handF,0,i===0?-.009:.010,.027);
-   if(!state.studio)stem(a.wrist,palmBase,.021,.022,seal,8,'rubber');
-   bubble(handF,[0,0,.026],[.023,.031,.015],seal,7,12,.64,'rubber');
-   bubble(handF,[0,0,.034],[.0185,.025,.008],trimArm,6,12,.65,'ceramic');
-   for(let finger=0;finger<4;finger++){
-     const y=-.021+finger*.014,r=.022+(finger===3?-.002:0);
-     const knuckle=(theta,radius=r)=>offset(handF,sign*Math.sin(theta)*radius,y,Math.cos(theta)*radius);
-     const points=[knuckle(.12,.029),knuckle(.79,.026),knuckle(1.47,.023),knuckle(2.24,.021),knuckle(2.92,.022)];
-     for(let q=1;q<points.length;q++)stem(points[q-1],points[q],.0079-q*.0007,.007-q*.0006,q===1?trimArm:darkMetal,6,q===1?'ceramic':'metal',q===points.length-1);
+   if(a.glove){
+     const {palmFrame,palmBase,fingers,thumb}=a.glove;
+     stem(a.wrist,palmBase,.020,.023,seal,10,'rubber');
+     bubble(palmFrame,[0,0,0],[.024,.033,.014],seal,8,14,.62,'rubber');
+     bubble(palmFrame,[0,-.006,.010],[.019,.025,.006],trimArm,7,12,.54,'ceramic');
+     for(let j=0;j<fingers.length;j++){
+       const points=fingers[j], taper=j===0?.86:j===3?.92:1;
+       for(let q=1;q<points.length;q++){
+         stem(points[q-1],points[q],(.0088-q*.00070)*taper,(.0081-q*.00072)*taper,q===1?trimArm:darkMetal,7,q===1?'ceramic':'metal',q===points.length-1);
+       }
+     }
+     traced(thumb,.0083,trimArm);
+   }else{
+     const palmAxis=unit(sub(a.wrist,a.elbow));
+     const palmFront=unit(reject(p.xAxis,palmAxis),p.clubSide);
+     const across=unit(cross(palmFront,palmAxis),p.clubFace);
+     const handF=[a.hand,across,palmAxis,palmFront];
+     bubble(handF,[0,0,.026],[.023,.031,.015],seal,7,12,.64,'rubber');
+     bubble(handF,[0,0,.034],[.0185,.025,.008],trimArm,6,12,.65,'ceramic');
+     for(let finger=0;finger<4;finger++){
+       const y=-.021+finger*.014,r=.022+(finger===3?-.002:0);
+       const knuckle=(theta,radius=r)=>offset(handF,sign*Math.sin(theta)*radius,y,Math.cos(theta)*radius);
+       const points=[knuckle(.12,.029),knuckle(.79,.026),knuckle(1.47,.023),knuckle(2.24,.021),knuckle(2.92,.022)];
+       for(let q=1;q<points.length;q++)stem(points[q-1],points[q],.0079-q*.0007,.007-q*.0006,q===1?trimArm:darkMetal,6,q===1?'ceramic':'metal',q===points.length-1);
+     }
+     const thumb=[[0,-.019,.032],[-sign*.020,-.006,.025],[-sign*.026,.016,.015],[-sign*.021,.035,.008]]
+       .map(k=>offset(handF,...k));
+     traced(thumb,.0075,trimArm);
    }
-   const thumb=[[0,-.019,.032],[-sign*.020,-.006,.025],[-sign*.026,.016,.015],[-sign*.021,.035,.008]]
-     .map(k=>offset(handF,...k));
-   traced(thumb,.0075,trimArm);
    const leg=p.legs[i],thigh=bone(leg.hip,leg.knee,add(p.xAxis,mul(p.f,sign*.55)));
    pivot(leg.hip,p.hipLine,.054,.034);
    stem(leg.hip,leg.knee,.053,.038,armorBase,10,'rubber');
