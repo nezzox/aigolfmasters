@@ -2,7 +2,7 @@ import {TRUE_COURSES_RELEASED} from '../course-registry.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from './index.mjs';
-import {createGame} from './game.mjs';
+import {createGame,strokeOrder} from './game.mjs';
 import {clubs,simulate,maxCarry} from '../golf.mjs';
 import {clubById,starterBag} from '../equipment.mjs';
 import {OLD_COURSE_ID,currentCourse,currentHole,getCourse,holes,selectHole} from '../course.mjs';
@@ -42,7 +42,11 @@ test('two independent HTTP clients play simultaneous rounds, replay in order and
  const cap=holes[0].par+8;
  for(let i=1;i<=cap;i++){
    const aPlan=shot(a,s),bPlan=shot(b,s);
-   // Guest locks first: the published replay still follows lobby seat order.
+   // Guest locks first. The replay order comes from the current tee order
+   // or distance from the hole, never who submitted first.
+   const pin=holes[0].pin;
+   const byDistance=p=>Math.hypot(p.ball[0]-pin[0],p.ball[1]-pin[1]);
+   const expected=i===1?s.players.map(p=>p.id):s.players.slice().sort((a,b)=>byDistance(b)-byDistance(a)).map(p=>p.id);
    const locked=(await h.command(b,'shot',bPlan)).state;
    assert.equal(locked.phase,'planning');assert.deepEqual(locked.shots,[]);
    assert.equal(locked.players.find(p=>p.id===b.playerId).submitted,true);
@@ -53,7 +57,7 @@ test('two independent HTTP clients play simultaneous rounds, replay in order and
    }
    const replay=(await h.command(a,'shot',aPlan)).state;
    assert.equal(replay.phase,'replay');assert.equal(replay.turn,i);
-   assert.deepEqual(replay.shots.map(p=>p.playerId),[a.playerId,b.playerId]);
+   assert.deepEqual(replay.shots.map(p=>p.playerId),expected);
    assert.deepEqual((await h.read(b)).state,replay);
    for(const event of replay.shots){
      selectHole(replay.hole);
@@ -416,4 +420,32 @@ test('a sole finisher gets only a one-player purse when the other starter forfei
  const result=finishPrizeRound(g,left,[a]);
  assert.equal(result.prize.pool,1000);
  assert.deepEqual(result.prize.awards,[{playerId:a.playerId,place:1,amount:1000}]);
+});
+
+
+test('tee uses highest total first; subsequent strokes use distance to the hole including lateral distance',()=>{
+ const player=(id,score,ball,strokes=0,extra={})=>({id,score,ball,strokes,active:true,done:false,...extra});
+ const a=player('a',[4,4],[0,0]), b=player('b',[3,6],[0,0]), c=player('c',[6,5],[0,0]);
+ const d=player('d',[9,9],[0,0],0,{active:false});
+ assert.deepEqual(strokeOrder([a,b,c,d],[0,20]).map(p=>p.id),['c','b','a']);
+ const equal=player('equal',[5,4],[0,0]);
+ assert.deepEqual(strokeOrder([b,equal],[0,20]).map(p=>p.id),['b','equal']);
+ const fartherSide={...c,ball:[12,19],strokes:2},front={...b,ball:[0,14],strokes:2};
+ const holed={...a,ball:[0,20],strokes:2,done:true};
+ assert.deepEqual(strokeOrder([holed,front,fartherSide,d],[0,20]).map(p=>p.id),['c','b']);
+});
+
+test('the farther golfer replays first for both HTTP clients even when they locked before the nearer golfer',async t=>{
+ const h=await harness(t),a=await h.create('Near'),b=await h.join(a.code,'Far');
+ const first=(await h.command(a,'start')).state;
+ const drive={turn:first.turn,club:0,target:[0,170],pace:1,curve:0,spin:0};
+ await h.command(b,'shot',shot(b,first));
+ const replay=(await h.command(a,'shot',drive)).state;
+ assert.deepEqual(replay.shots.map(p=>p.playerId),[a.playerId,b.playerId]);
+ await h.command(a,'ready',{turn:first.turn});
+ const next=(await h.command(b,'ready',{turn:first.turn})).state;
+ await h.command(b,'shot',shot(b,next));
+ const resumed=(await h.command(a,'shot',shot(a,next))).state;
+ assert.deepEqual(resumed.shots.map(p=>p.playerId),[b.playerId,a.playerId]);
+ assert.deepEqual((await h.read(b)).state.shots,resumed.shots);
 });

@@ -92,6 +92,20 @@ function cleanIntent(value,bag){
 }
 const sameIntent=(a,b)=>a.turn===b.turn&&a.club===b.club&&a.target.every((x,i)=>x===b.target[i])&&a.curve===b.curve&&a.spin===b.spin&&a.pace===b.pace;
 
+// The planning barrier is simultaneous, but every client watches these
+// strokes in the same game order, never in the order plans arrived.
+export function strokeOrder(players,pin){
+ const playing=players.filter(p=>p.active&&!p.done);
+ if(playing.every(p=>p.strokes===0)){
+   // Reverse leaderboard order off the tee. All players have completed
+   // the same number of holes; aggregate strokes and total to par rank alike.
+   const score=p=>p.score.reduce((sum,n)=>sum+(n??0),0);
+   return playing.sort((a,b)=>score(b)-score(a)); // equal totals: stable lobby order
+ }
+ const distanceSquared=p=>(p.ball[0]-pin[0])**2+(p.ball[1]-pin[1])**2;
+ return playing.sort((a,b)=>distanceSquared(b)-distanceSquared(a));
+}
+
 export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
  const rooms=new Map();
  function weather(room,now){
@@ -143,9 +157,9 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
    const cap=roomHole(room).par+8;
    const payload=inRoomHole(room,()=>{
     const result=[];
-    for(const p of active(room)){
+    for(const p of strokeOrder(room.players,roomHole(room).pin)){
      const shot=room.pending.get(p.id);
-     if(!shot||p.done)continue;
+     if(!shot)continue;
      const {club,target,curve,spin,pace}=shot;
      const from=p.ball.slice(), seed=randomInt(1,2**30);
      const clubId=p.bag[club],out=simulate({from,target,club:clubById(clubId),curve,spin,pace,skills:p.skills,weather:room.weather,seed});

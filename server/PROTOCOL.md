@@ -81,7 +81,9 @@ each open lobby case-insensitively. The accepted round lengths are 6, 9, 12 and
   spin become 0; non-putter pace becomes 1. Server clamps target to legal
   carry, rejects shots too close to the ball, and uses the frozen turn weather.
 - When every active player still playing that hole has locked, the server
-  simulates and publishes them in seat order, *not* lock order. Each client
+  simulates and publishes them in golf order, *not* lock order: highest aggregate
+  strokes tees off first, with stable seat order for ties and the opening tee;
+  after tee shots, the golfer farthest from the cup plays first. Each client
   displays each golfer's replay. Pending plans are never visible to anyone.
 - `ready`: `{turn}`. Every active viewer acknowledges after their replay,
   including any who had already completed the hole. Then the next planning
