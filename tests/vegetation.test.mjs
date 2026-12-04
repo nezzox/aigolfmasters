@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,understoryBeds} from '../vegetation.mjs';
+import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,understoryBeds,crownSprays} from '../vegetation.mjs';
 
 test('crown variants stay inside their existing shader ranges and do not alter the vertical wind weight',()=>{
  for(let i=0;i<4;i++){
@@ -66,4 +66,23 @@ test('native cover beds stay clear of each marked playing footprint and have a f
  const species=['pine','gum','palm','cypress','hawthorn','sycamore','cork-oak'];
  assert.equal(new Set(species.map(k=>crownHabit(k,3).bark.join())).size,species.length);
  assert(new Set(Array.from({length:20},(_,i)=>crownHabit('pine',i).width)).size>15);
+});
+
+test('a volume of crown foliage uses offset bowed surfaces at the old pair budget',()=>{
+ const data=[],copy=[];
+ const build=target=>crownSprays(target,25,[4,7,9],1.7,1.3,1.2,.56,2,{seed:19182,spread:.59,droop:.17});
+ build(data);build(copy);
+ assert.deepEqual(copy,data);
+ assert.equal(data.length,12*7);
+ const point=i=>data.slice(i*7,i*7+3),d=(a,b)=>a.map((v,i)=>v-b[i]);
+ const n=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+ const A=point(0),B=point(1),C=point(2),D=point(5);
+ assert.ok(Math.abs(dot(n(d(B,A),d(C,A)),d(D,A)))>.04,'each sail is nonplanar');
+ assert.ok(Math.hypot(...d(point(0),point(6)))>.22,'the second sail has its own branch anchor');
+ for(let i=0;i<12;i++){
+  const u=data[i*7+3],v=data[i*7+4];
+  assert.ok(u>=0&&u<=1&&v>=0&&v<=1);
+  assert.equal(data[i*7+6],25);
+ }
 });

@@ -107,6 +107,48 @@ export function understoryBeds(route,seed,region,allowed){
  return entries.slice(0,940);
 }
 
+// Two offset sails through the crown volume rather than intersecting
+// billboards. Each sail is twisted, swept and bent towards its own branch
+// tip; the atlas and depth pass still see the exact same silhouette.
+export function crownSprays(out,material,base,half,height,angle,tone,variant,{pairs=2,spread=.32,droop=.16,seed=0}={}){
+ const r=random((seed|0)^0x5b2150b3);
+ for(let j=0;j<pairs;j++){
+  const phase=angle+j*(1.17+.36*r()),u=[Math.cos(phase),Math.sin(phase)],n=[-u[1],u[0]];
+  const fork=(j===0?-1:1)*(.13+.19*r()),pitch=spread*(.79+.41*r()),roll=(r()-.5)*.49;
+  const w=half*(j?.84:1)*(.87+.16*r()),h=height*(j?.88:1);
+  const x=base[0]+u[0]*w*fork+n[0]*w*j*.21,z=base[2]+u[1]*w*fork+n[1]*w*j*.21;
+  const y=base[1]+h*j*(.06+r()*.13),sweep=h*(r()-.5)*.35;
+  const A=[x-u[0]*w*.73,y-h*roll*.23,z-u[1]*w*.73];
+  const B=[x+u[0]*w,y+h*roll*.22,z+u[1]*w];
+  const C=[x+u[0]*(w*.95+sweep)+n[0]*h*pitch,y+h*(1-droop*.35+roll*.23),z+u[1]*(w*.95+sweep)+n[1]*h*pitch];
+  const D=[x+u[0]*(-w*.86+sweep)+n[0]*h*(pitch*.60+droop),y+h*(1+roll*.39-droop*.71),z+u[1]*(-w*.86+sweep)+n[1]*h*(pitch*.60+droop)];
+  const v=(variant+(j&&r()<.32?1:0))%4,mirror=r()>.5;
+  const lo=crownUV(v,Number(mirror)),hi=crownUV(v,Number(!mirror));
+  const shade=tone*(.90+r()*.18)*(j?.90:1);
+  out.push(...A,lo,1,shade*.82,material,...B,hi,1,shade*.86,material,...C,hi,0,shade*1.09,material,
+           ...A,lo,1,shade*.82,material,...C,hi,0,shade*1.09,material,...D,lo,0,shade,material);
+ }
+}
+
+// The central leader carries live needles above the main branches. A
+// bare pole ending above a ring of disconnected foliage reads as a cut
+// tree. These low-cost pitched sprays taper to the living tip.
+export function crownLeader(out,timber,foliage,track,height,color,variant,seed,width=1){
+ const r=random(seed^0x7d8031f1);
+ for(const [tier,t] of [.77,.88,.959].entries()){
+  const start=track(t),branches=tier===2?2:3;
+  for(let j=0;j<branches;j++){
+   const a=j*TAU/branches+tier*1.41+r()*.68,u=Math.cos(a),v=Math.sin(a);
+   const length=height*([.108,.079,.049][tier])*(.75+r()*.36)*width;
+   const tip=[start[0]+u*length,start[1]+length*(.23+.40*r()),start[2]+v*length];
+   const w=Math.min(.025,length*.027);
+   const base=[start[0]-v*w,start[1],start[2]+u*w],edge=[start[0]+v*w,start[1],start[2]-u*w];
+   for(const p of [base,edge,tip])out.push(...p,...color,timber);
+   const foliageBase=[mix(start[0],tip[0],.72),mix(start[1],tip[1],.63)-length*.28,mix(start[2],tip[2],.72)];
+   crownSprays(out,foliage,foliageBase,length*.78,length*.97,a+Math.PI*.54,.47+r()*.20,variant,{pairs:1,spread:.49,droop:.12,seed:seed+tier*701+j*318});
+  }
+ }
+}
 // Variation in geometry *within* a card, from its twig scaffold down to
 // individual leaves/needles. The roots/trunks and golf collision are not
 // generated here. These are stylized foliage families, not plant-level surveys.
@@ -162,32 +204,33 @@ function pineSpray(ctx,x,y,r,angle,style,color){
 }
 function paintCrown(ctx,p,conifer,seed){
  const r=random(seed),lean=p.lean*425;
- const center=t=>[254+lean*t*t+10*Math.sin(t*7.1+seed*.002),486-391*t];
+ const bend=(r()-.5)*75;
+ const center=t=>[256+bend*(1-t)*.65+lean*t*t+17*Math.sin(t*4.6+seed*.002),485-367*t];
  stem(ctx,center(-.03),center(.55),center(1.055),conifer?5.2:4.7,p.wood);
- const limbs=conifer?p.leaf==='cypress'?27:24:26;
+ const limbs=conifer?p.leaf==='cypress'?24:21:22;
  for(let j=0;j<limbs;j++){
-  const t=(j+.75)/limbs,a=(j%2?-1:1),root=center(t);
+  const t=(j+.36+r()*.64)/limbs,a=(j%2?-1:1),root=center(t);
   const conical=conifer&&p.leaf!=='cypress';
-  const spread=conical?.94-.72*t:.48+.52*Math.sin(Math.PI*(.18+t*.82));
-  const ease=(.68+r()*.36)*spread*p.width;
+  const spread=conical?.98-.65*t:.58+.42*Math.sin(Math.PI*(.16+t*.87));
+  const ease=(.56+r()*.60)*spread*p.width;
   const length=(121+85*r())*ease*(p.leaf==='narrow'?1.16:1);
-  const end=[root[0]+a*length+lean*.24,root[1]-21-p.lift*86-(14+32*r())*(.7+t*.4)];
+  const end=[root[0]+a*length+lean*.19,root[1]-18-p.lift*77-(9+43*r())*(.61+t*.43)];
   const elbow=[mix(root[0],end[0],.53),mix(root[1],end[1],.51)+7+13*r()];
   const twig=(u)=>[mix(mix(root[0],elbow[0],u),mix(elbow[0],end[0],u),u),
                  mix(mix(root[1],elbow[1],u),mix(elbow[1],end[1],u),u)];
   stem(ctx,root,elbow,end,1.05+(1.-t)*1.75,p.wood);
-  const buds=conifer?p.leaf==='cypress'?4:3:3;
+  const buds=conifer?p.leaf==='cypress'?4:3:4;
   for(let k=0;k<buds;k++){
    const u=.18+(k+.25)*.83/buds,p0=twig(u),side=k%2?-1:1;
    const ex=p0[0]+a*(9+r()*22)*ease+side*(4+r()*17),ey=p0[1]-side*(10+r()*21)*(.6+ease);
    const p1=[ex,ey],mid=[mix(p0[0],ex,.54)+side*4,mix(p0[1],ey,.52)+5];
    stem(ctx,p0,mid,p1,.71+r()*.72,p.wood);
-   const count=Math.floor(p.crowd*(.23+.46*r())*(k===0?.73:1));
+   const count=Math.floor(p.crowd*(.23+.56*r())*(k===0?.64:1));
    for(let i=0;i<count;i++){
-    const f=.17+.83*r(),theta=r()*TAU,radius=Math.sqrt(r())*(10+49*ease)*(p.leaf==='tuft'?.70:1);
+    const f=.17+.83*r(),theta=r()*TAU,radius=Math.sqrt(r())*(13+44*ease)*(p.leaf==='tuft'?.70:1);
     const x=mix(p0[0],ex,f)+Math.cos(theta)*radius*(.86+ease*.37);
     const y=mix(p0[1],ey,f)+Math.sin(theta)*radius*(p.leaf==='cypress'?.57:.81);
-    const shade=limit((.22+r()*.64)*(.82+.24*t)+(side===-1?.04:0),0,1);
+    const shade=limit((.16+r()*.58+f*.19)*(.76+.26*t)+(side===-1?.035:0),0,1);
     const color=rgb(p.base,p.tip,shade);
     if(conifer){
      const n=p.leaf==='cypress'?2:3;

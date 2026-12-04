@@ -1,4 +1,4 @@
-import {crownUV,treeFinish,crownHabit,roundedTimber} from './vegetation.mjs';
+import {crownUV,treeFinish,crownHabit,roundedTimber,crownSprays,crownLeader} from './vegetation.mjs';
 import {height,surface,burnZ,tee,pin,bounds,currentHole} from './course.mjs';
 import {dykeFairway,dryStoneEdge} from './hole-two.mjs';
 import {buildPacificWorld} from './pebble-world.mjs';
@@ -443,6 +443,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
       const X=x+Math.sin(ang)*D,Z=z+Math.cos(ang)*D;
       vine(track(.042),[X,fringe(X,Z)[1]-.055,Z],radius*.72,.012,colour,model.seed+k);
     }
+    if(species===2)crownLeader(foliage,MAT.bark,treeMat,track,h,colour,finish.crown,model.seed,habit.width);
     const crownBase=species===2?.37:species===1?.36:.29,n=species===2?15:13;
     for(let j=0;j<n;j++){
       const t=(j+.37+R()*.52)/n;
@@ -459,8 +460,8 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
         const Y=elbow[1]+(end[1]-elbow[1])*along+R()*s*.61;
         const Z=elbow[2]+(end[2]-elbow[2])*along+Math.sin(turn)*s*.63;
         const shade=((species===0?.38:species===1?.46:.28)+t*.19+R()*.18)*finish.tint;
-        sprig(X,Y-s*.45,Z,s*1.13*finish.width,s*(species===2?.85:1.30)*habit.tall,turn,shade,treeMat,finish.crown);
-        if(k%2===0)sprig(X,Y-s*.44,Z,s*.92*finish.width,s*(species===2?.72:1.24)*habit.tall,turn+habit.fork*1.57,shade*.88,treeMat,(j+k)%6===2?(finish.crown+2)%4:finish.crown);
+        crownSprays(foliage,treeMat,[X,Y-s*.45,Z],s*1.13*finish.width,s*(species===2?.85:1.30)*habit.tall,
+          turn,shade,finish.crown,{seed:model.seed+j*1379+k*613,pairs:k%2===0?2:1,spread:species===2?.57:.42,droop:.17});
       }
     }
     flightTrees.push(flightTreeEnvelope(foliage,start,x,z));

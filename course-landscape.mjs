@@ -10,7 +10,7 @@
 import {roofTriangles} from './pebble-world.mjs';
 import {flightTreeEnvelope} from './course-flight.mjs';
 import {TURNBERRY_LIGHT_GRID} from './course-registry.mjs';
-import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit} from './vegetation.mjs';
+import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,crownSprays,crownLeader} from './vegetation.mjs';
 
 const ids={
  'abu-dhabi-national':'desert','emirates-majlis':'desert','royal-melbourne-west':'sandbelt',
@@ -481,8 +481,8 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
     return [p(-.025+1.025*t),rad*(1.11-.42*t+.032*Math.sin(t*56))];
    }),bark,distance<42?12:8,{seed,flare:.092,knurl:.017});
    const top=p(1.005);
-   for(let j=0;j<10;j++){
-    const a=j*2.39996+r()*.33,d=H*(.21+.135*r())*(.90+.20*Math.sin(a+habit.turn)**2),u=Math.cos(a),v=Math.sin(a),s=[-v,u],k=H*(.14+.15*r());
+   for(let j=0;j<(distance<30?12:10);j++){
+    const a=j*2.39996+r()*.33,d=H*(.265+.135*r())*(.86+.25*Math.sin(a+habit.turn)**2)*(j>=10?.78:1),u=Math.cos(a),v=Math.sin(a),s=[-v,u],k=H*(.14+.15*r());
     const w=shade(j%4===0?[.393,.445,.229]:j%3===1?[.194,.380,.203]:[.254,.463,.236],accent.tint);
     const spine=t=>[top[0]+u*d*t,top[1]+k*Math.sin(Math.PI*t)*.72-k*t*t*.61,top[2]+v*d*t];
     // Flat rachis ribbons leave enough vertices for finer leaflets without
@@ -494,11 +494,17 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
     for(const [a,b] of [[0,.44],[.44,1]])quad(foliage,shade(w,.76),MAT.foliage,rib(a,-1),rib(a,1),rib(b,1),rib(b,-1));
     const tint=random(seed^Math.imul(j+22,117737));
     for(let i=0;i<13;i++){
-     const t=(i+1)/15,p0=spine(t),p1=spine(t+.046),W=d*.187*(1-t*.59)*(.65+.35*Math.sin(Math.PI*t));
+     const t=(i+1)/15,p0=spine(t),p1=spine(t+.046),W=d*.237*(1-t*.59)*(.62+.38*Math.sin(Math.PI*t));
      for(const f of [-1,1]){
-       const width=W*(.89+.15*tint()),advance=d*(.115+.07*(1-t));
+       const width=W*(.89+.15*tint()),advance=d*(.125+.09*(1-t));
        const end=[p0[0]+s[0]*width*f+u*advance,p0[1]-width*(.37+.20*t),p0[2]+s[1]*width*f+v*advance];
-       tri(foliage,shade(w,.84+tint()*.33),MAT.foliage,p0,p1,end);
+       const tone=shade(w,.84+tint()*.33);
+       if(distance<24&&i%2===0){
+        const fold=lerp(p0,end,.49);fold[1]+=width*.13;
+        const edge=lerp(p1,end,.53);edge[1]-=width*.027;
+        quad(foliage,tone,MAT.foliage,p0,p1,edge,fold);
+        tri(foliage,shade(tone,.92),MAT.foliage,fold,edge,end);
+       }else tri(foliage,tone,MAT.foliage,p0,p1,end);
      }
     }
     for(let n=0;n<14;n++)r(); // Preserve the established seeded frond layout.
@@ -515,6 +521,7 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
     const t=i/k;
     return [track(t-.018*(1-t)),R*(.20+.86*(1-t)**.81+.22*Math.exp(-t*18))];
    }),bark,close?14:detail?10:8,{seed,flare:gum?.06:.16});
+   if(pine)crownLeader(foliage,MAT.bark,MAT.pine,track,H,bark,finish.crown,seed,habit.width);
    const b=detail?9:5;
    for(let j=0;j<b;j++){
     const t=j/b,a=j*2.39996+r()*.64+habit.turn*.37;
@@ -526,11 +533,12 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
     roundedTimber(foliage,MAT.bark,detail?[[start,R*(.43-t*.28)],[elbow,R*.14],[end,.009]]:
       [[start,R*(.40-t*.28)],[elbow,R*.13]],bark,close?7:5,{seed:seed+j});
     for(let i=0;i<(detail?5:3);i++){
-     const ang=a+i*2.39996,scale=d*(pine?.48:.50)*(.70+.43*r()),P=lerp(elbow,end,.40+r()*.72),mat=pine||species==='cypress'?MAT.pine:MAT.treeLeaves;
+     const ang=a+i*2.39996,scale=d*(pine?.48:.50)*(.66+.49*r()),P=lerp(elbow,end,.24+r()*.77),mat=pine||species==='cypress'?MAT.pine:MAT.treeLeaves;
      P[0]+=Math.cos(ang)*scale*.72;P[2]+=Math.sin(ang)*scale*.72;P[1]-=scale*.36;
      const w=scale*(small?1.31:1.04)*finish.width*(.90+.20*Math.cos(ang+habit.turn)**2),height=scale*(gum?1.16:pine?.95:1.32)*habit.tall,tint=((gum?.50:pine?.38:.47)+r()*.24)*finish.tint;
-     sprig(P,w,height,ang,tint,mat,0,finish.crown);
-     sprig(P,w*.86,height*.94,ang+habit.fork*1.46,tint*.90,mat,0,(i+j)%6===1?(finish.crown+1)%4:finish.crown);
+     crownSprays(foliage,mat,P,w,height,ang,tint,finish.crown,{
+       seed:seed+i*677+j*1951,spread:pine?.58:species==='cypress'?.66:gum?.32:.44,droop:pine?.12:gum?.25:.14
+     });
     }
    }
  }

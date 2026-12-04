@@ -1,4 +1,4 @@
-import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit} from './vegetation.mjs';
+import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,crownSprays,crownLeader} from './vegetation.mjs';
 import {flightTreeEnvelope} from './course-flight.mjs';
 /** Pebble Beach artwork. OSM horizontal features + USGS 3DEP grade come from
  * the development survey. Trees' species, buildings' heights/facades, rock
@@ -283,6 +283,7 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
    const a=j*TAU/4+r()*.9,L=R*(2.5+r()*1.25),X=x+Math.sin(a)*L,Z=z+Math.cos(a)*L;
    roundedTimber(foliage,MAT.bark,[[path(.035),R*.53],[at(X,Z,-.045),R*.082]],bark,7,{seed:seed+j});
   }
+  if(kind==='pine')crownLeader(foliage,MAT.bark,MAT.pine,path,H,bark,finish.crown,seed,habit.width);
   const arms=kind==='cypress'?10:kind==='pine'?10:8;
   const plantMat=kind==='oak'?MAT.treeLeaves:MAT.pine;
   for(let j=0;j<arms;j++){
@@ -298,9 +299,9 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
     const P=mix(elbow,end,u);P[0]+=Math.cos(b)*s;P[2]+=Math.sin(b)*s;
     P[1]-=w*.32+r()*w*.18;
     const clr=((kind==='cypress'?.43:.47)+r()*.22-(shore<18?.035:0))*finish.tint;
-    card(P[0],P[1],P[2],s*1.17*finish.width,w,b,clr,plantMat,lx*.19*w,finish.crown);
-    card(P[0],P[1]-.08*w,P[2],s*.97*finish.width,w*.96,b+habit.fork*1.55,clr*.93,plantMat,lx*.15*w,(j+k)%6===2?(finish.crown+1)%4:finish.crown);
-    if(kind==='cypress'&&k%2===0)card(P[0],P[1]+w*.11,P[2],s*1.23*finish.width,w*.88,b+.66,clr*1.055,plantMat,lx*.24*w,finish.crown);
+    crownSprays(foliage,plantMat,P,s*1.17*finish.width,w,b,clr,finish.crown,{
+      seed:seed+j*1777+k*981,pairs:kind==='cypress'&&k%2===0?3:2,spread:kind==='cypress'?.78:kind==='pine'?.59:.45,droop:.19
+    });
    }
   }
  }
