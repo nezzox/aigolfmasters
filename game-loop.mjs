@@ -23,7 +23,7 @@ export function startGameLoop(update,{
    if(stopped||pending)return;
    const {mode}=observe(),token=++epoch;
    pending={frame:null,timer:null,mode};
-   const run=source=>{
+   const run=(source,stamp)=>{
      if(stopped||token!==epoch)return;
      clear(source);
      const state=observe(),time=now(),catchUp=state.background||previousBackground||catchUpNext||mode!=='frame';
@@ -31,9 +31,9 @@ export function startGameLoop(update,{
      // cues; never replay a burst of old sounds after tab throttling.
      const staleCues=state.hidden||previousHidden||(catchUp&&lastTick!=null&&time-lastTick>backgroundMs*1.35);
      previousBackground=state.background;previousHidden=state.hidden;lastTick=time;catchUpNext=false;
-     try{update(time,{hidden:state.hidden,background:state.background,catchUp,staleCues});}finally{schedule();}
+     try{update(time,{hidden:state.hidden,background:state.background,catchUp,staleCues},stamp);}finally{schedule();}
    };
-   if(mode!=='timer')pending.frame=requestFrame(()=>run('frame'));
+   if(mode!=='timer')pending.frame=requestFrame(stamp=>run('frame',stamp));
    if(mode!=='frame')pending.timer=scheduleTimer(()=>run('timer'),mode==='timer'&&immediate?0:backgroundMs);
  }
  function reconcile(){
@@ -53,4 +53,24 @@ export function startGameLoop(update,{
    events.removeEventListener('focus',reconcile);
    events.removeEventListener('pageshow',reconcile);
  };
+}
+
+// A deadline rather than a time-since-last-frame threshold. At 60Hz a
+// 40ms threshold paints every *third* refresh (~20Hz), and timing jitter
+// pushes frames onto a fourth; a 30Hz deadline aligns to every other refresh.
+export function makePresentationPacer(){
+ let kind,deadline;
+ function due(time,nextKind,urgent=false){
+  if(urgent||kind!==nextKind||!Number.isFinite(deadline)){
+   kind=nextKind;deadline=time+period(kind);return true;
+  }
+  const span=period(kind);
+  if(!span)return true;
+  if(time+.65<deadline)return false;
+  deadline+=span*Math.max(1,Math.floor((time+.65-deadline)/span)+1);
+  return true;
+ }
+ function reset(){kind=undefined;deadline=undefined;}
+ const period=mode=>mode==='moving'?0:mode==='standing'?1000/30:50;
+ return {due,reset};
 }

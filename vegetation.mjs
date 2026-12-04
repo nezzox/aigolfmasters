@@ -133,24 +133,48 @@ export function grownCrown(out,timber,foliage,track,H,R,kind,seed,detail=1){
   return [track(mix(-.035,cap,t)),R*(.028+.89*(1-t)**1.02+.27*Math.exp(-t*18))];
  });
  roundedTimber(out,timber,trunk,bark,detail===2?12:detail===1?8:6,{seed,flare:gum?.07:.17});
- // Low slanted surfaces fill the central crown; pitched layers overlap
- // towards the tips so a changing view does not reveal a straight cross.
+ // Layer differently tilted sprays through the branch tip. A single
+ // large cross reads as flat cardboard on a low shot camera; alternating
+ // open and denser fans keep irregular, breathing gaps at play distance.
  function lobe(p,a,w,h,tone,index,count){
   const rr=random(seed^Math.imul(index+19,417731));
   for(let i=0;i<count;i++){
-   const yaw=a+(i===0?-.41:i===1?1.26:2.52)+(rr()-.5)*.49;
+   const layered=detail>0&&count>1;
+   const yaw=a+(i===0?-.41:i===1?1.26:2.52)+(rr()-.5)*(layered?.69:.49);
    const ux=Math.cos(yaw),uz=Math.sin(yaw),vx=-uz,vz=ux;
-   const ww=w*(i?.84:1)*(.87+rr()*.24),hh=h*(i?.89:1);
-   const cx=p[0]+vx*ww*(i===0?-.13:.12),cz=p[2]+vz*ww*(i===0?-.13:.12),cy=p[1]+hh*(i===2?.22:0);
-   const slope=(rr()-.50)*.29,lean=i===0?.89:i===1?1.18:.57;
+   const ww=w*(layered?(i===0?.91:i===1?.71:.73):(i?.84:1))*(.87+rr()*.24);
+   const hh=h*(layered?(i===0?.88:i===1?.87:.65):(i?.89:1));
+   const depth=layered?(i===0?-.21:i===1?.28:.12):(i===0?-.13:.12);
+   const cx=p[0]+vx*ww*depth+ux*w*(layered&&i===1?.18:0);
+   const cz=p[2]+vz*ww*depth+uz*w*(layered&&i===1?.18:0);
+   const cy=p[1]+h*(layered?(i===0?-.055:i===1?.18:.30):(i===2?.22:0));
+   const slope=(rr()-.50)*(layered?.46:.29),lean=layered?
+    (i===0?1.30:i===1?.70:1.04)*(pine?1.10:gum?.81:1):
+    i===0?.89:i===1?1.18:.57;
    const point=(u,v,bend)=>[cx+ux*u*ww+vx*(v*lean+bend)*hh,cy+hh*(v+u*slope-bend*.42),cz+uz*u*ww+vz*(v*lean+bend)*hh];
-   const A=point(-1,-.60,-.04),B=point(1,-.57,.06),C=point(.88,.52,-.08),D=point(-.83,.56,.05),E=point(.04,-.015,.18);
+   // Give both halves a curved spine. The hinge bends with the twig, not
+   // independently on the wind, since all vertices retain tree ownership.
+   const swing=layered?(i%2===0?.12:-.14):0;
+   const A=point(-1,-.60,-.04),B=point(1,-.57,.06),C=point(.88,.52,-.08+swing),D=point(-.83,.56,.05-swing),E=point(.04,-.015,layered?.26:.18);
    const variant=(finish.crown+Number(i>0&&rr()<.21))%4,mirror=Number(rr()<.5);
    const lo=crownUV(variant,mirror),hi=crownUV(variant,1-mirror),mid=(lo+hi)*.5;
    const light=tone*(.87+.22*rr()), vert=(pt,u,v,k)=>out.push(...pt,u,v,light*k,foliage);
    const corners=[[A,lo,1,.77],[B,hi,1,.83],[C,hi,0,1.08],[D,lo,0,1.02]];
    for(let j=0;j<4;j++){vert(...corners[j]);vert(...corners[(j+1)%4]);vert(E,mid,.50,.925);}
   }
+ }
+ function closeShoot(base,azimuth,size,index){
+   const rr=random(seed^Math.imul(index+29,428531)),foliageSolid=4;
+   const palette=pine?[.236,.346,.182]:gum?[.351,.426,.321]:cypress?[.271,.391,.274]:[.292,.417,.235];
+   const angle=azimuth+(rr()-.5)*.8,side=[-Math.sin(angle),0,Math.cos(angle)];
+   const d=base.map((v,i)=>v+side[i]*size*.19);
+   const axis=[Math.cos(angle),pine?.19:.36,Math.sin(angle)];
+   const corner=(a,b,h)=>d.map((v,i)=>v+axis[i]*size*a+side[i]*size*b+(i===1?h*size:0));
+   const A=corner(0,0,0),B=corner(.37,-.28,.25),M=corner(.49,.04,.32),C=corner(.40,.27,.15),D=corner(1,0,.07);
+   for(const [a,b,c,k] of [[A,B,M,.93],[A,M,C,1.07],[B,D,M,.96],[M,D,C,1.12]]){
+    const color=palette.map(x=>limit(x*.94*k,0,1));
+    out.push(...a,...color,foliageSolid,...b,...color,foliageSolid,...c,...color,foliageSolid);
+   }
  }
  const limbs=pine?10:small?8:cypress?9:8;
  const count=detail===0?limbs-4:limbs;
@@ -182,6 +206,9 @@ export function grownCrown(out,timber,foliage,track,H,R,kind,seed,detail=1){
   }
   const sz=H*(pine?.105:cypress?.137:gum?.110:.143)*(pine?.52+.48*profile:.9+.1*profile)*(.91+.24*r());
   lobe(end,a+sweep,sz*(pine?1.26:1.10),sz*(pine?.88:gum?1.07:1.20),(.51+.12*r())*finish.tint,j*7+6,detail===0?1:2);
+  // Folded, opaque shoots break the sheet silhouette only on the nearest
+  // several branches. They share the original canopy LOD and anchor.
+  if(detail===2&&j%2===0)closeShoot(at(end,a+sweep,sz*.16,sz*.14),a+sweep,Math.min(.46,sz*.37),j);
  }
  const top=track(pine?.977:cypress?.89:gum?.945:.93);
  const topWidth=H*(pine?.058:cypress?.129:gum?.085:.143)*habit.width;
@@ -257,10 +284,10 @@ function paintCrown(ctx,p,conifer,seed){
   const angle=(j*2.39996+.93*r()),dx=Math.cos(angle),dy=Math.sin(angle);
   const start=[g.x-dx*g.w*.53,g.y-dy*g.h*.50],end=[g.x+dx*g.w*.80,g.y+dy*g.h*.77];
   stem(ctx,start,[g.x-6,g.y+4],end,1.1+r()*.62,p.wood);
-  const amount=Math.round(p.crowd*(conifer?3.3:4.15));
+  const amount=Math.round(p.crowd*(conifer?3.08:3.88));
   for(let i=0;i<amount;i++){
    const t=Math.sqrt(r()),a=r()*TAU,fade=1-(((g.x-250)/226)**2+((g.y-250)/215)**2)*.42;
-   const v=(.14+r()*.56+g.tone+(1-t)*.07)*(.74+fade*.26)+(g.y<240?.073:0);
+   const v=(.12+r()*.49+g.tone+(1-t)*.16)*(.69+fade*.31)+(g.y<240?.073:0);
    const x=g.x+Math.cos(a)*g.w*t,y=g.y+Math.sin(a)*g.h*t;
    const color=rgb(p.base,p.tip,limit(v,0,1));
    if(conifer){

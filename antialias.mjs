@@ -25,12 +25,17 @@ dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+reduce),vec2(-4.),vec2(4.))*pixel;
 vec3 narrow=.5*(texture(image,uv-dir/6.).rgb+texture(image,uv+dir/6.).rgb);
 vec3 wide=narrow*.5+.25*(texture(image,uv-dir*.5).rgb+texture(image,uv+dir*.5).rgb);
 float w=luma(wide);color=vec4(mix(crisp,w<lo||w>hi?narrow:wide,edge*.53),1.);}`;
-export function createAntialias(gl,makeProgram){
+// At high native resolution with four real multisamples the second
+// image-copy/filter pass offers very little, but costs an entire resolved
+// framebuffer read/write on every ultrawide frame. Keep it when geometry
+// coverage is not already provided by hardware or the pixel grid is coarse.
+export const needsEdgeResolve=(w,h,samples)=>samples<4||w*h<3_300_000;
+export function createAntialias(gl,makeProgram,samples=0){
  const p=makeProgram(gl,vertex,fragment),tex=gl.createTexture(),vao=gl.createVertexArray();
  const image=gl.getUniformLocation(p,'image'),pixel=gl.getUniformLocation(p,'pixel');
  let width=0,height=0,unavailable=false;
  return (w,h)=>{
-   if(unavailable)return;
+   if(unavailable||!needsEdgeResolve(w,h,samples))return;
    gl.activeTexture(gl.TEXTURE7);
    gl.bindTexture(gl.TEXTURE_2D,tex);
    const resized=width!==w||height!==h;

@@ -84,6 +84,8 @@ test('grown crowns cover the tapering leader with folded authored lobes and resp
   const corners=Array.from({length:data.length/7},(_,i)=>data.slice(i*7,i*7+7));
   const foliage=corners.filter(v=>v[6]!==26),framing=corners.filter(v=>v[6]===26);
   assert(Math.max(...foliage.map(v=>v[1]))>Math.max(...framing.map(v=>v[1])));
+  assert(foliage.some(v=>v[6]===4),'close canopy has folded solid shoot silhouettes');
+  for(let i=6;i<far.length;i+=7)assert.notEqual(far[i],4,'distant canopies need no extra solid shoot geometry');
   for(const [, , ,u,v] of foliage)assert(u>=0&&u<=1&&v>=0&&v<=1);
   const p=i=>foliage[i].slice(0,3),sub=(a,b)=>a.map((v,i)=>v-b[i]);
   const a=sub(p(1),p(0)),b=sub(p(2),p(0)),c=sub(p(4),p(0));

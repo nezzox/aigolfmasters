@@ -1,3 +1,4 @@
+import {teeMarker,localCourseProps} from './course-scenics.mjs';
 import {crownUV,crownHabit,roundedTimber,grownCrown} from './vegetation.mjs';
 import {height,surface,burnZ,tee,pin,bounds,currentHole} from './course.mjs';
 import {dykeFairway,dryStoneEdge} from './hole-two.mjs';
@@ -296,10 +297,6 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
       b(x,y+h*.34,z+w/2,.61,h*.82,w-.035,c);
       b(x,y+h*.78,z+w/2,.66,.17,w-.047,scaled(c,1.10));z+=w;
     }
-    for(const [x,z] of [[tee[0]-2,tee[1]],[tee[0]+2,tee[1]]]){
-      const y=groundHeight(x,z);
-      box(teeMarks,x,y+.050,z,.15,.13,.15,[.78,.73,.60],MAT.paint);
-    }
   }
 
   function approachHouse(x,z,w,d,h,kind){
@@ -356,11 +353,6 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
   if(other){
     // Use the active hole's authored layout. Never transplant hole 2's
     // cottages, landmarks or out-of-bounds fences onto another tee.
-    for(const [x,z] of [[tee[0]-2,tee[1]],[tee[0]+2,tee[1]]]){
-      const y=groundHeight(x,z);
-      box(teeMarks,x,y+.045,z,.17,.10,.17,[.79,.165,.08],MAT.paint);
-      box(teeMarks,x,y+.10,z,.145,.019,.145,[.89,.86,.75],MAT.paint);
-    }
     const driftSeed=rng(4041+currentHole.number*171);
     for(let i=0;i<70;i++){
       const side=i%2?-1:1, z=tee[1]+(layoutLength+18)*driftSeed()-7, x=fairCentre(z)+side*(18+48*driftSeed());
@@ -589,6 +581,11 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
       }
     }
   }
+  for(const x of [tee[0]-1.8,tee[0]+1.8])
+    teeMarker({arr:teeMarks,x,z:tee[1],ground:groundHeight,tri,quad,MAT,code:8});
+  const edgeSet=new Set(['rough','heavy']);
+  localCourseProps({out:foliage,tri,quad,MAT,code:8,number:currentHole.number,route:currentHole.route??[tee,pin],ground:groundHeight,
+    allowed:(x,z,pad)=>[[x,z],[x-pad,z],[x+pad,z],[x,z-pad],[x,z+pad]].every(p=>edgeSet.has(surface(...p)))});
   flexData.length=foliage.length/7*4;
   return {built,teeMarks,foliage,water,flightTrees,flex:Float32Array.from(flexData,v=>v??0)};
 }

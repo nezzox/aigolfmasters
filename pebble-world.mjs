@@ -1,3 +1,4 @@
+import {terrainPath,teeMarker,localCourseProps} from './course-scenics.mjs';
 import {crownUV,regionalUnderstory,roundedTimber,crownHabit,grownCrown} from './vegetation.mjs';
 import {flightTreeEnvelope} from './course-flight.mjs';
 /** Pebble Beach artwork. OSM horizontal features + USGS 3DEP grade come from
@@ -252,25 +253,13 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
   }
  }
  for(const p of filtered.polygons)if(p.kind==='building')building(p);
- for(const {kind,chain} of filtered.lines){
-  if(kind!=='cartpath')continue;
-  for(let i=1;i<chain.length;i++){
-   const a=chain[i-1],b=chain[i],d=Math.hypot(...sub(b,a));if(d<.12||d>85)continue;
-   const [dx,dz]=[(b[1]-a[1])/d*.87,(a[0]-b[0])/d*.87], subdivisions=Math.ceil(d/2.5);
-   for(let j=0;j<subdivisions;j++){
-    const [x,z]=mix(a,b,j/subdivisions),[u,v]=mix(a,b,(j+1)/subdivisions);
-    if([h.mappedAt(x,z),h.mappedAt(u,v)].some(s=>['green','sand','tee','building'].includes(s)))continue;
-    if(Math.min(h.coastDistance(x,z)??100,h.coastDistance(u,v)??100)<.3)continue;
-    quad(built,[.37,.362,.329],MAT.asphalt,at(x+dx,z+dz,.032),at(x-dx,z-dz,.032),at(u-dx,v-dz,.032),at(u+dx,v+dz,.032));
-   }
-  }
- }
- const markerZ=h.tee[1];
- for(const x of [h.tee[0]-1.6,h.tee[0]+1.6]){
-  const y=groundHeight(x,markerZ);
-  box(teeMarks,x,y+.049,markerZ,.15,.095,.15,[.25,.331,.408],MAT.paint);
-  box(teeMarks,x,y+.098,markerZ,.136,.019,.136,[.91,.89,.82],MAT.paint);
- }
+ const blocked=new Set(['green','sand','tee','building','water']);
+ for(const {kind,chain,id} of filtered.lines)if(kind==='cartpath')terrainPath({
+  chain,code:11,ground:groundHeight,quad,built,MAT,seed:id,
+  allowed:(x,z)=>x>x0-40&&x<x1+40&&z>z0-40&&z<z1+40&&(h.coastDistance(x,z)??100)>=.3&&!blocked.has(h.mappedAt(x,z))
+ });
+ for(const x of [h.tee[0]-1.6,h.tee[0]+1.6])
+  teeMarker({arr:teeMarks,x,z:h.tee[1],ground:groundHeight,tri,quad,MAT,code:11});
  function tree(x,z,H,kind,seed){
   const {r,R,at:path}=treeRig(h,x,z,groundHeight(x,z),H,kind,seed);
   const bark=crownHabit(kind,seed).bark;
@@ -338,5 +327,8 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
     card(X,groundHeight(X,Z)-.027,Z,s*.63,s*(.54+brush()*.50),a,brush()*.26+.39,material,s*.13);
    }
  }
+ const nativeGround=new Set(['rough','scrub','wood','heath','grassland']);
+ localCourseProps({out:foliage,tri,quad,MAT,code:11,number:h.number,route:h.route??[h.tee,h.pin],ground:groundHeight,
+  allowed:(x,z,pad)=>(h.coastDistance(x,z)??120)>.7+pad&&nativeGround.has(h.mappedAt(x,z))&&!nearPlay(x,z,pad)});
  return {built,teeMarks,foliage,water,flightTrees,flex:new Float32Array(foliage.length/7*4)};
 }

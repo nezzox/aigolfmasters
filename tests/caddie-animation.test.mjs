@@ -33,6 +33,13 @@ test('caddie pickup walks on planted alternate steps, grips the selected shaft a
  assert.ok(d(bagCameraFocus(tee,.5),tee)>.7);
  assert.deepEqual(bagCameraFocus(tee,1),tee);
 });
+test('bag sits farther behind the golfer while the pickup still reaches the correct divider',()=>{
+ const setup=play(.47),tee3=[tee[0],setup.pickup.opening[1],tee[1]];
+ const distance=d(setup.pickup.opening,tee3);
+ assert(distance>1.92&&distance<2.22,'the bag leaves about two metres from the ball');
+ assert(d(setup.arms[1].hand,setup.pickup.grab)<1e-5);
+ assert(d(setup.arms[1].shoulder,setup.arms[1].wrist)<.70);
+});
 test('draw, fade, hook, slice, punch, pitch, chip, lob, bunker keep exact ball contact and distinct swings',()=>{
  const samples=['full','draw','hook','fade','slice','pitch','chip','lob','bunker','punch'];
  const moves=new Set();
@@ -202,4 +209,34 @@ test('a green presentation hides the bag but retains the putter, and never start
  assert.ok(count({...strike,hideBag:false,pickupProgress:null}).fabric>20);
  assert.equal(count(strike).fabric,0);
  assert.ok(count(strike).clubFace>=30);
+});
+
+test('renderer can cache only the parked bag while the held club follows the robot',()=>{
+ const read=(state,separate)=>{
+  const all=[],parked=[];
+  const opts={triSurface:(dst,c,finish,ps,ns)=>dst.push(JSON.stringify([c,finish,ps,ns]))};
+  if(separate)opts.bagDraw=(slot,draw)=>{assert(Number.isInteger(slot));draw(parked);};
+  drawRobot(all,state,opts);
+  return {all,parked};
+ };
+ const positions=[0,.47,.65,1];
+ let previous;
+ for(const t of positions){
+  const state={...address,pickupProgress:t};
+  const combined=read(state,false),split=read(state,true);
+  assert.deepEqual(combined.all.sort(),split.all.concat(split.parked).sort());
+  if(t===.65)assert.deepEqual(split.parked,previous);
+  previous=split.parked;
+ }
+});
+
+test('allocation-light mesh emission preserves the same material, points and normals',()=>{
+ const scene={...address,pickupProgress:.56};
+ const draw=fast=>{
+   const data=[];
+   const cb={triSurface:(dst,c,finish,ps,ns)=>dst.push(JSON.stringify([c,finish,ps,ns]))};
+   if(fast)cb.triSmooth=(dst,c,finish,a,b,d,n,m,o)=>cb.triSurface(dst,c,finish,[a,b,d],[n,m,o]);
+   drawRobot(data,scene,cb);return data;
+ };
+ assert.deepEqual(draw(true),draw(false));
 });

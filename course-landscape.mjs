@@ -1,3 +1,4 @@
+import {terrainPath,teeMarker,localCourseProps,footprintRoof} from './course-scenics.mjs';
 import {joinedStreamQuads} from './shore-detail.mjs';
 /** Visual interpretation of survey-backed courses. Playing features are source
  * geometry. Habitat distribution, building heights/rooflines, materials and
@@ -328,23 +329,27 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
   for(const {segments} of h.stream.chains)
   for(const corners of joinedStreamQuads(segments,h.stream.halfWidth))quad(water,[.256,.349,.32],MAT.pond,...corners);
  }
+ const noRoute=new Set(['green','tee','sand','building','water']);
  for(const path of shape.lines){
    if(h.stream?.chains.some(s=>s.id===path.id))continue;
    const {kind,chain}=path;
-   const pathType=kind==='cartpath',wet=!pathType&&['stream','ditch','canal','river'].includes(kind);
-   if(!pathType&&!wet)continue;
+   if(kind==='cartpath'){
+    terrainPath({chain,code:env.code,ground:groundHeight,
+      allowed:(x,z)=>inView(x,z,40)&&!noRoute.has(h.mappedAt(x,z)),quad,built,MAT,seed:path.id});
+    continue;
+   }
+   if(!['stream','ditch','canal','river'].includes(kind))continue;
    for(let i=1;i<chain.length;i++){
     const a=chain[i-1],b=chain[i],d=len(a,b);
     if(d<.09||d>90)continue;
-    const m=wet?(kind==='river'?1.5:kind==='canal'?1.15:kind==='stream'?.65:.40):.84;
+    const m=kind==='river'?1.5:kind==='canal'?1.15:kind==='stream'?.65:.40;
     const x=(b[1]-a[1])/d*m,z=(a[0]-b[0])/d*m;
     const n=Math.ceil(d/2.5);
     for(let j=0;j<n;j++){
       const p=lerp(a,b,j/n),q=lerp(a,b,(j+1)/n),v=lerp(p,q,.5);
-      if(!inView(...v,40)||['green','tee','sand','building','water'].includes(h.mappedAt(...v)))continue;
+      if(!inView(...v,40)||noRoute.has(h.mappedAt(...v)))continue;
       const P=[at(p[0]+x,p[1]+z,.032),at(p[0]-x,p[1]-z,.032),at(q[0]-x,q[1]-z,.032),at(q[0]+x,q[1]+z,.032)];
-      if(wet)quad(water,[.303,.363,.308],MAT.pond,...P);
-      else quad(built,env.code===1?[.526,.481,.402]:[.389,.381,.343],MAT.asphalt,...P);
+      quad(water,[.303,.363,.308],MAT.pond,...P);
     }
    }
  }
@@ -446,6 +451,11 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
      const j=(i+1)%a.length,[p,q]=[a[i],a[j]],d=len(p,q);
      if(d<.12)continue;
      quad(built,wall,MAT.stone,xz(...p,lowest[i]-.16),xz(...q,lowest[j]-.16),xz(...q,roofY),xz(...p,roofY));
+     if(routeDist<115){
+       const mouth=.054*winding,dx=(p[1]-q[1])/d*mouth,dz=(q[0]-p[0])/d*mouth;
+       const band=(A,B,c)=>quad(built,c,MAT.paint,[p[0]+dx,A,p[1]+dz],[q[0]+dx,A,q[1]+dz],[q[0]+dx,B,q[1]+dz],[p[0]+dx,B,p[1]+dz]);
+       band(roofY-.20,roofY+.065,shade(wall,desert?1.06:.84));
+     }
      const n=routeDist<82?Math.min(7,Math.floor(d/2.9)):0;
      for(let k=0;k<n;k++){
       const m=(k+.54)/n,w=Math.min(.57/d,.29/n),s=lerp(p,q,m-w),t=lerp(p,q,m+w);
@@ -457,11 +467,8 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
       }
      }
    }
-   for(const points of roofTriangles(a,p.holes)){
-     const centre=[points.reduce((s,p)=>s+p[0]/3,0),points.reduce((s,p)=>s+p[1]/3,0)];
-     const rise=desert?.07:Math.min(1.7,Math.sqrt(Math.min(...points.map(q=>len(q,centre))))*.53);
-     for(let j=0;j<3;j++)tri(built,roof,MAT.roof,xz(...points[j],roofY),xz(...points[(j+1)%3],roofY),xz(...centre,roofY+rise));
-   }
+   footprintRoof({out:built,outline:a,holes:p.holes,tri,quad,triangulate:roofTriangles,MAT,y:roofY,
+    code:env.code,color:roof,seed:p.id});
  }
  for(const p of shape.polygons)if(p.kind==='building')building(p);
  // The Northern Lighthouse Board publishes the Turnberry light's
@@ -492,11 +499,8 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
    }
   }
  }
- for(const x of [h.tee[0]-1.6,h.tee[0]+1.6]){
-  const z=h.tee[1],y=groundHeight(x,z);
-  box(teeMarks,x,y+.05,z,.144,.13,.144,[.51,.49,.42],MAT.paint);
-  box(teeMarks,x,y+.119,z,.126,.018,.126,[.89,.887,.80],MAT.paint);
- }
+ for(const x of [h.tee[0]-1.6,h.tee[0]+1.6])
+  teeMarker({arr:teeMarks,x,z:h.tee[1],ground:groundHeight,tri,quad,MAT,code:env.code});
  function palm(x,z,seed,H,distance){
    const {r,at:p,R:rad}=treeRig(x,z,groundHeight(x,z),H,'palm',seed);
    const accent=treeFinish('palm',seed),habit=crownHabit('palm',seed),bark=habit.bark;
@@ -621,5 +625,11 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
    }
   }
  }
+ const habitatLie=new Set(['rough','heavy','scrub','heath','wood','grassland','bare_rock','rock']);
+ localCourseProps({out:foliage,tri,quad,MAT,code:env.code,number:h.number,route:h.route??[h.tee,h.pin],
+  ground:groundHeight,allowed:(x,z,pad)=>{
+    const k=h.mappedAt(x,z);
+    return inView(x,z)&&clear(x,z,pad)&&(habitatLie.has(k)||k===null&&env.code===1);
+  }});
  return {built,teeMarks,water,foliage,flightTrees,flex:new Float32Array(foliage.length/7*4)};
 }

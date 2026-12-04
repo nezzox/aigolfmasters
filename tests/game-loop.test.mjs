@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {startGameLoop} from '../game-loop.mjs';
+import {startGameLoop,makePresentationPacer} from '../game-loop.mjs';
 
 function harness(){
  const page=Object.assign(new EventTarget(),{hidden:false,focused:true,hasFocus(){return this.focused;}});
@@ -64,4 +64,27 @@ test('hidden tabs use only timers and resume real elapsed time even if no timer 
  h.visibility(true);h.visibility(false);
  assert(h.step(h.frames,125_272).catchUp,'no intermediate timer is required to remember background elapsed time');
  h.stop();
+});
+
+test('standing presentations align with every other 60Hz refresh, never producing a catch-up burst',()=>{
+ const clock=makePresentationPacer();
+ const events=[];
+ for(let i=0;i<60;i++)if(clock.due(i*1000/60+Math.sin(i)*.27,'standing'))events.push(i);
+ assert.deepEqual(events,Array.from({length:30},(_,i)=>i*2));
+ assert.equal(clock.due(5000,'standing'),true);
+ assert.equal(clock.due(5016.66,'standing'),false);
+ assert.equal(clock.due(5016.66,'moving'),true);
+ assert.equal(clock.due(5033.32,'moving'),true);
+ clock.reset();
+ assert.equal(clock.due(9000,'standing'),true);
+});
+
+test('urgent stationary content paints immediately without making the following refresh paint twice',()=>{
+ const clock=makePresentationPacer();
+ assert.equal(clock.due(0,'standing'),true);
+ assert.equal(clock.due(16.66,'standing',true),true);
+ assert.equal(clock.due(33.32,'standing'),false);
+ assert.equal(clock.due(50,'standing'),true);
+ assert.equal(clock.due(52,'backdrop'),true);
+ assert.equal(clock.due(94,'backdrop'),false);
 });

@@ -497,6 +497,18 @@ test('one continuous boot follows the foot and touches the terrain without sinki
  }
 });
 
+test('heel contour rolls in toward the ankle without a chunky rear corner',()=>{
+ const leg={heel:[0,.062,0],toe:[.229,.055,0]};
+ const rings=robotShoe(leg,()=>0),pts=rings.flat().map(v=>v.p);
+ assert(Math.min(...pts.map(p=>p[0]))>-.035,'heel stops close behind its anchor');
+ const rear=pts.filter(p=>p[0]<-.008);
+ assert(rear.length>25);
+ assert(Math.max(...rear.map(p=>p[1]))<.061,'back curves into the ankle instead of rising as a vertical block');
+ assert(Math.max(...pts.filter(p=>p[0]>.25).map(p=>p[1]))<.036,'toe cap does not end as a thick wall');
+ assert(pts.some(p=>p[0]>.052&&p[0]<.142&&p[1]>.11),'upper still meets the ankle');
+ assert(pts.some(p=>p[0]>.2&&p[1]<.006),'putting and swing retain low forefoot contact');
+});
+
 test('full and putter grips keep palm and pads on the handle while the caddie grip fits the narrower steel',()=>{
  const minus=(a,b)=>a.map((v,i)=>v-b[i]);
  const dimension=(p,v)=>{

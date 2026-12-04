@@ -2,10 +2,9 @@ import {peerBallInk} from './ball3d.mjs';
 import {surface,height,burnZ,tee,pin,bounds,currentHole,OLD_COURSE_ID} from './course.mjs';
 import {dykeBunkers,dryStoneEdge} from './hole-two.mjs';
 import {pathPoint} from './golf.mjs';
-import {greenElevationRange,greenShade,greenPalette,drawGreenContours} from './green-relief.mjs';
+import {mapBoard,courseSheet,blitMapSheet,plannerTreePlacements,treeInk,greenSheet,paintGreenLines} from './planner-art.mjs';
 const isGreen=(x,z)=>surface(x,z)==='green';
-const ink={out:'#102632',heavy:'#1b393a',rough:'#234a46',fairway:'#397360',green:'#50a17e',tee:'#638878',water:'#1c5470',sand:'#8c6844',gravel:'#5e6772'};
-const instrument={board:'#0b1722',trace:'#89e2fa',aim:'#f5cf7a',pin:'#ffae93',peer:'#715dd2',peerLine:'#bfb3ff',light:'#edfaff',tag:'#122538'};
+const instrument={board:mapBoard,trace:'#89e2fa',aim:'#f5cf7a',pin:'#ffae93',peer:'#715dd2',peerLine:'#bfb3ff',light:'#edfaff',tag:'#122538'};
 const mapUnits=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100,200,500];
 export function tacticalGridStep(scale){
  return mapUnits.find(step=>step*scale>=36)??mapUnits.at(-1);
@@ -25,7 +24,7 @@ function drawGrid(ctx,project,inverse,w,h,scale){
   };
   layer(left,right,x=>{const [sx]=project([x,0]);ctx.moveTo(sx,0);ctx.lineTo(sx,h);});
   layer(bottom,top,z=>{const [,sy]=project([0,z]);ctx.moveTo(0,sy);ctx.lineTo(w,sy);});
-  ctx.strokeStyle=major?'#a1f2e936':'#94efdf21';ctx.lineWidth=1;ctx.stroke();
+  ctx.strokeStyle=major?'#a7d6e253':'#b4d7e026';ctx.lineWidth=1;ctx.stroke();
  }
  ctx.strokeStyle='#a1f2e96b';ctx.lineWidth=1;ctx.beginPath();
  for(const [x,y,dx,dy] of [[5,5,1,1],[w-5,5,-1,1],[5,h-5,1,-1],[w-5,h-5,-1,-1]]){
@@ -33,7 +32,6 @@ function drawGrid(ctx,project,inverse,w,h,scale){
  }
  ctx.stroke();ctx.restore();
 }
-const random=n=>{const x=Math.sin(n*12.9898)*43758.5453;return x-Math.floor(x);};
 export function cupMarkerPosition(x,y,w,h){
  const inset=26,cx=w/2,cy=h/2,dx=x-cx,dy=y-cy;
  if(x>=12&&x<=w-12&&y>=12&&y<=h-12)return {x,y,off:false};
@@ -114,11 +112,12 @@ function offMapMarker(ctx,m,w,h,label){
 }
 export function planner(canvas){
  const ctx=canvas.getContext('2d'),base=document.createElement('canvas'),paper=base.getContext('2d');
- let tx=p=>p,inverse=p=>p,key='',scale=1,reliefKey='',relief,painted=null;
+ let tx=p=>p,inverse=p=>p,key='',scale=1,reliefKey='',relief=null,painted=null,layout,course,trees=[];
+ const sprites=Object.create(null);
  const screen=e=>{
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
- function draw({from,target,max,curve,shot,actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,panning=false,moving=false,otherBalls=[]}){
+ function draw({from,target,max,curve,shot,actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,otherBalls=[]}){
    const w=canvas.width,h=canvas.height,old=currentHole.courseId===OLD_COURSE_ID,dyke=old&&currentHole.number===2,burn=old&&currentHole.number===1;
    const [x0,x1,z0,z1]=bounds;
    const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||greenProjection;
@@ -132,34 +131,28 @@ export function planner(canvas){
     tx=([x,z])=>[w/2+(x-xMid)*scale,h/2-(z-zMid)*scale];
     inverse=([x,y])=>[xMid+(x-w/2)/scale,zMid-(y-h/2)/scale];
    }
-   const live=panning||moving;
-   const rasterInView=()=>{
-    if(painted?.layer!==layer)return false;
-    const ratio=scale/painted.scale,[x,y]=tx([painted.xMid,painted.zMid]);
-    const halfW=w*ratio/2,halfH=h*ratio/2;
-    const overlap=(size,at,half)=>Math.max(0,Math.min(size,at+half)-Math.max(0,at-half));
-    return overlap(w,x,halfW)*overlap(h,y,halfH)>=w*h*.82;
-   };
-   if(!(live&&rasterInView())&&(painted?.key!==zoomKey||painted.coarse&&!live)){
-    painted={key:zoomKey,layer,xMid,zMid,scale,coarse:live};
-    base.width=w;base.height=h;
+   if(layout!==currentHole){
+    layout=currentHole;
+    const board={...layout,bounds,tee,pin};
+    course=courseSheet(board,surface);trees=plannerTreePlacements(board);
+    reliefKey='';relief=null;painted=null;
+   }
+   const reliefID=green?from.join(','):'';
+   if(green&&reliefKey!==reliefID){
+    reliefKey=reliefID;
+    relief=greenSheet(from,pin,height,isGreen);painted=null;
+   }
+   if(painted!==zoomKey){
+    painted=zoomKey;
+    // The geometry and elevation ink live in world-space. Panning only
+    // composites cached sheets and paints the few visible live markers.
+    if(base.width!==w)base.width=w;
+    if(base.height!==h)base.height=h;
     paper.fillStyle=instrument.board;paper.fillRect(0,0,w,h);
-    const step=live?8:2;
-    const reliefID=green?[currentHole.courseId,currentHole.number,...from].join(','):'';
-    if(reliefKey!==reliefID){
-      reliefKey=reliefID;
-      const centre=pin.map((v,i)=>(v+from[i])*.5),radius=Math.max(1.05,Math.min(45,dist*1.10+.55));
-      relief=green?greenElevationRange(pin,height,isGreen,{centre,radius}):null;
-    }
-    for(let j=0;j<h;j+=step)for(let i=0;i<w;i+=step){
-      const [x,z]=inverse([i,j]),s=surface(x,z);
-      if(!zoom&&(burn||dyke?(z<-13||z>(dyke?452:382)||Math.abs(x)>95):(z<z0||z>z1||x<x0||x>x1)))continue;
-      const shaded=relief&&s==='green';
-      paper.globalAlpha=shaded?1:.83+.15*random(i*231+j);
-      paper.fillStyle=shaded?greenPalette[greenShade(height(x,z),relief)]:ink[s];paper.fillRect(i,j,step,step);
-    }
-    paper.globalAlpha=1;
+    blitMapSheet(paper,course,tx);
+    if(green&&relief){blitMapSheet(paper,relief,tx);paintGreenLines(paper,relief,scale,tx);}
     drawGrid(paper,tx,inverse,w,h,scale);
+    const visibleTrees=treeInk(paper,trees,tx,w,h,scale,sprites);
     paper.lineWidth=1;paper.strokeStyle='#91b3c189';paper.setLineDash([2,4]);
     if(dyke){
       paper.beginPath();
@@ -169,7 +162,6 @@ export function planner(canvas){
       const b=tx([-64,-14]),c=tx([83,381]);paper.strokeRect(b[0],c[1],c[0]-b[0],b[1]-c[1]);
     }
     paper.setLineDash([]);
-    if(relief&&!live)drawGreenContours(paper,w,h,inverse,height,isGreen,relief,false);
     const label=(s,p,dX=0,dY=0,col='#b4cfd5')=>{
       const [x,y]=tx(p);paper.font='9px ui-monospace, monospace';paper.textAlign='left';
       paper.lineWidth=2.7;paper.lineJoin='round';paper.strokeStyle='#0b1722d9';
@@ -202,11 +194,10 @@ export function planner(canvas){
     const bar=[100,50,20,10,5,2,1,.5,.25,.1,.05].find(v=>v*scale<=w*.24)??.025,sx=14,sy=h-11;
     paper.strokeStyle='#9cbcc8';paper.beginPath();paper.moveTo(sx,sy-3);paper.lineTo(sx,sy);paper.lineTo(sx+bar*scale,sy);paper.lineTo(sx+bar*scale,sy-3);paper.stroke();
     paper.fillStyle='#b9dbe5';paper.textAlign='left';paper.font='9px ui-monospace, monospace';paper.fillText(bar+' m',sx,sy-5);
-    paper.textAlign='right';paper.fillText(green?'ELEVATION':'LOCAL GRID',w-13,sy);
+    paper.textAlign='right';paper.fillText(green?'ELEVATION':visibleTrees?'TREE COVER':'LOCAL GRID',w-13,sy);
+    if(!green&&visibleTrees)paper.drawImage(sprites.leaf??sprites.pine??sprites.palm,w-83,sy-10,13,13);
    }
-   ctx.fillStyle=instrument.board;ctx.fillRect(0,0,w,h);
-   const ratio=scale/painted.scale,[rx,ry]=tx([painted.xMid,painted.zMid]);
-   ctx.drawImage(base,rx-w*ratio/2,ry-h*ratio/2,w*ratio,h*ratio);
+   ctx.drawImage(base,0,0);
    const dot=(p,r,stroke,fill)=>{
      const [x,y]=tx(p);ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=1.5;ctx.strokeStyle=stroke;ctx.stroke();}
    };
@@ -235,7 +226,7 @@ export function planner(canvas){
        dot(shot.landing,3.8,instrument.trace,shot.result==='water'||shot.result==='out'?'#d99252':instrument.board);
        if(shot.result==='stopped')dot(shot.end,3,instrument.trace);
      }
-     let reach=Math.hypot(target[0]-from[0],target[1]-from[1]);
+     const reach=Math.hypot(target[0]-from[0],target[1]-from[1]);
      ctx.beginPath();ctx.moveTo(...tx(from));
      for(let i=1;i<=35;i++)ctx.lineTo(...tx(pathPoint(from,target,curve,i/35)));
      ctx.lineWidth=4;ctx.strokeStyle='#111f31b9';ctx.stroke();ctx.lineWidth=1.8;ctx.strokeStyle=instrument.aim;ctx.stroke();
