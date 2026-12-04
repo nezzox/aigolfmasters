@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from './index.mjs';
 import {clubs,simulate,maxCarry} from '../golf.mjs';
+import {clubById,starterBag} from '../equipment.mjs';
 import {holes,selectHole} from '../course.mjs';
 
 const origin='https://nezzox.github.io';
@@ -140,8 +141,8 @@ test('explicit departure transfers host, removes blocking seats and invalidates 
 test('strict CORS allows Pages and opted-in dev, with health, size and rate limits',async t=>{
  const h=await harness(t,{origins:['http://127.0.0.1:8000']});
  const ok=await h.request('/api/health');
- assert.deepEqual(ok.data,{ok:true,protocol:'1'});
- assert.equal(ok.headers.get('x-agm-protocol'),'1');
+ assert.deepEqual(ok.data,{ok:true,protocol:'2'});
+ assert.equal(ok.headers.get('x-agm-protocol'),'2');
  assert.equal(ok.headers.get('cache-control'),'no-store');
  assert.equal(ok.headers.get('access-control-allow-origin'),origin);
  const local=await h.request('/api/command',{useOrigin:'http://127.0.0.1:8000',method:'OPTIONS',headers:{'Access-Control-Request-Method':'POST'}});
@@ -197,4 +198,30 @@ test('two rooms interleave Burn and Dyke without sharing course or turn weather'
    assert.deepEqual(event.weather,room.weather);
   }
  }
+});
+
+test('each multiplayer seat plays its own frozen known 14-club bag and both replies replay it',async t=>{
+ const h=await harness(t);
+ const buy=(id)=>starterBag.map(x=>x.endsWith('/driver')?id:x);
+ const a=await h.checked('/api/create',{body:{player:{...player('Fitted host'),bag:buy('ball-away/driver')},length:6}},201);
+ const b=await h.checked('/api/join',{body:{code:a.code,player:{...player('Fitted guest'),bag:buy('pong/driver')} }},200);
+ for(const bag of [['imaginary/driver',...starterBag.slice(1)],['ball-away/driver','starter/driver',...starterBag.slice(2)],starterBag.slice(0,13)]){
+   assert.equal((await h.request('/api/join',{body:{code:a.code,player:{...player('Bad bag'),bag}}})).status,400);
+ }
+ assert.deepEqual(b.state.players.map(p=>[p.bag.length,p.bag[0]]),[[14,'ball-away/driver'],[14,'pong/driver']]);
+ const {state:planning}=await h.command(a,'start');
+ const plan={turn:planning.turn,club:0,target:[12,400],curve:0,spin:32};
+ const locked=await h.command(a,'shot',{...plan,bag:buy('python/driver'),clubId:'python/driver',carry:9999});
+ assert.equal(locked.state.phase,'planning');
+ const {state:replay}=await h.command(b,'shot',plan);
+ assert.deepEqual(replay.shots.map(s=>s.clubId),['ball-away/driver','pong/driver']);
+ assert.deepEqual((await h.read(b)).state,replay);
+ for(const event of replay.shots){
+   selectHole(replay.hole);
+   const p=replay.players.find(p=>p.id===event.playerId);
+   const result=simulate({...event,club:clubById(event.clubId),skills:p.skills});
+   assert.deepEqual(result.end,event.end);
+   assert.equal(result.frames.length,event.frameCount);
+ }
+ assert(replay.shots[0].target[1]>replay.shots[1].target[1]);
 });

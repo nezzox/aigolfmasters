@@ -1,16 +1,17 @@
 import {randomBytes,randomInt} from 'node:crypto';
 import {holes,selectHole} from '../course.mjs';
-import {clubs,limitTarget,maxCarry,simulate,validBuild} from '../golf.mjs';
+import {limitTarget,maxCarry,simulate,validBuild} from '../golf.mjs';
+import {clubById,starterClubs} from '../equipment.mjs';
 import {ROUND_OPTIONS} from '../round.mjs';
 import {weatherAt,windOnHole} from '../weather.mjs';
 
-export const PROTOCOL_VERSION='1';
+export const PROTOCOL_VERSION='2';
 export const ROOM_SIZE=6;
 const CODE_ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const TOKEN=/^[A-Za-z0-9_-]{32}$/;
 const ACTIVE_GRACE=120_000, LOBBY_IDLE=45*60_000, ACTIVE_IDLE=35*60_000;
 const ROOM_HARD_TTL=6*60*60_000, FINISHED_IDLE=20*60_000;
-const PLAN_LIMIT=180_000, REPLAY_LIMIT=100_000;
+const PLAN_LIMIT=180_000, REPLAY_LIMIT=140_000;
 const finite=(x,lo,hi)=>typeof x==='number'&&Number.isFinite(x)&&x>=lo&&x<=hi;
 
 export class GameError extends Error {
@@ -18,6 +19,19 @@ export class GameError extends Error {
 }
 const fail=(status,code,message)=>{throw new GameError(status,code,message);};
 const invalid=(message='Invalid request.')=>fail(400,'invalid_request',message);
+
+const starterIds=starterClubs.map(c=>c.id);
+function cleanBag(value){
+ if(value===undefined)return starterIds.slice();
+ if(!Array.isArray(value)||value.length!==starterIds.length)invalid('Choose a complete 14-club bag.');
+ const profiles=new Map();
+ for(const id of value){
+  const c=typeof id==='string'&&id.length<=64?clubById(id):null;
+  if(!c||profiles.has(c.slot))invalid('Use one known club per slot.');
+  profiles.set(c.slot,c.id);
+ }
+ return starterClubs.map(c=>profiles.get(c.slot));
+}
 
 function cleanPlayer(value){
  if(!value||typeof value!=='object'||Array.isArray(value)||typeof value.name!=='string')invalid('Enter a player name.');
@@ -28,7 +42,7 @@ function cleanPlayer(value){
     invalid('Invalid robot parts.');
  const s=value.skills;
  if(!s||typeof s!=='object'||!validBuild(s))invalid('Allocate all 50 starting skill points.');
- return {name,parts:value.parts.map(({model,color})=>({model,color:color.toLowerCase()})),skills:{power:s.power,control:s.control,curve:s.curve,spin:s.spin}};
+ return {name,bag:cleanBag(value.bag),parts:value.parts.map(({model,color})=>({model,color:color.toLowerCase()})),skills:{power:s.power,control:s.control,curve:s.curve,spin:s.spin}};
 }
 function cleanCode(value){
  if(typeof value!=='string')invalid('Enter a valid lobby code.');
@@ -36,12 +50,13 @@ function cleanCode(value){
  if(!/^[A-HJ-NP-Z2-9]{6}$/.test(code))invalid('Enter a valid six-character lobby code.');
  return code;
 }
-function cleanIntent(value){
+function cleanIntent(value,bag){
  const {turn,club,target,curve=0,spin=0,pace=1}=value;
- if(!Number.isSafeInteger(turn)||turn<1||turn>10000||!Number.isInteger(club)||club<0||club>=clubs.length||
+ if(!Number.isSafeInteger(turn)||turn<1||turn>10000||!Number.isInteger(club)||club<0||club>=bag.length||
     !Array.isArray(target)||target.length!==2||!target.every(t=>finite(t,-2000,2000))||
     !finite(curve,-55,55)||!finite(spin,-100,100)||!finite(pace,.65,1.35))invalid('Invalid shot plan.');
- return {turn,club,target:[target[0],target[1]],curve:clubs[club].loft?curve:0,spin:clubs[club].loft?spin:0,pace:clubs[club].loft?1:pace};
+ const selected=clubById(bag[club]);
+ return {turn,club,target:[target[0],target[1]],curve:selected.loft?curve:0,spin:selected.loft?spin:0,pace:selected.loft?1:pace};
 }
 const sameIntent=(a,b)=>a.turn===b.turn&&a.club===b.club&&a.target.every((x,i)=>x===b.target[i])&&a.curve===b.curve&&a.spin===b.spin&&a.pace===b.pace;
 
@@ -60,8 +75,8 @@ export function createGame({clock=Date.now,maxRooms=80}={}){
      code:room.code,phase:room.phase,hostId:room.hostId,length:room.length,hole:room.hole,turn:room.turn,
      revision:room.revision,par:h.par,meters:h.length,weather:room.weather,deadline:room.deadline,
      canStart:room.phase==='lobby'&&active(room).length>=2,finishedReason:room.finishedReason,
-     players:room.players.map(({id,name,parts,skills,ball,strokes,done,score,active,lastSeen,holeReason})=>({
-       id,name,parts,skills,ball,strokes,done,score,active,holeReason,
+     players:room.players.map(({id,name,parts,skills,bag,ball,strokes,done,score,active,lastSeen,holeReason})=>({
+       id,name,parts,skills,bag:bag.slice(),ball,strokes,done,score,active,holeReason,
        connected:active&&now-lastSeen<ACTIVE_GRACE,
        submitted:room.phase==='planning'&&room.pending.has(id),
        ready:room.phase==='replay'&&room.ready.has(id),
@@ -101,11 +116,11 @@ export function createGame({clock=Date.now,maxRooms=80}={}){
      if(!shot||p.done)continue;
      const {club,target,curve,spin,pace}=shot;
      const from=p.ball.slice(), seed=randomInt(1,2**30);
-     const out=simulate({from,target,club:clubs[club],curve,spin,pace,skills:p.skills,weather:room.weather,seed});
+     const clubId=p.bag[club],out=simulate({from,target,club:clubById(clubId),curve,spin,pace,skills:p.skills,weather:room.weather,seed});
      const penalty=out.result==='water'||out.result==='out';
      const strokes=Math.min(cap,p.strokes+1+Number(penalty));
      const done=out.result==='holed'||strokes>=cap;
-     payload.push({playerId:p.id,from,target,club,curve,spin,pace,seed,weather:room.weather,
+     payload.push({playerId:p.id,from,target,club,clubId,curve,spin,pace,seed,weather:room.weather,
        end:out.end,result:out.result,landing:out.landing,strokes,done,penalty,frameCount:out.frames.length});
    }
    for(const shot of payload){
@@ -224,14 +239,15 @@ export function createGame({clock=Date.now,maxRooms=80}={}){
      room.lastAction=now;room.startedAt=now;openTurn(room,now);break;
     }
     case 'shot': {
-     const intent=cleanIntent(value);
+     const intent=cleanIntent(value,p.bag);
      if(p.lastSubmission&&sameIntent(p.lastSubmission,intent))break;
      if(room.phase!=='planning'||intent.turn!==room.turn||p.done)turnError();
      if(room.pending.has(p.id))fail(409,'shot_locked','Your shot is already locked for this turn.');
      selectHole(room.hole);
-     const radius=maxCarry(p.ball,clubs[intent.club],p.skills,room.weather,intent.curve);
+     const selected=clubById(p.bag[intent.club]);
+     const radius=maxCarry(p.ball,selected,p.skills,room.weather,intent.curve);
      const target=limitTarget(p.ball,intent.target,radius);
-     if(Math.hypot(target[0]-p.ball[0],target[1]-p.ball[1])<(clubs[intent.club].loft?.38:.018))invalid('Pick an aim point farther from your ball.');
+     if(Math.hypot(target[0]-p.ball[0],target[1]-p.ball[1])<(selected.loft?.38:.018))invalid('Pick an aim point farther from your ball.');
      room.pending.set(p.id,{...intent,target});p.lastSubmission=intent;room.lastAction=now;bump(room);advance(room,now);break;
     }
     case 'ready': {

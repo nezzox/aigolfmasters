@@ -1,6 +1,6 @@
-const SESSION_KEY='agm.multiplayer.v1';
-export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf';
-const protocol='1';
+const SESSION_KEY='agm.multiplayer.v2';
+export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v2';
+const protocol='2';
 
 export function multiplayerEndpoint(location){
  // A local port is only honored on the loopback development page.

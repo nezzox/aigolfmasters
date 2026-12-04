@@ -1,5 +1,5 @@
 import {tee,pin,height,surface,currentHole,selectHole,holes} from './course.mjs';
-import {clubs,skillNames,validBuild,maxCarry,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
+import {skillNames,validBuild,maxCarry,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
 import {view3d} from './view3d.mjs?v=bag2';
 import {starterClubs,starterBag,clubBrands,shopClubs,clubById,starterClubIndex,normalizeBag,clubSummary} from './equipment.mjs';
 import {forecastShot} from './shot-forecast.mjs';
@@ -12,7 +12,7 @@ import {ballRotationTrack,interpolatedBallRotation,STILL_BALL} from './ball3d.mj
 import {holeResult,roundTotal,scoreLabel,ROUND_OPTIONS,validCheckpoint} from './round.mjs';
 import {weatherAt,windRead,windOnHole} from './weather.mjs';
 import {playerNameSetup} from './player-name.mjs';
-import {createMultiplayer,multiplayerEndpoint} from './multiplayer-client.mjs';
+import {createMultiplayer,multiplayerEndpoint} from './multiplayer-client.mjs?v=ownbag2';
 
 const $=id=>document.getElementById(id);
 const ui=Object.fromEntries(['scene','map','view-label','scene-title','scene-detail','skip-fly','replay-fly','fatal','weather-bar','map-weather','weather-text','open-build','club','curve','spin','curve-value','spin-value','yards','lie','swing','strokes','build','close-build','portrait','parts','skills','steps-left','balance','robot-form','start','result','rating','result-line','purse','again','shot-planner','fullscreen','sound','green-tools','zoom-in','zoom-out','zoom-fit','zoom-value','putt-tools','pace','pace-value','green-read','aim-legend','rest-legend','aim-hint','main-menu','open-menu','menu-home','menu-single','menu-multiplayer','menu-shop','menu-skills','menu-panel-multiplayer','menu-panel-shop','menu-panel-skills','menu-workshop','menu-close','hole-card','hole-par','hole-length','hole-icon','hole-sketch','round-score','result-kicker'].map(id=>[id,$(id)]));
@@ -120,10 +120,12 @@ function equippedClubs(){
  return normalizeBag(progressSave?.equipment?.bag).map(id=>clubById(id)).map(c=>c.price&&!owned.has(c.id)?starterClubs[starterClubIndex(c.id)]:c);
 }
 let soloBag=equippedClubs();
-const availableClubs=()=>inMatch()?clubs:soloBag;
+const playerBag=p=>Array.isArray(p?.bag)&&p.bag.length===starterClubs.length?p.bag.map((id,i)=>clubById(id)??starterClubs[i]):starterClubs;
+const availableClubs=()=>inMatch()?playerBag(mpSelf):soloBag;
 function plannerClubs(){
  const current=ui.club.value,list=availableClubs();
- ui.club.replaceChildren(...list.map((c,i)=>new Option(c.label??c.name,i)));
+ const entries=starterBag.map(id=>list.findIndex(c=>c.slot===clubById(id).slot));
+ ui.club.replaceChildren(...entries.filter(i=>i>=0).map(i=>new Option(list[i].label??list[i].name,i)));
  ui.club.value=list[Number(current)]?current||'0':'0';
 }
 function renderShop(){
@@ -251,7 +253,7 @@ function queueForecast(edit=true){
  if(!edit&&can&&(out.getAttribute('aria-busy')==='true'||performance.now()-lastForecastAt<2800))return;
  clearTimeout(forecastTimer);forecastAbort?.abort();
  if(!can){out.setAttribute('aria-busy','false');out.value='';return;}
- const spec={from:[...from],target:[...target],club:club(),curve:curve(),spin:spin(),pace:pace(),skills:mySkills(),weather,rimCapture:!inMatch()};
+ const spec={from:[...from],target:[...target],club:club(),curve:curve(),spin:spin(),pace:pace(),skills:mySkills(),weather};
  const hole=currentHole.number;
  const ctl=new AbortController();forecastAbort=ctl;
  if(!out.textContent)out.textContent='Estimating shot success…';
@@ -322,7 +324,7 @@ function updateMap(){
 }
 function adjust(raw=target,edit=true){
  target=limitTarget(from,raw,max());
- if(mySkills()&&phase==='plan')snapshot=club().loft&&distance(from,target)>=minStroke()?{preview:simulate({from,target,club:club(),curve:curve(),spin:spin(),skills:mySkills(),weather,rimCapture:!inMatch()})}:null;
+ if(mySkills()&&phase==='plan')snapshot=club().loft&&distance(from,target)>=minStroke()?{preview:simulate({from,target,club:club(),curve:curve(),spin:spin(),skills:mySkills(),weather})}:null;
  rangeUpdate();updateMap();queueForecast(edit);
 }
 function chooseAtBall(){
@@ -332,7 +334,7 @@ function chooseAtBall(){
  let i=lie==='green'?4:dist<60?3:dist<105?2:dist<175?1:0;
  ui.curve.value=0;ui.spin.value=0;
  if(lie==='sand')i=3;
- if(!inMatch())i=soloBag.findIndex(c=>c.slot===['driver','iron-5','wedge-pw','wedge-sw','putter'][i]);
+ i=availableClubs().findIndex(c=>c.slot===['driver','iron-5','wedge-pw','wedge-sw','putter'][i]);
  ui.club.value=i;
  // A starter club saves clicks, but the game never supplies a landing target.
  adjust(from);
@@ -395,7 +397,7 @@ function showMenu(panel=mp.connected||mpState?'panel-multiplayer':'home'){
  syncPlanner();
 }
 function namedPlayer(){
- return {name:playerName.getName(),parts:profile.parts,skills:profile.skills};
+ return {name:playerName.getName(),parts:profile.parts,skills:profile.skills,bag:soloBag.map(c=>c.id)};
 }
 function withRobot(action){
  if(!playerName.requireName()||mpBusy||mpJoining||mp.connected)return;
@@ -484,10 +486,11 @@ function watchNext(){
   acknowledgeReplay();return;
  }
  const p=mpState.players.find(p=>p.id===r.playerId);
- if(!p||!clubs[r.club]){mpReplay.at=performance.now();return;}
+ const selected=p&&clubById(r.clubId);
+ if(!selected||p.bag?.[r.club]!==r.clubId){mpReplay.at=performance.now();return;}
  mpReplay.player=p;mpReplay.current=r;from=r.from.slice();target=r.target.slice();weather=r.weather;
  audio.weather(weather);
- beginSwing({from,target,club:clubs[r.club],curve:r.curve,spin:r.spin,pace:r.pace,rimCapture:false,skills:p.skills,weather,seed:r.seed},'Watching '+p.name);
+ beginSwing({from,target,club:selected,curve:r.curve,spin:r.spin,pace:r.pace,skills:p.skills,weather,seed:r.seed},'Watching '+p.name);
 }
 function acknowledgeReplay(){
  if(!mpReplay||mpReplay.sent||mpSelf.ready||mpSelf.active===false)return;
@@ -570,7 +573,7 @@ function beginSwing(spec,label){
  const type=spec.club.loft?'full':'putt';
  wakeAudio();audio.cue('servo');
  enter('swing');
- const pickupDuration=inMatch()?0:CLUB_PICKUP_MS;
+ const pickupDuration=CLUB_PICKUP_MS;
  activeSwing={type,club:spec.club.name,selectedClub:spec.club,animation:swingAnimation(spec),pickupStart:phaseTime,pickupDuration,
    duration:type==='putt'?1500:2450,start:phaseTime+pickupDuration,whoosh:false,
    nextEvent:0,rotation:ballRotationTrack(shot.frames,spec.spin,PHYSICAL_BALL_RADIUS),heading:null};
@@ -780,7 +783,7 @@ function update(now){
    const turfStrike=phase==='flight'&&swingClub==='full'&&strikeAge>=0&&strikeAge<.55&&
      activeSwing.club!=='Driver'&&surface(...shotStart)!=='tee'?{from:shotStart,aim,age:strikeAge}:null;
    const swingActive=phase==='swing'||phase==='flight';
-   render({pickupProgress,swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:club(),bagClubs:inMatch()?undefined:soloBag,turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
+   render({pickupProgress,swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:club(),bagClubs:inMatch()?playerBag(mpReplay?.player??mpSelf):soloBag,turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
      wet:weather.wet,rain:weather.rain,wind:weather.side,windX:weather.side,windZ:weather.tail,clock:now,parts:mpReplay?.player?.parts??(inMatch()?mpSelf?.parts:profile?.parts)??defaultParts,fly});
    lastFrame=now;
  }
@@ -839,7 +842,7 @@ ui.again.onclick=()=>{
  if(inMatch()){void leaveMultiplayer();return;}
  if(results.length===roundLength)startRound();else startHole(currentHole.number+1);
 };
-ui['open-menu'].onclick=showMenu;
+ui['open-menu'].onclick=()=>showMenu();
 ui['menu-close'].onclick=()=>ui['main-menu'].close();
 ui['main-menu'].addEventListener('cancel',e=>{if(!roundStarted&&!inMatch()){e.preventDefault();menuPanel(mp.connected?'panel-multiplayer':'home');}});
 ui['main-menu'].addEventListener('close',()=>{syncPlanner();updateMap();});

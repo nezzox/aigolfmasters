@@ -1,4 +1,4 @@
-# AI Golf Masters multiplayer protocol v1
+# AI Golf Masters multiplayer protocol v2
 
 The static client polls an independent JSON service. The server alone resolves
 actions and scores, using the same course and shot simulation modules as the
@@ -39,8 +39,8 @@ endpoint on HTTPS with an origin already used by the static client. This
 service has no relationship to Dangerous Waters' process, database, rooms,
 or ports.
 
-`GET /api/health` responds `{"ok":true,"protocol":"1"}`. Every response carries
-`X-AGM-Protocol: 1` and `Cache-Control: no-store`. There is no room-list endpoint.
+`GET /api/health` responds `{"ok":true,"protocol":"2"}`. Every response carries
+`X-AGM-Protocol: 2` and `Cache-Control: no-store`. There is no room-list endpoint.
 
 ## Endpoints
 
@@ -76,7 +76,7 @@ each open lobby case-insensitively. The accepted round lengths are 6, 9, 12 and
   Begin hole 1, `turn:1`. Thereafter `turn` strictly increases across holes.
 - `shot`: `{turn,club,target:[x,z],curve,spin,pace}`. Only still-playing
   players lock a shot, at most once in the current planning turn. `club` is a
-  zero-based index of the shared `clubs` list; coordinates are in local meters;
+  zero-based index of that player’s snapshotted 14-club bag; coordinates are in local meters;
   curve ranges −55–55, spin −100–100, and putter pace 0.65–1.35. Putter curve and
   spin become 0; non-putter pace becomes 1. Server clamps target to legal
   carry, rejects shots too close to the ball, and uses the frozen turn weather.
@@ -104,7 +104,7 @@ since the last authenticated request. Beyond that it withdraws the player so
 no live round stalls. A withdrawn in-round player can still read via the old
 token until the room expires, but not submit. Planning lasts at most 180 s if
 a connected player never locks; the non-submitting player is withdrawn. Replay
-has a 100 s fallback if an active viewer never acknowledges. The hard room
+has a 140 s fallback if an active viewer never acknowledges. The hard room
 lifetime is six hours, with shorter lobby, idle and finished expiry. All
 sessions are intentionally in memory and disappear on service restart.
 
@@ -116,14 +116,29 @@ sessions are intentionally in memory and disappear on service restart.
   canStart,finishedReason`. Phases are `lobby | planning | replay | finished`;
   `hole` is 1-based, `turn` is 0 in the lobby and 1+ during play. `deadline`
   is epoch milliseconds in the current planning/replay window, otherwise null.
-- `players[]` contains `{id,name,parts,skills,ball,strokes,done,score,active,
+- `players[]` contains `{id,name,parts,skills,bag,ball,strokes,done,score,active,
   holeReason,connected,submitted,ready}`. IDs are opaque and scores are
   strokes on completed holes, with null for a hole not completed after
   withdrawal. `ball,strokes,done` already hold the authoritative result *during*
   replay, so use each shot's `from` for its starting position.
 - `shots[]` is empty outside replay. Descriptors are
-  `{playerId,from,target,club,curve,spin,pace,seed,weather,end,result,landing,
+  `{playerId,from,target,club,clubId,curve,spin,pace,seed,weather,end,result,landing,
   strokes,done,penalty,frameCount}`. Simulate with that player's snapshotted
   skills and the snapshot's hole; the same module and seed reproduce the
   exact path. Use the authoritative `end` and result state rather than
   advancing off a speculative local simulation.
+
+### Personal bags in v2
+A lobby profile may provide a `bag` array with exactly one catalog club ID
+per slot; omission uses the 14 standard clubs. The server validates and
+normalizes the bag to a stable order and snapshots it at create/join; numeric
+club indices resolve only against the authenticated player's bag. Every
+replay carries the exact selected `clubId` and uses server-defined club
+parameters. Custom prices, effects, and stats are never accepted.
+Purchases from the local offline game synchronize as selected catalog IDs,
+not as proven server-side receipts. The invite-only lobbies do not treat
+offline balances or ownership as a competitive entitlement. To change the bag
+for an existing lobby, leave, equip the club, and join before play begins.
+
+Production v2 is isolated at `/ai-golf-v2/` so existing v1 matches are not
+interrupted. A v1 lobby code cannot be joined through the v2 entry point.
