@@ -382,3 +382,38 @@ test('pickup finds the same divider for stock and purchased clubs, holding the s
  }
  assert.equal(anchors.size,bagSlots.length,'every divider opening is unique');
 });
+
+test('shot planning relaxes both empty hands and sways without sliding the feet',()=>{
+ const state={...scene,phase:'plan',selectedClub:starterClubs[0],planningIdle:true};
+ const base=robotPose({...state,idleTime:0});
+ let chestTravel=0,handTravel=0,heelLift=0;
+ for(let i=0;i<320;i++){
+  const p=robotPose({...state,idleTime:i/20});
+  assert.equal(p.showClub,false);
+  assert.equal(p.heldSlot,-1);
+  assert.equal(p.relaxedHands,true);
+  assert.ok(p.arms.every(a=>a.glove===null&&a.hand[1]<a.shoulder[1]-.35));
+  assert.deepEqual(p.legs.map(l=>l.toe),base.legs.map(l=>l.toe));
+  chestTravel=Math.max(chestTravel,len(p.chest,base.chest));
+  handTravel=Math.max(handTravel,len(p.arms[0].hand,base.arms[0].hand));
+  heelLift=Math.max(heelLift,p.legs[0].heel[1]-base.legs[0].heel[1]);
+ }
+ assert.ok(chestTravel>.10&&handTravel>.17&&heelLift>.030);
+ assert.deepEqual(robotPose({...state,aim:[27,-7],idleTime:0}),base);
+ assert.deepEqual(robotPose({...state,idleTime:32}),base);
+ assert.ok(len(robotPose({...state,idleTime:31.999}).chest,base.chest)<.001);
+});
+
+test('sway never overrides the caddie pickup, swing/putt replay or workshop',()=>{
+ const state={...scene,planningIdle:true,idleTime:.95,selectedClub:starterClubs[0]};
+ for(const overrides of [
+  {phase:'plan',pickupProgress:.55},{phase:'swing',pickupProgress:0},
+  {phase:'swing',swingProgress:SWING_IMPACT},{phase:'swing',swingProgress:SWING_IMPACT,swingClub:'putt'},
+  {phase:'flight',swingProgress:.85},{phase:'plan',studio:true},
+ ]){
+  assert.deepEqual(robotPose({...state,...overrides}),robotPose({...state,...overrides,planningIdle:false}));
+ }
+ const green=robotPose({...state,phase:'plan',hideBag:true,swingClub:'putt'});
+ assert.equal(green.showClub,false);
+ assert.equal(green.relaxedHands,true);
+});

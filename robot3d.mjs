@@ -419,8 +419,60 @@ function pickupPose(state,p,mirror){
  });
  return targetRig;
 }
+// A low-key two-bar groove while the player is choosing a shot. The
+// choreography is entirely cosmetic and never changes the authored swing.
+function displayPose(state,mirror){
+ if(!state.planningIdle||state.studio||state.pickupProgress!=null||state.swingProgress>0||
+    (state.phase!=null&&state.phase!=='plan'))return pickupPose(state,authoredPose(state,mirror),mirror);
+ const {robot,groundHeight=height}=state,aim=bagFacing(robot);
+ const t=(Number.isFinite(state.idleTime)?state.idleTime:0)%32;
+ // Harmonics share one period so the animation stays smooth across wraps.
+ const beat=t*Math.PI/2,step=Math.sin(beat),pulse=Math.cos(2*beat);
+ const f=unit([aim[0]-robot[0],0,aim[1]-robot[1]],[0,0,1]),xAxis=[f[2],0,-f[0]];
+ const y0=height(...robot),base=[robot[0],y0,robot[1]];
+ const at=(x,y,z)=>add(base,add(mul(xAxis,x),add(mul(up,y),mul(f,z))));
+ const vec=v=>add(mul(xAxis,v[0]),add(mul(up,v[1]),mul(f,v[2])));
+ const hipYaw=.122*Math.sin(beat+.35),chestYaw=-.197*Math.sin(beat-.39);
+ const hipLine=vec(turn(hipYaw)),chestLine=vec(turn(chestYaw));
+ const hip=at(-.825+.024*Math.cos(beat),.865+.020*pulse,.061*step);
+ const chest=at(-.771+.035*Math.cos(beat-.22),1.344+.027*pulse,.099*Math.sin(beat-.20));
+ const torsoUp=unit(sub(chest,hip)),hipFront=unit(cross(up,hipLine),xAxis);
+ const pelvisUp=unit(add(up,add(mul(hipFront,.035),mul(hipLine,.10*step))));
+ const shoulderLine=unit(add(chestLine,mul(up,-.18*Math.sin(beat+.50))));
+ const torsoSide=unit(reject(shoulderLine,torsoUp),f);
+ const torsoFront=unit(cross(torsoUp,torsoSide),xAxis);
+ const neck=add(chest,mul(torsoUp,.178));
+ const head=add(neck,add(mul(up,.112),mul(f,.026*Math.sin(beat-.54))));
+ const gaze=unit(add(torsoFront,add(mul(torsoSide,.20*Math.sin(beat-.38)),mul(up,-.12+.10*pulse))));
+ const headSide=unit(cross(gaze,up),f),headUp=unit(cross(headSide,gaze),up);
+ const spine=spineFrames(hip,chest,hipLine,torsoSide,torsoUp,pelvisUp,mul(hipFront,.027+.025*Math.cos(beat-.26)));
+ const footGround=mirror?mirror.ground(groundHeight):groundHeight;
+ const arms=[],legs=[];
+ for(const sign of [1,-1]){
+   const shoulder=add(chest,add(mul(torsoSide,sign*.205),mul(torsoUp,.018)));
+   const hand=add(chest,add(mul(torsoSide,sign*(.258+.054*Math.sin(beat-.43)*sign)),
+      add(mul(torsoUp,-.555+.054*pulse+.054*step*sign),mul(torsoFront,.107+.090*Math.cos(beat-.24)*sign))));
+   const elbow=joint(shoulder,hand,add(mul(torsoSide,sign*.70),add(mul(torsoFront,-.61),mul(up,-.26))),.350,.346);
+   arms.push({shoulder,elbow,hand,wrist:hand,palm:torsoFront,glove:null});
+   const toe=at(-.674,0,.254*sign),heel=at(-.903,0,.252*sign);
+   toe[1]=footGround(toe[0],toe[2])+.055;
+   const lift=.039*Math.max(0,sign*Math.sin(beat-.31))**1.5;
+   heel[1]=footGround(heel[0],heel[2])+.062+lift;
+   const ankle=add(lerp(toe,heel,.61),mul(up,.076));
+   const socket=add(hip,mul(hipLine,sign*.119));
+   const knee=joint(socket,ankle,add(mul(xAxis,1),mul(f,sign*.31)),.413,.414);
+   legs.push({hip:socket,knee,ankle,toe,heel});
+ }
+ // Club frame fields are retained for generic pose consumers, but no
+ // club is carried or removed from the bag until the actual pickup starts.
+ const carry={grip:hip,clubHead:hip,shaftTip:hip,shaft:up,shaftLength:0,
+              clubUp:up,clubSide:f,clubFace:xAxis,bladeUp:up,bladeF:f,handleAxis:up};
+ return {...carry,showClub:false,heldSlot:-1,relaxedHands:true,hip,chest,neck,head,arms,legs,
+  hipYaw,chestYaw,hipLine,hipFront,pelvisUp,spine,torsoUp,torsoSide,torsoFront,gaze,headSide,headUp,xAxis,f};
+}
+
 export function robotPose(state){
- const mirror=stanceMirror(state),p=pickupPose(state,authoredPose(state,mirror),mirror);
+ const mirror=stanceMirror(state),p=displayPose(state,mirror);
  if(!mirror)return p;
  const {point,vector}=mirror;
  for(const k of ['grip','clubHead','hip','chest','neck','head','shaftTip'])p[k]=point(p[k]);
@@ -698,22 +750,6 @@ const chestProfiles=[
  [[.103,.119,.024],[.169,.087,.014],[.177,.078,-.004]],
  [[.080,.117,.021],[.155,.109,.011],[.179,.083,.013]],
 ];
-// A limb profile defines different upper and lower contour combinations.
-// Cross sections are mm from the limb center, not changes to joint scale.
-const limbShapes=[
- [[.031,.031,.003],[.061,.062,.010],[.073,.059,.014]],
- [[.044,.053,.010],[.069,.055,.014],[.039,.036,.006]],
- [[.025,.032,.011],[.051,.051,.024],[.082,.071,.027]],
- [[.050,.034,.010],[.058,.061,.031],[.032,.065,.014]],
- [[.031,.050,.020],[.040,.049,.008],[.061,.049,.003]],
- [[.037,.030,.011],[.043,.038,.006],[.046,.029,.001]],
- [[.046,.048,.005],[.073,.063,.010],[.049,.047,.007]],
- [[.034,.046,.020],[.068,.051,.029],[.077,.042,.005]],
- [[.061,.052,.014],[.062,.057,.006],[.043,.046,.010]],
- [[.039,.039,.006],[.052,.076,.023],[.081,.049,.017]],
-];
-const armFlow=[[0,1],[1,3],[2,4],[3,7],[4,2],[5,5],[6,0],[7,6],[8,9],[9,8]];
-const legFlow=[[0,1],[1,2],[2,4],[3,6],[4,7],[5,5],[6,3],[7,8],[8,9],[9,0]];
 const trims=[
  // width distribution low-to-high, depth factors, forward bias, squareness
  [[1,1,1],[1,1,1],[0,0,0],.93], // seamless
@@ -889,7 +925,7 @@ function clubHeadMesh(kind,compact){
 }
 
 export function drawRobot(arr,state,{tri,triSurface}){
- const mirror=stanceMirror(state),p=pickupPose(state,authoredPose(state,mirror),mirror);
+ const mirror=stanceMirror(state),p=displayPose(state,mirror);
  const [hs,as,ts,ls]=[0,1,2,3].map(i=>style(state.parts,i));
  const emit=(c,finish,ps,ns)=>{
    if(triSurface){
@@ -987,13 +1023,31 @@ export function drawRobot(arr,state,{tri,triSurface}){
    }
    return sample;
  }
- function pivot(o,axis,r,t){
-   // Slim captured bearings partially recessed in armor, no exposed cogs.
-   bubble([o,p.torsoFront,p.torsoUp,p.torsoSide],[0,0,0],[r*.89,r*.91,r*.80],seal,7,12,.87,'rubber');
-   for(const sign of [-1,1]){
-     const cap=u=>add(o,mul(axis,sign*u));
-     stem(cap(t-.016),cap(t+.002),r*.68,r*.60,darkMetal,12);
-     stem(cap(t-.002),cap(t+.005),r*.40,r*.32,metal,12);
+ // A skin runs over the joint itself rather than ending each shell at a
+ // sphere. Transport the same ring through the bend, and derive normals
+ // across adjacent sections so even joint highlights are continuous.
+ function flowingSkin(rows,color,shadow,{facets=16,hint=p.torsoSide,finish='ceramic'}={}){
+   const tangents=rows.map(([o],i)=>unit(sub(rows[Math.min(rows.length-1,i+1)][0],rows[Math.max(0,i-1)][0]),p.torsoUp));
+   let x=unit(reject(hint,tangents[0]),unit(cross(tangents[0],p.f),p.xAxis));
+   const rings=rows.map(([o,width,depth],i)=>{
+     const v=tangents[i];
+     if(i)x=unit(reject(transport(x,tangents[i-1],v),v),x);
+     const z=unit(cross(v,x),p.torsoFront);
+     return Array.from({length:facets},(_,j)=>{
+       const a=j*2*Math.PI/facets,c=Math.cos(a),q=Math.sin(a);
+       return {p:add(o,add(mul(x,c*width),mul(z,q*depth))),n:unit(add(mul(x,c/width),mul(z,q/depth)))};
+     });
+   });
+   for(let i=0;i<rings.length;i++)for(let j=0;j<facets;j++){
+     const a=rings[i][j],k=(j+1)%facets,l=(j+facets-1)%facets;
+     const n=unit(cross(sub(rings[i][k].p,rings[i][l].p),sub(rings[Math.min(i+1,rings.length-1)][j].p,rings[Math.max(0,i-1)][j].p)),a.n);
+     if(dot(a.n,n)>.19)a.n=n;
+   }
+   for(let i=1;i<rings.length;i++)for(let j=0;j<facets;j++){
+     const k=(j+1)%facets,a=rings[i-1],b=rings[i];
+     const seam=(rows[i-1][3]+rows[i][3])*.5;
+     const tone=seam*(.72+.28*Math.sin((j+.5)*2*Math.PI/facets)**2);
+     quadSmooth(mix(color,shadow,tone),finish,a[j],a[k],b[k],b[j]);
    }
  }
  function panel(frame,pos,sz,c,ch=.28,finish='metal'){
@@ -1003,27 +1057,16 @@ export function drawRobot(arr,state,{tri,triSurface}){
    for(let i=1;i<points.length;i++)stem(points[i-1],points[i],r,r,color,5,finish,false);
  }
  const carbon=[.042,.057,.070],obsidian=[.025,.038,.057],alloy=[.65,.74,.79],porcelain=mix(ts.hue,[.88,.94,.96],.12);
- const lumbarArmor=mix(armorBase,porcelain,.22);
  const torsoF=[p.chest,p.torsoSide,p.torsoUp,p.torsoFront],pelvisSide=unit(reject(p.hipLine,p.pelvisUp),p.hipLine),pelvisF=[p.hip,pelvisSide,p.pelvisUp,unit(cross(p.pelvisUp,pelvisSide),p.hipFront)];
- bubble(pelvisF,[0,-.021,.001],[.152,.084,.093],ts.shadow,9,16,.91,'ceramic');
- // The undersuit spans the curved lumbar line; compact armor pieces
- // follow individual frames, so the gaps open on the outside of a bend.
- const spineRings=p.spine.map(([o,x,y,z],i)=>{
-   const w=[.091,.081,.075,.075,.081,.103][i],d=[.061,.054,.051,.052,.054,.065][i];
-   return Array.from({length:12},(_,j)=>{
-     const a=j*Math.PI/6,n=unit(add(mul(x,Math.cos(a)/w),mul(z,Math.sin(a)/d)));
-     return {p:add(o,add(mul(x,Math.cos(a)*w),mul(z,Math.sin(a)*d))),n};
-   });
- });
- for(let i=1;i<spineRings.length;i++)for(let j=0;j<12;j++){
-   const k=(j+1)%12,lo=spineRings[i-1],hi=spineRings[i];
-   quadSmooth(carbon,'rubber',lo[j],hi[j],hi[k],lo[k]);
- }
- for(const [i,frame] of p.spine.entries()){
-   if(i===0||i===p.spine.length-1)continue;
-   bubble(frame,[0,0,-.044],[.068,.022,.030],lumbarArmor,6,14,.86,'lacquer');
-   bubble(frame,[0,0,.043],[.051,.015,.020],armorBase,5,12,.91,'rubber');
- }
+ bubble(pelvisF,[0,-.015,.002],[.166,.114,.107],mix(porcelain,ts.shadow,.32),9,18,.80,'ceramic');
+ const waistNodes=p.spine.map(([o],i)=>[o,[.136,.122,.115,.115,.123,.142][i],
+   [.088,.082,.077,.079,.084,.093][i],[.26,.39,.45,.43,.33,.15][i]]);
+ // The smooth belt-to-chest fairing flexes with the torso. Seams are
+ // inset by material rather than separating the armor into floating plates.
+ flowingSkin([
+   [add(p.hip,mul(p.pelvisUp,-.051)),.112,.084,.18],
+   ...waistNodes,[add(p.chest,mul(p.torsoUp,-.065)),.148,.096,.10],
+ ],porcelain,ts.shadow,{hint:pelvisSide,facets:20});
  const torsoHeight=[.199,.204,.185,.210,.193,.196,.207,.185,.213,.194][ts.profile];
  const torso=makeProfile('torso',ts.profile,ts.trim,chestProfiles[ts.profile]);
  const chestSurface=skin(torsoF,torso,torsoHeight,porcelain,ts.shadow,{
@@ -1063,14 +1106,14 @@ export function drawRobot(arr,state,{tri,triSurface}){
    return [-.53+.15*u*u,-Math.PI/2+.92*u];
  });
  inlay(torsoF,chestSurface,backJoint,.017,carbon,'rubber',.0018);
- stem(lerp(p.chest,p.neck,.44),p.neck,.057,.052,carbon,12,'rubber');
- const collarF=[p.neck,p.torsoSide,p.torsoUp,p.torsoFront];
- bubble(collarF,[0,-.013,0],[.076,.042,.071],ts.shadow,8,14,.91,'ceramic');
- const neckAxis=unit(sub(p.head,p.neck),p.torsoUp);
- for(const d of [.007,.026,.045]){
-   const at=add(p.neck,mul(neckAxis,d));
-   stem(at,add(at,mul(neckAxis,.010)),.051-d*.18,.049-d*.18,carbon,16,'rubber');
- }
+ flowingSkin([
+   [lerp(p.chest,p.neck,.43),.089,.072,.16],
+   [lerp(p.chest,p.neck,.76),.081,.067,.25],
+   [p.neck,.058,.048,.58],
+   [lerp(p.neck,p.head,.34),.049,.043,.65],
+   [lerp(p.neck,p.head,.72),.063,.052,.28],
+   [p.head,.070,.060,.16],
+ ],porcelain,mix(ts.shadow,carbon,.32),{hint:p.torsoSide});
 
  const headF=[p.head,p.headSide,p.headUp,p.gaze];
  const hp=hs.profile,helmet=makeProfile('head',hp,hs.trim,helmetProfiles[hp]);
@@ -1098,32 +1141,25 @@ export function drawRobot(arr,state,{tri,triSurface}){
    stem(at(.010),at(.025),.040,.033,alloy,24);
    stem(at(.024),at(.029),.025,.024,hs.shadow,20,'lacquer');
  }
- const bone=(a,b,hint=p.xAxis)=>{
-   const v=unit(sub(b,a)),w=unit(reject(hint,v),p.torsoFront),u=unit(cross(v,w),p.torsoSide);
-   return [lerp(a,b,.5),u,v,w];
- };
- function sleeve(slot,station,style,frame,length,shape,finish='ceramic'){
-   const [id,trim]=[style.profile,style.trim];
-   const leg=slot==='leg',boost=leg?(station===0?1.19:1.04):station===0?1.00:.89;
-   const rows=limbShapes[shape].map(([w,d,z])=>[w*boost,d*.86*boost,z*.79]);
-   const profile=makeProfile(slot+station,id,trim,rows);
-   const surface=skin(frame,profile,length,style.hue,style.shadow,{
-     lat:10+id%3,lon:16+2*trim,finish,
-     zone:(y,a)=>{
-       const front=Math.sin(a);
-       const threshold=trim===0?-.47-front:
-         trim===1?-.43+y*.58-front:
-         trim===2?Math.min(-.48-y,.84-front):
-         trim===3?Math.min(front-.20,.55+y*.25-front):
-         Math.min(-front-.59,.43-y);
-       return smooth(-.09,.24,threshold);
-     },
-   });
-   const trimLine=Array.from({length:15},(_,i)=>{
-     const a=-.34+i*.18;
-     return [(station===0?.34:-.35)+.14*Math.sin(a),a];
-   });
-   inlay(frame,surface,trimLine,.012,carbon,'rubber',.0028);
+ function limbSkin(a,b,c,kind,style,hint){
+   const bend=dot(unit(sub(b,a)),unit(sub(c,b))),flex=smooth(-.93,.42,bend);
+   const upper=t=>lerp(a,b,t),lower=t=>lerp(b,c,t);
+   // Smooth the corner but tighten the inner elbow on larger flexions so
+   // the surface stays inside the previous sleeve clearance envelope.
+   const corner=t=>lerp(lerp(upper(.87),b,t),lerp(b,lower(.14),t),t);
+   const leg=kind==='leg',size=leg?1.27:1;
+   const start=leg?.100:.070;
+   const rows=[
+     [upper(-.16),start*.49,start*.48,.30],[upper(.03),start,start*.90,.17],
+     [upper(.22),.073*size,.064*size,0],[upper(.50),.063*size,.056*size,.02],
+     [upper(.76),.053*size,.046*size,.06],[corner(0),.046*size,.041*size,.17],
+     [corner(.38),(.034+.010*flex)*size,(.028+.013*flex)*size,.33],
+     [corner(.63),(.033+.011*flex)*size,(.028+.012*flex)*size,.38],
+     [corner(1),.044*size,.040*size,.20],[lower(.27),.054*size,.048*size,.03],
+     [lower(.49),.050*size,.044*size,.02],[lower(.73),.041*size,.037*size,.08],
+     [lower(.91),.030*size,.029*size,.22],[lower(1.09),.023*size,.023*size,.47],
+   ];
+   flowingSkin(rows,style.hue,mix(style.shadow,armorBase,.27),{hint});
  }
  const trimArm=mix(as.hue,alloy,.39),handArmor=mix(trimArm,[.83,.87,.86],.46),fingerPads=mix(trimArm,seal,.62);
  const legShell=ls.hue,lightBoot=mix(ls.hue,alloy,.21);
@@ -1131,19 +1167,10 @@ export function drawRobot(arr,state,{tri,triSurface}){
    const a=p.arms[i], sign=i===0?1:-1;
    const upper=unit(sub(a.elbow,a.shoulder)),fore=unit(sub(a.wrist,a.elbow));
    const elbowAxis=unit(cross(upper,fore),p.torsoSide);
-   // Both sleeves roll with the same hinge axis. Their shell backs face
-   // away from the flex crease, not toward a changing camera/body axis.
-   const u=bone(lerp(a.shoulder,a.elbow,.085),a.elbow,cross(upper,elbowAxis));
-   const v=bone(a.elbow,lerp(a.elbow,a.wrist,.925),cross(fore,elbowAxis));
-   pivot(a.shoulder,p.torsoSide,.060,.038);
-   const shoulderF=[a.shoulder,p.torsoSide,p.torsoUp,p.torsoFront];
-   bubble(shoulderF,[sign*.018,.021,.009],[.074,.070,.066],as.hue,12,22,.80,'ceramic');
-   pivot(a.elbow,elbowAxis,.047,.032);
-   stem(a.shoulder,a.elbow,.038,.035,seal,10,'rubber');
-   stem(a.elbow,a.wrist,.034,.023,seal,9,'rubber');
-   sleeve('arm',0,as,u,.142,armFlow[as.profile][0],'lacquer');
-   sleeve('arm',1,as,v,.142,armFlow[as.profile][1]);
-   stem(lerp(a.elbow,a.wrist,.86),a.wrist,.034,.026,darkMetal,10);
+   // Extend the faired shoulder root into the ribcage, instead of sitting
+   // on a bearing outside the armor. The grip maintains its wrist anchor.
+   const root=add(a.shoulder,mul(p.torsoSide,-sign*.050));
+   limbSkin(root,a.elbow,a.wrist,'arm',as,elbowAxis);
    if(a.glove){
      const {palmFrame,palmBase,fingers,thumb}=a.glove;
      stem(a.wrist,palmBase,.017,.021,seal,10,'rubber');
@@ -1156,6 +1183,21 @@ export function drawRobot(arr,state,{tri,triSurface}){
        }
      }
      traced(thumb,.0088,handArmor);
+   }else if(p.relaxedHands){
+     const down=unit(add(mul(up,-1),add(mul(p.torsoFront,.20),mul(p.torsoSide,sign*.15))));
+     const axis=unit(sub(a.wrist,a.elbow),down),reach=unit(lerp(axis,down,.39),down);
+     const across=unit(reject(mul(p.torsoFront,.81),reach),p.torsoSide);
+     const face=unit(cross(across,reach),p.xAxis);
+     const frame=[a.wrist,across,reach,face],at=(x,y,z)=>offset(frame,x,y,z);
+     bubble(frame,[0,.019,0],[.025,.032,.0145],handArmor,9,16,.68,'ceramic');
+     for(let j=0;j<4;j++){
+       const x=(-.019+j*.012)*sign,span=[.039,.044,.040,.032][j];
+       const base=at(x,.035,0),mid=at(x*1.10,.044+span*.43,.005*sign);
+       const tip=at(x*1.14,.043+span,.017*sign);
+       stem(base,mid,.0070,.0060,handArmor,8,'ceramic',false);
+       stem(mid,tip,.0061,.0044,handArmor,8,'ceramic');
+     }
+     traced([at(sign*.016,.007,0),at(sign*.035,.024,sign*.004),at(sign*.035,.047,sign*.016)],.0073,handArmor);
    }else{
      const palmAxis=unit(sub(a.wrist,a.elbow));
      const palmFront=unit(reject(p.xAxis,palmAxis),p.clubSide);
@@ -1173,17 +1215,8 @@ export function drawRobot(arr,state,{tri,triSurface}){
        .map(k=>offset(handF,...k));
      traced(thumb,.0075,trimArm);
    }
-   const leg=p.legs[i],thigh=bone(leg.hip,leg.knee,add(p.xAxis,mul(p.f,sign*.55)));
-   pivot(leg.hip,p.hipLine,.054,.034);
-   stem(leg.hip,leg.knee,.053,.038,armorBase,10,'rubber');
-   const kAxis=unit(cross(sub(leg.knee,leg.hip),sub(leg.ankle,leg.knee)),p.torsoSide);
-   pivot(leg.knee,kAxis,.050,.037);
-   const calf=bone(leg.knee,leg.ankle,add(p.xAxis,mul(p.f,sign*.29)));
-   stem(leg.knee,leg.ankle,.043,.030,armorBase,10,'rubber');
-   sleeve('leg',0,ls,thigh,.205,legFlow[ls.profile][0]);
-   // Reverse the calf frame so the sharper shoulder sits at the upper leg.
-   sleeve('leg',1,ls,[calf[0],mul(calf[1],-1),mul(calf[2],-1),calf[3]],.201,legFlow[ls.profile][1],'lacquer');
-   pivot(leg.ankle,p.torsoSide,.042,.032);
+   const leg=p.legs[i],legRoot=add(leg.hip,add(mul(p.hipLine,-sign*.019),mul(p.pelvisUp,.025)));
+   limbSkin(legRoot,leg.knee,leg.ankle,'leg',ls,p.hipLine);
    const shoe=lerp(leg.heel,leg.toe,.52),shoeF=unit(sub(leg.toe,leg.heel));
    const shoeS=unit(cross(shoeF,up),p.f),shoeUp=unit(cross(shoeS,shoeF),up);
    const foot=[shoe,shoeS,shoeUp,shoeF];

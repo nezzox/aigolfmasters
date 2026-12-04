@@ -1,8 +1,10 @@
-export const SESSION_KEY='agm.multiplayer.v4';
+export const SESSION_KEY='agm.multiplayer.v5';
+export const V4_SESSION_KEY='agm.multiplayer.v4';
 export const PREVIOUS_SESSION_KEY='agm.multiplayer.v2';
 const LEGACY_API='https://85.121.124.60/ai-golf-v2';
 const PREVIOUS_API='https://85.121.124.60/ai-golf-v3';
-export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v4';
+const V4_API='https://85.121.124.60/ai-golf-v4';
+export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v5';
 const protocol='2';
 
 export function multiplayerEndpoint(location){
@@ -28,18 +30,25 @@ export function multiplayerBallMarkers(state,self){
   ?[]:[{number:index+1,name:p.name,ball:p.ball}]);
 }
 
-export function hasPreviousGolfSeat(storage){
+export function hasGolfSeat(storage,key){
  try{
-   const seat=JSON.parse(storage?.getItem(PREVIOUS_SESSION_KEY));
+   const seat=JSON.parse(storage?.getItem(key));
    return Boolean(seat&&typeof seat.code==='string'&&typeof seat.token==='string'&&typeof seat.playerId==='string');
  }catch{return false;}
+}
+
+export const hasPreviousGolfSeat=storage=>hasGolfSeat(storage,PREVIOUS_SESSION_KEY);
+export function previousGolfPage(storage){
+ if(hasGolfSeat(storage,V4_SESSION_KEY))return './compat-v4.html';
+ if(hasPreviousGolfSeat(storage))return './compat-v3.html';
+ return null;
 }
 
 // Do not mix physics builds in an old room. When joining by code, forward
 // the accepted old seat to the archived client instead of replaying it here.
 export async function joinPreviousGolfRoom(code,player,storage,fetcher=globalThis.fetch){
  if(!storage)return false;
- for(const [base,legacy] of [[PREVIOUS_API,false],[LEGACY_API,true]]){
+ for(const [base,legacy,key] of [[V4_API,false,V4_SESSION_KEY],[PREVIOUS_API,false,PREVIOUS_SESSION_KEY],[LEGACY_API,true,PREVIOUS_SESSION_KEY]]){
   const res=await fetcher(base+'/api/join',{
    method:'POST',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(6500),
    headers:{'Content-Type':'application/json'},body:JSON.stringify({code,player,supportsCourses:true})
@@ -49,7 +58,7 @@ export async function joinPreviousGolfRoom(code,player,storage,fetcher=globalThi
   if(!res.ok)throw Error(typeof reply.error==='string'?reply.error:'Previous lobby is unavailable.');
   if(res.headers.get('X-AGM-Protocol')!==protocol||typeof reply.code!=='string'||
      typeof reply.token!=='string'||typeof reply.playerId!=='string')throw Error('Previous lobby returned an invalid seat.');
-  storage.setItem(PREVIOUS_SESSION_KEY,JSON.stringify({code:reply.code,token:reply.token,playerId:reply.playerId,legacy}));
+  storage.setItem(key,JSON.stringify({code:reply.code,token:reply.token,playerId:reply.playerId,legacy}));
   return true;
  }
  return false;

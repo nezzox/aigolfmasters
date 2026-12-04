@@ -176,3 +176,23 @@ The server uses each room's immutable hole descriptors for tee resets,
 stroke limits and wind direction. Physics selects the correct room/course
 in a synchronous scope and restores the previous terrain selection before
 returning. That scope never crosses an asynchronous asset-load boundary.
+
+### Free multiplayer prize pools
+
+Current rooms expose `state.prize = {pool,roundId,awards}`. The pot is game
+currency (Crypt), with no entry fee and no transfer between accounts. It
+previews 1,000 Crypt per player per six holes (1,500 for nine, 2,000 for
+twelve, and 3,000 for eighteen). The start estimate stays fixed during play;
+settlement excludes withdrawals, so their slots do not inflate the actual
+pool. An abandoned room settles zero. A sole survivor must finish every
+hole to earn the one-player pool.
+
+At completion, eligible golfers rank by lowest total strokes and receive
+descending shares weighted by rank. Tied players split the occupied
+places; integer rounding can differ by at most one Crypt. The immutable
+`awards` array contains `{playerId,place,amount}` and is empty until
+settlement. As with all lobby data, only authenticated lobby seats can read
+the result. The browser credits its own seat once using the random
+`roundId` and that seat's ID as a receipt key in the local career. This
+does not create a shared or server-side bank; settlements can only be read
+while the in-memory room remains available.

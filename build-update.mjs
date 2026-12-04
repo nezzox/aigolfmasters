@@ -10,14 +10,17 @@ export function updateUrl(href,build){
  return url;
 }
 
-export function mountBuildUpdate({button,status,current,canReload,askReload}){
+export function mountBuildUpdate({button,status,menuButton,menuStatus,current,canReload,askReload}){
  let candidate=null,running=false,opening=false;
- const announce=message=>{status.textContent=message;};
+ const announce=message=>{status.textContent=message;if(menuStatus)menuStatus.textContent=message;};
+ const buttonRef=button;
  function paint(){
+  for(const button of [buttonRef,menuButton].filter(Boolean)){
   button.dataset.available=String(Boolean(candidate));
   button.disabled=!candidate||opening;
   button.title=candidate?'An update is available. Reload to apply.':'No update detected';
   button.setAttribute('aria-label',candidate?'Update available. Reload the game.':'No update detected');
+  }
  }
  async function check(){
   if(running||document.visibilityState==='hidden')return;
@@ -34,7 +37,7 @@ export function mountBuildUpdate({button,status,current,canReload,askReload}){
   }catch{/* A short network interruption should not interrupt a round. */}
   finally{running=false;}
  }
- button.addEventListener('click',async()=>{
+ async function reload(){
   if(!candidate||opening)return;
   if(!canReload()){announce('Wait for the shot or replay to finish, then update.');return;}
   opening=true;paint();
@@ -52,7 +55,8 @@ export function mountBuildUpdate({button,status,current,canReload,askReload}){
    location.replace(updateUrl(location.href,build).href);
   }catch{announce('Could not load the update. Try again when online.');}
   finally{opening=false;paint();}
- });
+ }
+ for(const control of [button,menuButton].filter(Boolean))control.addEventListener('click',reload);
  paint();void check();
  setInterval(check,60_000);
  addEventListener('focus',check);

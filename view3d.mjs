@@ -6,6 +6,7 @@ import {MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS,CUP_RADIUS} from './golf.mjs';
 import {drawRobot} from './robot3d.mjs?v=caddie1';
 import {ballSphere,STILL_BALL} from './ball3d.mjs';
 import {createAntialias} from './antialias.mjs';
+import {createRainOverlay} from './weather-visuals.mjs';
 import {makeResolutionController} from './render-resolution.mjs';
 import {MAT,buildWorld,roughTile,roughTileSize} from './world-art.mjs';
 import {worldMaterials} from './world-materials.mjs';
@@ -95,30 +96,14 @@ vec3 skyColor(vec3 ray,float sunHalo){
  fair+=sunHalo*(vec3(.24,.17,.086)*pow(align,36.)+vec3(.42,.34,.23)*pow(align,420.));
  vec3 overcast=mix(vec3(.64,.69,.70),vec3(.25,.33,.41),smoothstep(0.,.83,elevation));
  overcast*=mix(.67,1.10,luma);
- return mix(fair,overcast,wet*.92);
+ // Rain clouds arrive before the ground is wet and can lift while it
+ // dries. Use the existing panorama to shape the low cloud ceiling.
+ vec3 stormDeck=mix(vec3(.54,.60,.66),vec3(.28,.35,.43),smoothstep(.02,.48,elevation));
+ stormDeck*=mix(.70,1.19,smoothstep(.20,.80,luma));
+ overcast=mix(overcast,stormDeck,rain*.67);
+ return mix(fair,overcast,max(wet*.92,smoothstep(.025,.69,rain)*.91));
 }
 vec3 skyColor(vec3 ray){return skyColor(ray,1.);}
-// Two screen-relative columns of sparsely scattered rain. They are applied in
-// the scene only (not the planner); droplets have independent streak lengths.
-float droplets(vec2 p,float shift){
- vec2 cell=floor(p);
- vec2 f=fract(p);
- float seed=fract(sin(dot(cell,vec2(12.9898,78.233))+shift)*43758.5453);
- float x=(.12+fract(seed*37.31)*.76);
- float y=(.11+fract(seed*19.79)*.71);
- float line=1.-smoothstep(.017,.041,abs(f.x-x));
- float dy=f.y-y;
- float tail=smoothstep(-.13,-.018,dy)*(1.-smoothstep(.017,.048,dy));
- return line*tail*smoothstep(.57,.84,seed);
-}
-vec3 worldWeather(vec3 color){
- if(rain<.01)return color;
- vec2 p=gl_FragCoord.xy/max(size.y,1.);
- p.x-=p.y*clamp(.17+dot(windWorld,rightDir.xz)*.055,-.44,.52);
- float drop=droplets(vec2(p.x*54.,p.y*21.+elapsed*8.6),.61)*.12
-           +droplets(vec2(p.x*31.+.37,p.y*15.+elapsed*10.4),1.81)*.083;
- return mix(color,vec3(.69,.75,.77),drop*smoothstep(.01,.86,rain));
-}
 float visibility(highp sampler2DShadow map,mat4 camera,float stepSize,float bias){
  vec4 clip=camera*vec4(pos,1.);
  vec3 uvz=clip.xyz*.5+.5;
@@ -154,7 +139,7 @@ void main(){
    vec3 bg=skyColor(ray);
    vec2 p=gl_FragCoord.xy/size;
    float vignette=1.-.085*dot(p-.5,p-.5);
-   outColor=vec4(worldWeather(bg*vignette),1.);
+   outColor=vec4(bg*vignette,1.);
    return;
  }
  vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
@@ -484,7 +469,21 @@ void main(){
      w=mix(w,vec3(.834,.886,.865),foam);
      w=mix(w,vec3(.505,.639,.699),(.60+wet*.18)*smoothstep(270.,1160.,dist));
    }
-   outColor=vec4(worldWeather(w),1.);
+   if(rain>.085&&footprint<.27){
+     // Dashes in the air are backed up by small expanding rings on the
+     // water itself, fading before their width becomes subpixel.
+     vec2 grid=pos.xz*1.14,cell=floor(grid);
+     float drop=noise(cell+vec2(.61,11.4)),order=noise(cell+vec2(38.1,-.72));
+     vec2 centre=vec2(.29)+vec2(drop,order)*.42;
+     float life=fract(elapsed*(.96+.39*order)+drop*7.);
+     float d=distance(fract(grid),centre),radius=mix(.028,.231,life);
+     float spread=clamp(footprint*1.25,.017,.089);
+     float ripple=(1.-smoothstep(.017,spread+.026,abs(d-radius)))*(1.-life)*(1.-smoothstep(.11,.27,footprint));
+     float dropsVisible=smoothstep(.33,.86,rain*.80+order*.49);
+     float rippleStrength=pacific?.15:pond?.31:.24;
+     w=mix(w,vec3(.67,.76,.80),ripple*dropsVisible*rippleStrength*(1.-smoothstep(13.,42.,dist)));
+   }
+   outColor=vec4(w,1.);
    return;
  }else if(material==${SAND_TRACE_MATERIAL}){
    // Modulate the sand already shaded below: local texture, shadows and
@@ -637,9 +636,9 @@ void main(){
 
  lit=lit/(1.+.16*lit);
  vec3 srgb=toDisplay(lit);
- float fog=(1.-exp2(-dist*(.00090+.0030*wet)))*.85;
- vec3 fogCol=mix(vec3(.68,.77,.82),vec3(.55,.62,.68),wet);
- outColor=vec4(worldWeather(mix(srgb,fogCol,fog)),coverage);
+ float fog=(1.-exp2(-dist*(.00090+.0030*wet+.00115*rain)))*.85;
+ vec3 fogCol=mix(vec3(.68,.77,.82),vec3(.55,.62,.68),max(wet,rain*.72));
+ outColor=vec4(mix(srgb,fogCol,fog),coverage);
 }`;
 const depthVertex=`#version 300 es
 layout(location=0) in vec3 p;layout(location=1) in vec3 col;layout(location=2) in float kind;
@@ -728,7 +727,7 @@ in vec3 vPos;
 in float bladeT,species,fade,seed,bendLight;
 flat in int botanyKind;
 uniform vec3 eye,nativeHerb,nativeSeed,nativeStone;
-uniform float wet;
+uniform float wet,rain;
 uniform mat4 staticLight, robotLight;
 uniform highp sampler2DShadow staticShadow,robotShadow;
 uniform float robotShadowOn,aa;
@@ -768,8 +767,8 @@ void main(){
  shade+=vec3(.135,.118,.053)*smoothstep(.47,.80,bladeT)*smoothstep(.66,1.,seed)*light*.45;
  float dew=smoothstep(.65,1.,bladeT)*smoothstep(.86,1.,seed)*wet;
  shade+=vec3(.11,.12,.11)*dew*(botanyKind==3?.12:1.);
- float fog=(1.-exp2(-distance(vPos,eye)*(.00090+.0030*wet)))*.85;
- vec3 sky=mix(vec3(.68,.77,.82),vec3(.55,.62,.68),wet);
+ float fog=(1.-exp2(-distance(vPos,eye)*(.00090+.0030*wet+.00115*rain)))*.85;
+ vec3 sky=mix(vec3(.68,.77,.82),vec3(.55,.62,.68),max(wet,rain*.72));
  color=vec4(mix(shade,sky,fog),aa>.5?smoothstep(.035,.67,fade):1.);
 }`;
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
@@ -929,9 +928,9 @@ export function view3d(canvas){
  if(!gl)throw Error('The 3D view requires WebGL 2.');
  const scene=makeProgram(gl,vertex,fragment),depth=makeProgram(gl,depthVertex,depthFragment);
  const cover=makeProgram(gl,coverVertex,coverFragment);
- const coverLoc=Object.fromEntries(['vp','eye','nearBall','plantWind','plantPhase','growth','detailFade','wet','staticLight','robotLight','staticShadow','robotShadow','robotShadowOn','aa','nativeHerb','nativeSeed','nativeStone'].map(k=>[k,gl.getUniformLocation(cover,k)]));
+ const coverLoc=Object.fromEntries(['vp','eye','nearBall','plantWind','plantPhase','growth','detailFade','wet','rain','staticLight','robotLight','staticShadow','robotShadow','robotShadowOn','aa','nativeHerb','nativeSeed','nativeStone'].map(k=>[k,gl.getUniformLocation(cover,k)]));
  gl.useProgram(cover);gl.uniform1i(coverLoc.staticShadow,4);gl.uniform1i(coverLoc.robotShadow,5);
- const resolveEdges=createAntialias(gl,makeProgram);
+ const resolveEdges=createAntialias(gl,makeProgram),drawRain=createRainOverlay(gl,makeProgram);
  const plantAA=gl.getParameter(gl.SAMPLES)>1;
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
  const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','cupCentre','eye','rightDir','upDir','forwardDir','sun','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth'].map(k=>[k,gl.getUniformLocation(scene,k)]));
@@ -1350,7 +1349,7 @@ export function view3d(canvas){
    }
    coverTiles.clear();
  }
- function drawCover({eye,wet,motion,horizontal,half,r,u,k,vp,sm,rm,hasRobot,renderedGround,ball,fly}){
+ function drawCover({eye,wet,rain,motion,horizontal,half,r,u,k,vp,sm,rm,hasRobot,renderedGround,ball,fly}){
    const cell=roughTileSize,above=eye[1]-renderedGround(eye[0],eye[2]);
    const survey=typeof currentHole.scenery==='function';
    const airborne=coverAltitude(above,survey);
@@ -1406,7 +1405,7 @@ export function view3d(canvas){
        gl.uniform3f(coverLoc.nearBall,ball?.x??0,ball?.z??0,ball?1-clamp((ball.y-height(ball.x,ball.z))/.55,0,1):0);
        gl.uniform2f(coverLoc.plantWind,motion.windX,motion.windZ);
        gl.uniform4fv(coverLoc.plantPhase,motion.phase);
-       gl.uniform1f(coverLoc.wet,wet);
+       gl.uniform1f(coverLoc.wet,wet);gl.uniform1f(coverLoc.rain,rain);
        gl.uniform3fv(coverLoc.nativeHerb,hole.botany.leaf);
        gl.uniform3fv(coverLoc.nativeSeed,hole.botany.bloom);
        gl.uniform3fv(coverLoc.nativeStone,hole.botany.gravel);
@@ -1444,7 +1443,7 @@ export function view3d(canvas){
    sandTraces.reset();geometry.sandTrace.count=0;
    hole=next;resetRoughQueue();bakeStaticShadow=true;lastShadowRobot=null;
  }
- function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,rain=Math.max(0,(wet-.58)/.42),wind=0,windX=wind,windZ=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',swingAnimation,selectedClub,bagClubs,pickupProgress=null,hideBag=false,sandTrail=null,phase='plan'}){
+ function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,rain=Math.max(0,(wet-.58)/.42),wind=0,windX=wind,windZ=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',swingAnimation,selectedClub,bagClubs,pickupProgress=null,hideBag=false,sandTrail=null,phase='plan',planningIdle=false,idleTime=0}){
    const [w,h]=sceneResolution(canvas.clientWidth,canvas.clientHeight,devicePixelRatio,clock,phase);
    if(w<1||h<1)return;
    if(!fly&&ball&&robot){
@@ -1471,10 +1470,10 @@ export function view3d(canvas){
 
    if(!fly){
      // The robot and club cast a real moving silhouette during the swing.
-     const stamp=JSON.stringify([robot,aim,parts,swingClub,swingAnimation,selectedClub?.id??selectedClub?.name,bagClubs?.map(c=>c.id),pickupProgress,hideBag,phase]);
+     const stamp=JSON.stringify([robot,aim,parts,swingClub,swingAnimation,selectedClub?.id??selectedClub?.name,bagClubs?.map(c=>c.id),pickupProgress,hideBag,phase,planningIdle?Math.floor(idleTime*25):null]);
      if(!lastShadowRobot||stamp!==lastShadowPose||lastShadowProgress!==swingProgress||lastShadowKind!==swingClub){
        robotSurfaceData.length=0;
-       drawRobot(agent,{robot,aim,parts,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,hideBag,phase,ball,clock,groundHeight:renderedGround},characterArt);
+       drawRobot(agent,{robot,aim,parts,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,hideBag,phase,planningIdle,idleTime,ball,clock,groundHeight:renderedGround},characterArt);
        upload(geometry.robot,agent);
        const normals=new Float32Array(geometry.robot.count*4);
        for(let i=0;i<robotSurfaceData.length;i++)normals[i]=robotSurfaceData[i]??0;
@@ -1543,7 +1542,7 @@ export function view3d(canvas){
         Math.abs(dot(d,u))>forward*half+reach*planeY||(tile.detail&&Math.hypot(...d)-reach>66))continue;
      gl.drawArrays(gl.TRIANGLES,tile.start,tile.count);
    }
-   drawCover({eye,wet,motion,horizontal,half,r,u,k,vp,sm,rm,hasRobot:lastShadowRobot,renderedGround,ball:fly?null:ball,fly});
+   drawCover({eye,wet,rain,motion,horizontal,half,r,u,k,vp,sm,rm,hasRobot:lastShadowRobot,renderedGround,ball:fly?null:ball,fly});
    if(plantAA)gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
    draw(geometry.water);draw(geometry.sea);
    if(!fly){draw(geometry.robot);if(ball)draw(ballMesh);}
@@ -1551,6 +1550,7 @@ export function view3d(canvas){
    upload(geometry.actors,misc);draw(geometry.actors);
    gl.frontFace(gl.CCW);
    resolveEdges(w,h);
+   drawRain({width:w,height:h,rain,clock,crosswind:windX*r[0]+windZ*r[2]});
  }
  render.setCourse=setCourse;
  render.flyover=progress=>hole.flyover(progress);

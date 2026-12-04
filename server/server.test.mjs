@@ -2,6 +2,7 @@ import {TRUE_COURSES_RELEASED} from '../course-registry.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from './index.mjs';
+import {createGame} from './game.mjs';
 import {clubs,simulate,maxCarry} from '../golf.mjs';
 import {clubById,starterBag} from '../equipment.mjs';
 import {OLD_COURSE_ID,currentCourse,currentHole,getCourse,holes,selectHole} from '../course.mjs';
@@ -349,4 +350,70 @@ test('room capacity is enforced and a cache hit cannot override course publicati
  assert(getCourse(admitted));
  if(TRUE_COURSES_RELEASED){assert.equal(denied.status,201);assert.equal(denied.data.state.courseId,admitted);}
  else{assert.equal(denied.status,409);assert.equal(denied.data.errorCode,'course_unavailable');}
+});
+
+function finishPrizeRound(g,s,seats){
+ for(let i=0;i<100&&s.phase!=='finished';i++){
+  assert.equal(s.phase,'planning');
+  for(const seat of seats){
+   const p=s.players.find(p=>p.id===seat.playerId);
+   if(!p.done)s=g.command({code:seat.code,token:seat.token,action:'shot',turn:s.turn,
+    club:p.bag.findIndex(id=>id.endsWith('/putter')),target:[p.ball[0]+.12,p.ball[1]],pace:1}).state;
+  }
+  assert.equal(s.phase,'replay');
+  for(const seat of seats)s=g.command({code:seat.code,token:seat.token,action:'ready',turn:s.turn}).state;
+ }
+ assert.equal(s.finishedReason,'round_complete');
+ return s;
+}
+
+test('prize snapshot locks at start and settlement persists across authenticated refresh and leave',async ()=>{
+ const g=createGame(),a=await g.create({player:player('Alice'),length:6});
+ const b=g.join({code:a.code,player:player('Bob')}),c=g.join({code:a.code,player:player('Carl')});
+ const send=(seat,action,details={})=>g.command({code:seat.code,token:seat.token,action,...details}).state;
+ assert.equal(a.state.prize.pool,1000);
+ assert.equal(c.state.prize.pool,3000);
+ let s=send(a,'start',{prizePool:99999});
+ assert.equal(s.prize.pool,3000);
+ assert.deepEqual(s.prize.awards,[]);
+ s=send(c,'leave');
+ assert.equal(s.prize.pool,3000);
+ assert.deepEqual(s.prize.awards,[]);
+ s=finishPrizeRound(g,s,[a,b]);
+ assert.equal(s.prize.pool,2000);
+ assert(s.players.slice(0,2).every(p=>p.score.length===6));
+ assert.deepEqual(s.prize.awards,[
+  {playerId:a.playerId,place:1,amount:1000},{playerId:b.playerId,place:1,amount:1000},
+ ]);
+ assert.deepEqual(g.read(a.code,a.token).state.prize,s.prize);
+ assert.deepEqual(g.read(b.code,b.token).state.prize,s.prize);
+ assert.deepEqual(send(b,'leave').prize,s.prize);
+ assert.deepEqual(g.read(a.code,a.token).state.prize,s.prize);
+ assert.equal(c.state.prize.roundId,s.prize.roundId);
+ const next=await g.create({player:player('Alice'),length:6});
+ assert.notEqual(next.state.prize.roundId,s.prize.roundId);
+});
+
+test('abandoning a tournament cannot settle any prize',async ()=>{
+ let time=0;
+ const g=createGame({clock:()=>time}),a=await g.create({player:player('Alice'),length:18});
+ const b=g.join({code:a.code,player:player('Bob')});
+ g.command({code:a.code,token:a.token,action:'start'});
+ time+=120_000;
+ const {state:s}=g.read(b.code,b.token);
+ assert.equal(s.finishedReason,'all_left');
+ assert.equal(s.prize.pool,0);
+ assert.deepEqual(s.prize.awards,[]);
+});
+
+test('a sole finisher gets only a one-player purse when the other starter forfeits',async ()=>{
+ const g=createGame(),a=await g.create({player:player('Alice'),length:6});
+ const b=g.join({code:a.code,player:player('Bob')});
+ const initial=g.command({code:a.code,token:a.token,action:'start'}).state;
+ assert.equal(initial.prize.pool,2000);
+ const left=g.command({code:b.code,token:b.token,action:'leave'}).state;
+ assert.deepEqual(left.prize.awards,[]);
+ const result=finishPrizeRound(g,left,[a]);
+ assert.equal(result.prize.pool,1000);
+ assert.deepEqual(result.prize.awards,[{playerId:a.playerId,place:1,amount:1000}]);
 });

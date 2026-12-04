@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-8">
+  <meta name="agm-build" content="true-courses-9">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-8">
+  <link rel="stylesheet" href="./style.css?v=true-courses-9">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./game-entry.mjs?v=true-courses-8"></script>
+  <script type="module" src="./game-entry.mjs?v=true-courses-9"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -137,14 +137,13 @@
       <section id="menu-home" class="menu-page" aria-label="Game modes">
         <button id="menu-player-name" class="menu-player-name" type="button" aria-haspopup="dialog" aria-controls="player-name"><span>PLAYER <strong id="menu-player-value" dir="auto">Set your name</strong></span><span class="menu-player-edit">Edit name</span></button>
         <div class="round-setup" id="round-setup">
-          <div><strong id="round-course-name">THE OLD COURSE</strong><small id="round-course-place">ST ANDREWS · SCOTLAND</small></div>
+          <button id="menu-courses" class="menu-courses" type="button" aria-controls="menu-panel-courses">
+            <span><small>SELECT COURSE</small><strong id="round-course-name">The Old Course</strong></span><span aria-hidden="true">↗</span>
+          </button>
           <label for="round-length">Round length <select id="round-length">
             <option value="6">6 holes</option><option value="9">9 holes</option><option value="12">12 holes</option><option value="18" selected>18 holes</option>
           </select></label>
         </div>
-        <button id="menu-courses" class="menu-courses" type="button" aria-controls="menu-panel-courses">
-          <span><strong>Courses</strong><small>True Courses &amp; Creative Courses</small></span><span aria-hidden="true">↗</span>
-        </button>
         <div class="menu-choices">
           <button id="menu-single" class="menu-choice menu-choice-primary" type="button" autofocus>
             <span class="menu-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 20V4l11 3.5L7 12m-4 8h10" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -166,6 +165,9 @@
         <p id="career-status" role="status"></p>
         <div class="menu-preview">
           <button type="button" id="new-round" hidden>Start a new round</button>
+          <button type="button" id="menu-edit-golfer">Edit golfer</button>
+          <button type="button" id="menu-update" disabled>Update game</button>
+          <span id="menu-update-status" class="menu-update-status" role="status"></span>
           <button type="button" id="new-career" aria-haspopup="dialog" aria-controls="confirm-new-career">New Career</button>
         </div>
       </section>
@@ -173,18 +175,15 @@
         <button class="menu-back" type="button" data-menu-back>← Main menu</button>
         <p class="menu-status">THE LINKS COLLECTION</p>
         <h3 id="course-library-title">Courses</h3>
-        <div class="course-tabs" role="tablist" aria-label="Course categories">
-          <button type="button" id="course-tab-true" role="tab" aria-selected="true" aria-controls="course-panel-true">True Courses</button>
-          <button type="button" id="course-tab-creative" role="tab" aria-selected="false" aria-controls="course-panel-creative" tabindex="-1">Creative Courses</button>
-        </div>
-        <div id="course-panel-true" class="course-list" role="tabpanel" aria-labelledby="course-tab-true">
+        <div class="course-list" aria-labelledby="course-true-heading">
+          <h4 id="course-true-heading">True Courses</h4>
           <p>Real courses, recreated from maps, terrain and on-course references.</p>
           <div id="course-list-status" class="course-list-status" role="status"></div>
           <div id="true-course-cards" class="true-course-cards"></div>
         </div>
-        <div id="course-panel-creative" class="course-list" role="tabpanel" aria-labelledby="course-tab-creative" tabindex="0" hidden>
-          <p>Original courses with imaginary settings and their own ways to play.</p>
-          <aside class="course-tile course-empty" aria-label="No released creative courses"><div><small>IN DEVELOPMENT</small><h4>No Creative Courses yet</h4><p>The first original layout will appear here when it is ready to play.</p></div></aside>
+        <div class="course-list" aria-labelledby="course-creative-heading">
+          <h4 id="course-creative-heading">Creative Courses</h4>
+          <p>Original courses are in development.</p>
         </div>
       </section>
       <section id="menu-panel-multiplayer" class="menu-page menu-detail" aria-labelledby="menu-multiplayer-title" hidden>
@@ -196,12 +195,13 @@
           <div class="mp-actions">
             <section class="mp-entry-card" aria-labelledby="mp-create-title">
               <h4 id="mp-create-title">Host a round</h4>
-              <label for="mp-course">Course</label>
-              <select id="mp-course"></select>
+              <p>Course: <strong id="mp-course-name">The Old Course</strong></p>
+              <button id="mp-course" class="mp-secondary" type="button" aria-controls="menu-panel-courses">Change course</button>
               <label for="mp-length">Round length</label>
               <select id="mp-length">
                 <option value="6">6 holes</option><option value="9">9 holes</option><option value="12">12 holes</option><option value="18">18 holes</option>
               </select>
+              <p id="mp-prize-info"></p>
               <button id="mp-create" class="primary" type="button">Create lobby</button>
             </section>
             <form id="mp-join-form" class="mp-entry-card" aria-labelledby="mp-join-title">
@@ -217,6 +217,7 @@
             <div><small>LOBBY CODE</small><strong id="mp-lobby-code" dir="ltr"></strong></div>
             <button id="mp-copy" class="mp-secondary" type="button">Copy code</button>
           </div>
+          <p id="mp-lobby-prize"></p>
           <h4>Players</h4>
           <ul id="mp-players" class="mp-players"></ul>
           <div class="mp-lobby-actions"><button id="mp-start" class="primary" type="button" hidden>Start round</button><button id="mp-leave" class="mp-secondary" type="button">Leave lobby</button></div>

@@ -4,6 +4,7 @@ import {OLD_COURSE_ID,courseEntry,currentCourse,currentHole,getCourse,loadCourse
 import {limitTarget,maxCarry,simulate,validBuild} from '../golf.mjs';
 import {clubById,starterClubs} from '../equipment.mjs';
 import {ROUND_OPTIONS} from '../round.mjs';
+import {multiplayerPrizeAwards,multiplayerPrizePool} from '../multiplayer-prizes.mjs';
 import {weatherAt,windOnHole} from '../weather.mjs';
 
 export const PROTOCOL_VERSION='2';
@@ -105,6 +106,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
      code:room.code,courseId:room.course.id,phase:room.phase,hostId:room.hostId,length:room.length,hole:room.hole,turn:room.turn,
      revision:room.revision,par:h.par,meters:h.length,weather:room.weather,deadline:null,
      canStart:room.phase==='lobby'&&active(room).length>=2,finishedReason:room.finishedReason,
+     prize:{pool:room.prizePool??multiplayerPrizePool(room.length,active(room).length),roundId:room.roundId,awards:room.prizeAwards},
      players:room.players.map(({id,name,parts,skills,bag,ball,strokes,done,score,active,lastSeen,holeReason})=>({
        id,name,parts,skills,bag:bag.slice(),ball,strokes,done,score,active,holeReason,
        connected:active&&now-lastSeen<ACTIVE_GRACE,
@@ -116,6 +118,8 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
  }
  function settle(room,reason,now){
    room.phase='finished';room.finishedReason=reason;room.pending.clear();room.ready.clear();room.shots=[];
+   if(reason==='round_complete')room.prizeAwards=multiplayerPrizeAwards(room.length,room.players);
+   room.prizePool=room.prizeAwards.reduce((sum,a)=>sum+a.amount,0);
    room.closedAt=now;bump(room);
  }
  function openTurn(room,now){
@@ -243,7 +247,8 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
    do{code=Array.from({length:6},()=>CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');}while(rooms.has(code));
    const room={code,course,seed:randomInt(1,1_000_000),length:value.length,phase:'lobby',hole:1,turn:0,
      hostId:null,revision:0,players:[],shots:[],pending:new Map(),ready:new Set(),tokens:new Map(),
-     startedAt:null,closedAt:null,lastLobbyAction:now,finishedReason:null};
+     startedAt:null,closedAt:null,lastLobbyAction:now,finishedReason:null,
+     roundId:randomBytes(16).toString('hex'),prizePool:null,prizeAwards:[]};
    room.weather=weather(room,now);
    const reply=newPlayer(profile,room,now);rooms.set(code,room);return reply;
  }
@@ -270,6 +275,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
      if(room.hostId!==p.id)fail(403,'host_only','Only the host can start the round.');
      if(room.startedAt!==null)break;
      if(room.phase!=='lobby'||active(room).length<2)fail(409,'needs_players','Invite another player first.');
+     room.prizePool=multiplayerPrizePool(room.length,active(room).length);
      room.startedAt=now;openTurn(room,now);break;
     }
     case 'shot': {

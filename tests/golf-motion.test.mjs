@@ -70,3 +70,12 @@ test('capture at the cup is continuous and ends below ground in a dedicated fram
  assert(s.frames.at(-1).y<height(...pin)-.10);
  assert.equal(surface(...s.end),'green');
 });
+
+test('a centered green putt at slightly eager pace can drop, not a blasted or off-line putt',()=>{
+ const from=[pin[0],pin[1]-3],club=clubs.at(-1);
+ const centered=play({from,target:[pin[0],pin[1]+1.85],club});
+ assert.equal(centered.result,'holed');
+ assert(centered.events.find(e=>e.kind==='cup').speed>1.45);
+ assert.notEqual(play({from,target:[pin[0],pin[1]+2.4],club}).result,'holed');
+ assert.notEqual(play({from,target:[pin[0]+.18,pin[1]+1.85],club}).result,'holed');
+});

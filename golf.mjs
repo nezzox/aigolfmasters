@@ -69,8 +69,8 @@ export const MOTION_BALL_RADIUS=.055;
 export const CUP_RADIUS=.054;
 export const PHYSICAL_BALL_RADIUS=.02135;
 const CUP_SPEED_LIMIT=1.45, REST_SPEED=.08, DT=1/MOTION_FPS, G=9.81, ROLL_GRAVITY=G*5/7;
-export function cupCaptureRadius(speed){
- const pace=clamp(speed/CUP_SPEED_LIMIT,0,1);
+export function cupCaptureRadius(speed,speedLimit=CUP_SPEED_LIMIT){
+ const pace=clamp(speed/speedLimit,0,1);
  return (CUP_RADIUS-PHYSICAL_BALL_RADIUS)*Math.sqrt(1-pace*pace);
 }
 const turf={
@@ -128,9 +128,11 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
  const loftClub=club.carry>170?'long':club.carry>80?'mid':'short';
  const longFactor={long:1,mid:.87,short:.66}[loftClub];
  const shortPutt=clamp((dist-.42)/.55,0,1);
+ const greenPutt=!air&&startLie==='green';
+ const cupSpeedLimit=greenPutt?1.64:CUP_SPEED_LIMIT;
  // Skill reduces execution error, not the distance the planner lets you aim.
- const lateral=air?Math.min(26,dist*(.012+.103*scatter)*longFactor*strike.spread):dist*(.0012+.021*scatter)*shortPutt;
- const length=air?Math.min(16,dist*(.010+.057*scatter)*longFactor*strike.spread):dist*(.006+.066*scatter)*shortPutt;
+ const lateral=air?Math.min(26,dist*(.012+.103*scatter)*longFactor*strike.spread):dist*(.0012+.017*scatter)*shortPutt;
+ const length=air?Math.min(16,dist*(.010+.057*scatter)*longFactor*strike.spread):dist*(.006+.056*scatter)*shortPutt;
  const spread=club.forgiveness??1;
  const missSide=seed?rand(1)*lateral*spread:0,missLength=seed?rand(2)*length*spread:0;
  const actual=[aimed[0]+missSide*uz+missLength*ux,
@@ -171,11 +173,11 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
    return true;
  }
  function capture(ax,az,speed,settled=false){
-   if(speed>=CUP_SPEED_LIMIT)return false;
+   if(speed>=cupSpeedLimit)return false;
    const [cx,cz]=segmentNearPin(ax,az,x,z);
    // A moving ball needs time and clearance to drop; a stopped ball
    // cannot stay suspended once its contact point is inside the rim.
-   const radius=settled&&rimCapture?CUP_RADIUS:cupCaptureRadius(speed);
+   const radius=settled&&rimCapture?CUP_RADIUS:cupCaptureRadius(speed,cupSpeedLimit);
    const offset=Math.hypot(cx-pin[0],cz-pin[1]);
    if(rimCapture?offset>=radius:offset>radius)return false;
    const startY=groundY(cx,cz),bottom=height(...pin)-.16;

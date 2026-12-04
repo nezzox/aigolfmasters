@@ -1,10 +1,10 @@
-import {hasPreviousGolfSeat} from './multiplayer-client.mjs?bridge=1';
+import {previousGolfPage} from './multiplayer-client.mjs?bridge=2';
 
 let storage;
 try{storage=sessionStorage;}catch{}
-const previous=hasPreviousGolfSeat(storage);
+const previous=previousGolfPage(storage);
 if(previous){
- const next=new URL('./compat-v3.html',import.meta.url);
+ const next=new URL(previous,import.meta.url);
  next.search=location.search;
  location.replace(next.href);
 }else{

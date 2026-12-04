@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMultiplayer,multiplayerWaitingGolfer,multiplayerBallMarkers,hasPreviousGolfSeat,joinPreviousGolfRoom,PREVIOUS_SESSION_KEY,SESSION_KEY} from '../multiplayer-client.mjs';
+import {createMultiplayer,multiplayerWaitingGolfer,multiplayerBallMarkers,hasPreviousGolfSeat,joinPreviousGolfRoom,PREVIOUS_SESSION_KEY,V4_SESSION_KEY,previousGolfPage,SESSION_KEY} from '../multiplayer-client.mjs';
 
 const base='https://test.invalid/new',legacyBase='https://test.invalid/old';
 const state={players:[],revision:1},seat={code:'QATEST',token:'example-token',playerId:'player',state};
@@ -95,10 +95,22 @@ test('a live prior room retains its old seat and join by code selects the compat
  const calls=[];
  assert.equal(await joinPreviousGolfRoom('QATEST',{name:'Next'},store,async(url,{body})=>{
   calls.push([url,JSON.parse(body).supportsCourses]);
-  return url.includes('/ai-golf-v3/')?json({errorCode:'room_not_found'},404):json(seat);
+  return url.includes('/ai-golf-v2/')?json(seat):json({errorCode:'room_not_found'},404);
  }),true);
  assert.equal(hasPreviousGolfSeat(store),true);
  assert.deepEqual(JSON.parse(saved.get(PREVIOUS_SESSION_KEY)),{code:seat.code,token:seat.token,playerId:seat.playerId,legacy:true});
- assert(calls[0][0].endsWith('/ai-golf-v3/api/join'));
- assert(calls[1][0].endsWith('/ai-golf-v2/api/join'));
+ assert(calls[0][0].endsWith('/ai-golf-v4/api/join'));
+ assert(calls[1][0].endsWith('/ai-golf-v3/api/join'));
+ assert(calls[2][0].endsWith('/ai-golf-v2/api/join'));
+ assert.equal(previousGolfPage(store),'./compat-v3.html');
+});
+
+ test('a v4 lobby keeps its own compatible build, rather than replaying with v5 physics',async()=>{
+ const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
+ assert(await joinPreviousGolfRoom('QATEST',{name:'Next'},storage,async(url)=>{
+  assert(url.endsWith('/ai-golf-v4/api/join'));return json(seat);
+ }));
+ assert.equal(previousGolfPage(storage),'./compat-v4.html');
+ assert(saved.has(V4_SESSION_KEY));
+ assert(!saved.has(SESSION_KEY));
 });
