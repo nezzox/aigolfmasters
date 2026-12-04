@@ -19,7 +19,7 @@ import {turfAtlasLayout,turfPaintColor,sampleTurfClasses,markGreenCollar} from '
 import {SURFACE_ORDER} from './courses/source-terrain.mjs';
 import {makeRoughTileQueue} from './rough-tile-queue.mjs';
 import {courseBotany,decorationLie} from './course-botany.mjs';
-import {makeTreeAtlas} from './vegetation.mjs';
+import {makeTreeAtlas,tagTreeFlex,treeFlexGLSL,TREE_FLEX_TAG} from './vegetation.mjs';
 import {makeSandTraces,sandTraceMesh,SAND_TRACE_MATERIAL} from './sand-traces.mjs';
 const vertex=`#version 300 es
 layout(location=0) in vec3 p;
@@ -35,14 +35,19 @@ out vec3 c;
 out vec3 pos;
 flat out int material;
 out vec4 groundData;
+${treeFlexGLSL}
 void main(){
  material=int(kind+.5);pos=material==11?golfBall.xyz+p*golfBall.w:p;c=col;groundData=terrainNormal;
- if(material==13 || material==14 || material==16 || material==17 || material==25 || material==27 || material==28 || material==29){
-  float flex=material==14 ? terrainNormal.w : (1.-col.y)*(material==17||material==27?.165:material==28?.047:.079);
-  float sway=sin(dot(p.xz,vec2(.55,.21))-plantPhase.x)+.31*sin(dot(p.xz,vec2(.91,-.45))-plantPhase.y);
+ if(terrainNormal.w>${(TREE_FLEX_TAG-.5).toFixed(1)}&&(material==4||material==16||material==25||material==26)){
+  float tip=material==16||material==25 ? 1.-col.y : 0.;
+  pos=bendTree(p,terrainNormal,plantWind,plantPhase,eye,tip);
+ }else if(material==13 || material==14 || material==16 || material==17 || material==25 || material==27 || material==28 || material==29){
+  float tip=1.-col.y;
+  float flex=material==14 ? terrainNormal.w : tip*tip*(material==17||material==27?.165:material==28?.064:.093);
+  float sway=.49+.47*sin(dot(p.xz,vec2(.39,.21))-plantPhase.x)+.19*sin(dot(p.xz,vec2(.79,-.49))-plantPhase.y);
   float speed=length(plantWind);
   vec2 heading=plantWind/max(speed,.55);
-  pos.xz+=flex*(heading*sway*(.24+min(speed/9.,1.)*.95)+vec2(.13,.21)*sway*.18);
+  pos.xz+=flex*(heading*sway*(.21+min(speed/9.,1.)*.87));
   if(material==14&&terrainNormal.x>.5)
     groundData.x=smoothstep(50.,66.,distance(eye,p));
  }
@@ -1191,7 +1196,10 @@ export function view3d(canvas){
    }
    return {packed,normals,ranges};
  }
- const plantTiles=partitionPlants(aesthetics.foliage,aesthetics.flex);
+ // Keep the shadow bake neutral and mip-stable. At the maximum sway
+ // this is still within the camera/culling and filtered shadow margins.
+ const treeFlex=tagTreeFlex(aesthetics.foliage,aesthetics.flex,aesthetics.flightTrees??[],renderedGround);
+ const plantTiles=partitionPlants(aesthetics.foliage,treeFlex);
  const sea=[];
  if(coast){
    // Share the dense coastal vertices and extend offshore to the fog
@@ -1438,10 +1446,10 @@ export function view3d(canvas){
 
    if(!fly){
      // The robot and club cast a real moving silhouette during the swing.
-     const stamp=JSON.stringify([robot,aim,parts,swingClub,swingAnimation,selectedClub?.id??selectedClub?.name,bagClubs?.map(c=>c.id),pickupProgress,hideBag,phase,planningIdle?Math.floor(idleTime*25):null]);
+     const stamp=JSON.stringify([robot,aim,parts,swingClub,swingAnimation,selectedClub?.id??selectedClub?.name,bagClubs?.map(c=>c.id),pickupProgress,hideBag,phase,windX,windZ,planningIdle?Math.floor(idleTime*25):null]);
      if(!lastShadowRobot||stamp!==lastShadowPose||lastShadowProgress!==swingProgress||lastShadowKind!==swingClub){
        robotSurfaceData.length=0;
-       drawRobot(agent,{robot,aim,parts,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,hideBag,phase,planningIdle,idleTime,ball,clock,groundHeight:renderedGround},characterArt);
+       drawRobot(agent,{robot,aim,parts,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,hideBag,phase,planningIdle,idleTime,ball,clock,windX,windZ,groundHeight:renderedGround},characterArt);
        upload(geometry.robot,agent);
        const normals=new Float32Array(geometry.robot.count*4);
        for(let i=0;i<robotSurfaceData.length;i++)normals[i]=robotSurfaceData[i]??0;

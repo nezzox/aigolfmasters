@@ -1136,7 +1136,8 @@ function update(now,{hidden,catchUp,staleCues}){
    const shownShots=mpReplay?.current?Math.max(0,mpReplay.index-1):mpReplay?.index??(mpSelf?.ready?Infinity:0);
    const peerBalls=fly?[]:multiplayerSceneBalls(mpState,renderedGolfer?.id,shownShots);
    const appearance=appearanceWeather.sample(now);
-   render({pickupProgress,sandTrail:offscreenSandTrails.shift()??sandTrail,peerBalls,planningIdle:phase==='plan',idleTime:Math.max(0,(now-phaseTime)/1000),hideBag:!fly&&surface(...robot)==='green',swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:waitingClub??club(),bagClubs:waitingBag??(inMatch()?playerBag(renderedGolfer):soloBag),turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
+   const planningIdle=phase==='plan'||phase==='waiting'&&mpState?.phase==='planning';
+   render({pickupProgress,sandTrail:offscreenSandTrails.shift()??sandTrail,peerBalls,planningIdle,idleTime:now/1000,hideBag:!fly&&surface(...robot)==='green',swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:waitingClub??club(),bagClubs:waitingBag??(inMatch()?playerBag(renderedGolfer):soloBag),turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
      wet:appearance.wet,rain:appearance.rain,wind:appearance.side,windX:appearance.side,windZ:appearance.tail,clock:now,parts:renderedGolfer?.parts??profile?.parts??defaultParts,fly});
    lastFrame=now;
  }

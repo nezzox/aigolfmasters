@@ -446,7 +446,7 @@ function pickupPose(state,p,mirror){
 // choreography is entirely cosmetic and never changes the authored swing.
 function displayPose(state,mirror){
  if(!state.planningIdle||state.studio||state.pickupProgress!=null||state.swingProgress>0||
-    (state.phase!=null&&state.phase!=='plan'))return pickupPose(state,authoredPose(state,mirror),mirror);
+    (state.phase!=null&&state.phase!=='plan'&&state.phase!=='waiting'))return pickupPose(state,authoredPose(state,mirror),mirror);
  const {robot,groundHeight=height}=state,aim=bagFacing(robot);
  const t=(Number.isFinite(state.idleTime)?state.idleTime:0)%32;
  // Harmonics share one period so the animation stays smooth across wraps.
@@ -1040,6 +1040,12 @@ export function robotShoe(leg,ground){
 
 export function drawRobot(arr,state,{tri,triSurface}){
  const mirror=stanceMirror(state),p=displayPose(state,mirror);
+ // The suit is fitted to the same rig. Wind only stirs the loose
+ // creases, never the hands, footwear, head, or skeleton.
+ const gust=[Number.isFinite(state.windX)?state.windX:0,0,Number.isFinite(state.windZ)?state.windZ:0];
+ const windAmount=length(gust)/(5.2+length(gust)),wind=unit(gust,p.torsoFront);
+ const clock=Number.isFinite(state.clock)?state.clock*.001:0;
+ const windPhase=(clock%40)*Math.PI*.6;
  const [hs,as,ts,ls]=[0,1,2,3].map(i=>style(state.parts,i));
  let robotSurface=true;
  const emit=(c,finish,ps,ns)=>{
@@ -1142,7 +1148,7 @@ export function drawRobot(arr,state,{tri,triSurface}){
  // A skin runs over the joint itself rather than ending each shell at a
  // sphere. Transport the same ring through the bend, and derive normals
  // across adjacent sections so even joint highlights are continuous.
- function flowingSkin(rows,color,shadow,{facets=16,hint=p.torsoSide,finish='ceramic',material,badge,subdivide=1,axialRoll=0,curved=false}={}){
+ function flowingSkin(rows,color,shadow,{facets=16,hint=p.torsoSide,finish='ceramic',material,badge,subdivide=1,axialRoll=0,curved=false,cloth}={}){
    if(subdivide>1){
      const positions=rows;
      rows=positions.flatMap((row,i)=>{
@@ -1165,13 +1171,16 @@ export function drawRobot(arr,state,{tri,triSurface}){
      const v=tangents[i];
      if(i){
        const carry=unit(reject(transport(x,tangents[i-1],v),v),x);
-       const change=axialRoll*(smooth(4,11,i)-smooth(4,11,i-1));
+       const change=axialRoll*(smooth(4,11,i/subdivide)-smooth(4,11,(i-1)/subdivide));
        x=change?twist(carry,v,change):carry;
      }
      const z=unit(cross(v,x),p.torsoFront);
      return Array.from({length:facets},(_,j)=>{
        const a=j*2*Math.PI/facets,c=Math.cos(a),q=Math.sin(a);
-       return {p:add(o,add(mul(x,c*width),mul(z,q*depth))),n:unit(add(mul(x,c/width),mul(z,q/depth))),radial:add(mul(x,c),mul(z,q))};
+       const radial=add(mul(x,c),mul(z,q));
+       const cut=cloth?.(i/subdivide,radial,a)??0;
+       return {p:add(o,add(mul(x,c*(width+cut)),mul(z,q*(depth+cut)))),
+         n:unit(add(mul(x,c/width),mul(z,q/depth))),radial,cut};
      });
    });
    for(let i=0;i<rings.length;i++)for(let j=0;j<facets;j++){
@@ -1184,7 +1193,9 @@ export function drawRobot(arr,state,{tri,triSurface}){
      const seam=(rows[i-1][3]+rows[i][3])*.5;
      const tone=seam*(.72+.28*Math.sin((j+.5)*2*Math.PI/facets)**2);
      const [pigment,surface]=material?.((i-.5)/subdivide,unit(add(a[j].radial,a[k].radial)),tone)??[mix(color,shadow,tone),finish];
-     quadSmooth(pigment,surface,a[j],a[k],b[k],b[j]);
+     const crease=(a[j].cut+a[k].cut+b[j].cut+b[k].cut)*.25;
+     const dye=crease<0?mul(pigment,1+Math.max(-.075,crease*9)):pigment;
+     quadSmooth(dye,surface,a[j],a[k],b[k],b[j]);
      if(badge&&i===Math.floor((badge.row-.40)*subdivide)+1&&[k,l].every(q=>dot(a[j].radial,badge.front)>=dot(a[q].radial,badge.front))){
        // Raised by less than two millimetres, following the fairing itself.
        for(const off of [-2,-1,0,1]){
@@ -1235,7 +1246,24 @@ export function drawRobot(arr,state,{tri,triSurface}){
    [lerp(p.neck,p.head,.78),.053,.048,.045],
    [p.head,.054,.047,.027],
  ];
- flowingSkin(body,porcelain,ts.shadow,{hint:pelvisSide,facets:36,subdivide:3,curved:true,badge:{row:12,front:p.torsoFront,color:glow},
+ // Fold crests travel on the suit's drape rather than its projected
+ // screen coordinate. Under chest/hip twist, diagonal weight gathers
+ // beside the waist and under the arm; the collar stays fully fitted.
+ const twistLoad=dot(p.hipFront,p.torsoSide),reachLoad=length(sub(p.torsoUp,p.pelvisUp));
+ const torsoCloth=(station,radial)=>{
+   const fore=dot(radial,p.torsoFront),side=dot(radial,p.torsoSide);
+   const waist=smooth(2.2,4.0,station)*(1-smooth(7.7,9.0,station));
+   const armpit=smooth(8.7,10.15,station)*(1-smooth(11.9,13.3,station))*Math.abs(side)**3;
+   const sway=Math.max(-.44,Math.min(.44,twistLoad+.45*reachLoad));
+   const folds=Math.sin(2.56*station+1.6*side+5.0*sway*side+.79*fore);
+   const loose=(1-Math.max(0,fore)**2)*smooth(.08,.72,Math.abs(side));
+   const gustWave=Math.sin(windPhase-1.6*station+2.3*side+.69*fore)*.71+
+     .29*Math.sin(2*windPhase-2.95*station-1.7*side);
+   const pressure=.46+.54*Math.abs(twistLoad*side);
+   return waist*((.0043+.0072*Math.abs(sway))*pressure*folds+.0034*loose*windAmount*dot(radial,wind)*gustWave)+
+     .0031*armpit*Math.sin(3.05*station-1.8*side+fore);
+ };
+ flowingSkin(body,porcelain,ts.shadow,{hint:pelvisSide,facets:36,subdivide:3,curved:true,cloth:torsoCloth,badge:{row:12,front:p.torsoFront,color:glow},
    material:(station,radial,tone)=>{
      const y=station-3,front=dot(radial,p.torsoFront);
      const upper=smooth(1.45,7.35,y+front*.37);
@@ -1273,7 +1301,23 @@ export function drawRobot(arr,state,{tri,triSurface}){
      [lower(.91),.026*size,.023*size,.05],[lower(gloved?1.005:1.11),.024*size,.022*size,.07],
    ];
    const rear=unit(reject(p.xAxis,unit(sub(c,b))),p.torsoFront),inner=mul(p.hipLine,-Math.sign(dot(sub(a,p.hip),p.hipLine)));
-   flowingSkin(rows,style.hue,style.shadow,{hint,facets:16,axialRoll,
+   const travel=unit(sub(b,a)),next=unit(sub(c,b)),inside=unit(sub(next,travel),rear);
+   const bendLoad=smooth(.03,.89,1-bend);
+   const limbCloth=(station,radial,azimuth)=>{
+     const pressure=Math.max(0,dot(radial,inside));
+     const crease=smooth(4.15,5.25,station)*(1-smooth(7.8,9.1,station));
+     // Fabric shortens at the inner joint and stretches on the outside.
+     const loaded=(.0035+.0066*bendLoad)*pressure**2.1;
+     const channels=.69*Math.sin(2.43*station+.95*Math.sin(azimuth)+bendLoad*1.1)+
+       .31*Math.sin(3.25*station-1.45*Math.sin(azimuth));
+     // Tiny moving free tension at upper arm/thigh only: no limp cuffs
+     // around the grip and no wind-blown elbows or boot movement.
+     const shoulder=smooth(.43,1.66,station)*(1-smooth(3.0,4.1,station));
+     const free=Math.max(0,-dot(radial,p.torsoFront));
+     const ripple=Math.sin(windPhase-2.04*station+1.33*Math.sin(azimuth));
+     return loaded*crease*channels+(leg?.0013:.0021)*shoulder*free*windAmount*dot(radial,wind)*ripple;
+   };
+   flowingSkin(rows,style.hue,style.shadow,{hint,facets:16,axialRoll,subdivide:2,curved:true,cloth:limbCloth,
      material:(station,radial,tone)=>{
        const back=-dot(radial,rear),fold=station>4.5&&station<8.5;
        const calf=leg&&station>7.5&&station<11.5&&dot(radial,inner)>.6;

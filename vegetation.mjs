@@ -143,3 +143,62 @@ export function makeTreeAtlas(){
  }
  return canvas;
 }
+
+/** One-time metadata, no new geometry. Use exact tree ownership (adjacent
+ * crowns can overlap); retain the original wind channels on other plants. */
+export const TREE_FLEX_TAG=2;
+export const TREE_WIND_LIMIT=.29; // below the existing conservative culling margin
+export function tagTreeFlex(foliage,attributes,trees,ground){
+ const count=foliage.length/7;
+ for(const {x,z,top,firstVertex,endVertex} of trees){
+  if(![x,z,top,firstVertex,endVertex].every(Number.isFinite)||
+     !Number.isInteger(firstVertex)||!Number.isInteger(endVertex)||firstVertex<0||endVertex>count||firstVertex>=endVertex)continue;
+  const base=ground(x,z);
+  if(!Number.isFinite(base))continue;
+  const root=base+.58, rise=Math.max(1.35,top-root);
+  for(let i=firstVertex;i<endVertex;i++){
+   const k=i*4;
+   attributes[k]=x;attributes[k+1]=z;
+   attributes[k+2]=limit((foliage[i*7+1]-root)/rise,0,1);
+   attributes[k+3]=TREE_FLEX_TAG;
+  }
+ }
+ return attributes;
+}
+
+// Split the flexible crown into a broad, coherent bend and small tip flutter.
+// Anchors/weights come from the original mesh; world phases never depend on an
+// animated position. Main/depth masks stay alpha-tested using the same atlas.
+export const treeFlexGLSL=`
+vec3 bendTree(vec3 point,vec4 tree,vec2 wind,vec4 phase,vec3 viewer,float cardTip){
+ float speed=length(wind);
+ if(speed<.015||tree.z<=.00001)return point;
+ vec2 dir=wind/max(speed,.015),side=vec2(-dir.y,dir.x);
+ vec2 branch=point.xz-tree.xy;
+ float flex=tree.z*tree.z;
+ float gust=smoothstep(.015,10.5,speed);
+ float base=dot(tree.xy,vec2(.082,-.094));
+ float slow=sin(phase.x-base-tree.z*.92);
+ float crossBreeze=sin(phase.y+base*.67+dot(branch,vec2(.29,-.21))-tree.z*1.7);
+ // More compliant beyond the core, with the same deformation on either
+ // side of shared trunk/branch seams. The rooted lower section stays exact.
+ float reach=smoothstep(.19,3.8,length(branch));
+ vec2 lean=dir*(.098+.097*slow+.039*crossBreeze*reach)+side*(.056*crossBreeze*reach);
+ float amplitude=flex*gust;
+ vec2 shift=lean*amplitude;
+ float lift=crossBreeze*.035*reach*amplitude;
+ if(cardTip>0.){
+   // Fade just the high-frequency flutter to keep distant alpha/mips steady.
+   // Integral phase multiples remain continuous at the same wrapped clock.
+   float close=1.-smoothstep(25.,57.,length(point-viewer));
+   float tip=smoothstep(.23,1.,cardTip)*close*gust*tree.z;
+   if(tip>.0008){
+     float flutter=sin(3.*phase.w+base*.78+dot(branch,vec2(.63,.91)));
+     shift+=side*(flutter*.054*tip);
+     lift+=flutter*.041*tip;
+   }
+ }
+ float maxShift=${TREE_WIND_LIMIT.toFixed(2)};
+ shift*=min(1.,maxShift/max(length(shift),.00001));
+ return point+vec3(shift.x,lift,shift.y);
+}`;

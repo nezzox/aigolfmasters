@@ -165,7 +165,7 @@ export function flightTreeEnvelope(mesh,start,x,z){
   radius2=Math.max(radius2,dx*dx+dz*dz);
   top=Math.max(top,mesh[i+1]);
  }
- return {x,z,top,radius:Math.sqrt(radius2)};
+ return {x,z,top,radius:Math.sqrt(radius2),firstVertex:start/7,endVertex:mesh.length/7};
 }
 
 export function clearFlyoverEye(eye,look,trees=[]){

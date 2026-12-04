@@ -92,9 +92,11 @@ h1 em{font-size:.5em;display:inline-block;font-weight:400;letter-spacing:-.035em
 .range-label>span{display:flex;justify-content:space-between;gap:3px}
 .range-label output{letter-spacing:0;font:650 .68rem var(--font);white-space:nowrap;color:var(--panel-cyan)}
 .range-label input{display:block;width:100%;margin:2px 0;accent-color:var(--panel-cyan)}
-.shot-footer{display:flex;justify-content:space-between;align-items:center;gap:7px;padding-top:8px}
-.shot-footer strong{display:block;color:#ecf8ff;font:650 .92rem/1.2 ui-monospace,monospace}
-.shot-footer small{display:block;font-size:.69rem;color:var(--panel-muted);margin-top:2px}
+.shot-footer{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:7px;padding-top:8px}
+.shot-footer>div{min-width:0}
+.shot-footer strong{color:#ecf8ff;font:650 .92rem/1.2 ui-monospace,monospace}
+.shot-footer small{font-size:.69rem;line-height:1.28;color:var(--panel-muted);margin-top:2px}
+.shot-footer :is(strong,small){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;block-size:2lh;overflow:hidden;overflow-wrap:anywhere}
 .planner #swing{background:var(--panel-gold);border-color:#ffe7b0;color:#282119;box-shadow:0 0 14px #f4c77024}
 .planner #swing:hover:not(:disabled){background:#ffe5a7}
 .primary{border:1px solid #314431;border-radius:5px;background:var(--lime);color:#182a1f;padding:8px 12px;font-weight:800;white-space:nowrap}.primary span{margin-left:8px}.primary:hover:not(:disabled){background:#eaff89}

@@ -415,6 +415,12 @@ test('sway never overrides the caddie pickup, swing/putt replay or workshop',()=
  ]){
   assert.deepEqual(robotPose({...state,...overrides}),robotPose({...state,...overrides,planningIdle:false}));
  }
+ const waiting=robotPose({...state,phase:'waiting'});
+ assert.equal(waiting.showClub,false,'planning wait should not look like the robot is about to strike');
+ assert.equal(waiting.relaxedHands,true);
+ assert.deepEqual(waiting,robotPose({...state,phase:'plan'}));
+ const replayWait=robotPose({...state,phase:'waiting',planningIdle:false});
+ assert.ok(replayWait.showClub&&!replayWait.relaxedHands);
  const green=robotPose({...state,phase:'plan',hideBag:true,swingClub:'putt'});
  assert.equal(green.showClub,false);
  assert.equal(green.relaxedHands,true);
@@ -581,4 +587,46 @@ test('all body pigment including pure black, joints and visor renders matte with
   assert.deepEqual(finishes,new Set(['matte','emissive']));
   assert.ok(mattes.filter(c=>c.every(v=>v<.05)).length>mattes.length*.6);
  }
+});
+
+test('matte garment wind is local, smooth and cannot displace the hands, face or clubs',()=>{
+ const state={...scene,phase:'swing',swingProgress:.48,selectedClub:starterClubs[0]};
+ function mesh(params,color){
+  const points=[],normals=[],surfaces=[];
+  drawRobot([],{...state,...params,parts:scene.parts.map(part=>({...part,color}))},{
+   triSurface:(_,c,f,ps,ns)=>{
+    for(let i=0;i<ps.length;i++){points.push(ps[i]);normals.push(ns[i]);surfaces.push(f);}
+   },
+  });
+  return {points,normals,surfaces};
+ }
+ const dark=mesh({windX:0,windZ:0,clock:12_000},'#000000');
+ const pale=mesh({windX:0,windZ:0,clock:12_000},'#e7e9ed');
+ const wind={windX:13,windZ:5,clock:12_000};
+ const stirred=mesh(wind,'#e7e9ed');
+ const next=mesh({...wind,clock:12_016},'#e7e9ed');
+ const wrapA=mesh({...wind,clock:39_999.8},'#e7e9ed');
+ const wrapB=mesh({...wind,clock:40_000.2},'#e7e9ed');
+ assert.deepEqual(dark.points,pale.points);
+ assert.deepEqual(pale.surfaces,stirred.surfaces);
+ assert.deepEqual(robotPose({...state,...wind}),robotPose(state));
+ const pose=robotPose(state),clothing=[],stable=[];
+ let greatestStep=0,greatestWind=0,greatestWrap=0;
+ for(let i=0;i<pale.points.length;i++){
+  const p=pale.points[i],d=len(p,stirred.points[i]);
+  greatestWind=Math.max(greatestWind,d);
+  greatestStep=Math.max(greatestStep,len(stirred.points[i],next.points[i]));
+  greatestWrap=Math.max(greatestWrap,len(wrapA.points[i],wrapB.points[i]));
+  assert.ok(p.every(Number.isFinite));
+  near(Math.hypot(...stirred.normals[i]),1);
+  if(d>.00012){
+   assert.equal(stirred.surfaces[i],'matte');
+   clothing.push(i);
+  }
+  if(pale.surfaces[i]!=='matte'||len(p,pose.head)<.11||pose.arms.some(a=>len(p,a.hand)<.10)||
+    pose.legs.some(l=>len(p,l.toe)<.095))stable.push(d);
+ }
+ assert.ok(clothing.length>220&&greatestWind>.001&&greatestWind<.0035,'only a small attached drape should move in wind');
+ assert.ok(Math.max(...stable)<1e-10,'cloth must not change head, touching hands, planted toes, or held/stowed gear');
+ assert.ok(greatestStep<.00028&&greatestWrap<.00002,'wind ripples cross time and cycle boundaries continuously');
 });
