@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {crownUV,treeFinish,regionalUnderstory} from '../vegetation.mjs';
+import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,understoryBeds} from '../vegetation.mjs';
 
 test('crown variants stay inside their existing shader ranges and do not alter the vertical wind weight',()=>{
  for(let i=0;i<4;i++){
@@ -33,4 +33,37 @@ test('understory palette leaves desert sparse, links heathery and wetlands reed-
  assert.equal(regionalUnderstory(3,true,false,.63),'grass');
  assert.equal(regionalUnderstory(5,false,true,.59),'leaf');
  assert(!kinds(3,true).has('heather'));
+});
+
+test('round trunks share physical corners and radial normals at curved taper joints',()=>{
+ const data=[],profile=[[[2,0,1],.62],[[2.15,1,1.15],.46],[[2.67,2,1.21],.28]];
+ roundedTimber(data,26,profile,[.36,.32,.28],14,{seed:12,flare:.15});
+ assert.equal(data.length,2*14*6*7);
+ const vertices=Array.from({length:data.length/7},(_,i)=>data.slice(i*7,i*7+7));
+ for(const [x,y,z,...packed] of vertices){
+  assert([x,y,z].every(Number.isFinite));
+  const channels=packed.slice(0,3).map(v=>(v-2)*256);
+  const normal=channels.map(v=>(v-Math.floor(v)-.5)/.375);
+  assert(Math.abs(Math.hypot(...normal)-1)<1e-8);
+  assert.equal(packed[3],26);
+ }
+ const first=vertices.slice(0,84),second=vertices.slice(84);
+ const key=v=>v.join(',');
+ const shared=new Set(first.map(key).filter(s=>second.some(b=>key(b)===s)));
+ assert.equal(shared.size,14,'shared ring does not crack or create a shading seam');
+});
+
+test('native cover beds stay clear of each marked playing footprint and have a fixed budget',()=>{
+ const route=[[0,0],[0,200],[80,340]];
+ const allowed=(x,z,r)=>x>r+15&&x<80-r&&z>r&&z<340-r;
+ const beds=understoryBeds(route,12422,8,allowed);
+ assert.deepEqual(beds,understoryBeds(route,12422,8,allowed));
+ assert.ok(beds.length>125&&beds.length<=940);
+ assert.ok(new Set(beds.map(b=>b.kind)).size>=3);
+ assert(beds.every(b=>allowed(b.x,b.z,b.w*1.35)));
+ const desert=understoryBeds(route,12422,1,allowed);
+ assert(desert.length<beds.length&&desert.every(b=>b.kind==='fescue'));
+ const species=['pine','gum','palm','cypress','hawthorn','sycamore','cork-oak'];
+ assert.equal(new Set(species.map(k=>crownHabit(k,3).bark.join())).size,species.length);
+ assert(new Set(Array.from({length:20},(_,i)=>crownHabit('pine',i).width)).size>15);
 });

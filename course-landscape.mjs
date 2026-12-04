@@ -10,7 +10,7 @@
 import {roofTriangles} from './pebble-world.mjs';
 import {flightTreeEnvelope} from './course-flight.mjs';
 import {TURNBERRY_LIGHT_GRID} from './course-registry.mjs';
-import {crownUV,treeFinish,regionalUnderstory} from './vegetation.mjs';
+import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit} from './vegetation.mjs';
 
 const ids={
  'abu-dhabi-national':'desert','emirates-majlis':'desert','royal-melbourne-west':'sandbelt',
@@ -473,13 +473,16 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
   box(teeMarks,x,y+.05,z,.144,.13,.144,[.51,.49,.42],MAT.paint);
   box(teeMarks,x,y+.119,z,.126,.018,.126,[.89,.887,.80],MAT.paint);
  }
- function palm(x,z,seed,H){
+ function palm(x,z,seed,H,distance){
    const {r,at:p,R:rad}=treeRig(x,z,groundHeight(x,z),H,'palm',seed);
-   const accent=treeFinish('palm',seed),bark=shade([.399,.324,.245],accent.bark);
-   for(let j=0;j<10;j++)tube(foliage,p(j*.10-.02),p((j+1)*.10),rad*(1.15-j*.040),rad*(1.07-j*.040),shade(bark,j%3===1?.87:1),MAT.bark,6);
+   const accent=treeFinish('palm',seed),habit=crownHabit('palm',seed),bark=habit.bark;
+   roundedTimber(foliage,MAT.bark,Array.from({length:10},(_,i)=>{
+    const t=i/9;
+    return [p(-.025+1.025*t),rad*(1.11-.42*t+.032*Math.sin(t*56))];
+   }),bark,distance<42?12:8,{seed,flare:.092,knurl:.017});
    const top=p(1.005);
    for(let j=0;j<10;j++){
-    const a=j*2.39996+r()*.33,d=H*(.22+.12*r()),u=Math.cos(a),v=Math.sin(a),s=[-v,u],k=H*(.17+.12*r());
+    const a=j*2.39996+r()*.33,d=H*(.21+.135*r())*(.90+.20*Math.sin(a+habit.turn)**2),u=Math.cos(a),v=Math.sin(a),s=[-v,u],k=H*(.14+.15*r());
     const w=shade(j%4===0?[.393,.445,.229]:j%3===1?[.194,.380,.203]:[.254,.463,.236],accent.tint);
     const spine=t=>[top[0]+u*d*t,top[1]+k*Math.sin(Math.PI*t)*.72-k*t*t*.61,top[2]+v*d*t];
     // Flat rachis ribbons leave enough vertices for finer leaflets without
@@ -501,36 +504,39 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
     for(let n=0;n<14;n++)r(); // Preserve the established seeded frond layout.
    }
  }
- function nativeTree(x,z,seed,H,species,detail){
-   if(species==='palm'){palm(x,z,seed,H);return;}
+ function nativeTree(x,z,seed,H,species,distance){
+   const detail=distance<58,close=distance<26;
+   if(species==='palm'){palm(x,z,seed,H,distance);return;}
    const {r,at:track,R}=treeRig(x,z,groundHeight(x,z),H,species,seed);
    const pine=species==='pine',gum=species==='gum',small=['hawthorn','cork-oak'].includes(species);
    const finish=treeFinish(species,seed);
-   const plain=gum?[.583,.556,.452]:species==='cypress'?[.34,.31,.253]:pine?[.365,.283,.213]:[.334,.313,.253];
-   const bark=shade(plain,finish.bark);
-   const k=detail?6:3;
-   for(let i=0;i<k;i++)tube(foliage,track(i/k-.018),track((i+1)/k),R*(1.10-.74*i/k),R*(1.06-.84*(i+1)/k),bark,MAT.bark,detail?7:5);
+   const habit=crownHabit(species,seed),bark=habit.bark,k=close?6:detail?5:3;
+   roundedTimber(foliage,MAT.bark,Array.from({length:k+1},(_,i)=>{
+    const t=i/k;
+    return [track(t-.018*(1-t)),R*(.20+.86*(1-t)**.81+.22*Math.exp(-t*18))];
+   }),bark,close?14:detail?10:8,{seed,flare:gum?.06:.16});
    const b=detail?9:5;
    for(let j=0;j<b;j++){
-    const t=j/b,a=j*2.39996+r()*.64;
+    const t=j/b,a=j*2.39996+r()*.64+habit.turn*.37;
     const start=track((pine?.42:gum?.53:.43)+t*(pine?.52:.39));
-    const d=H*(pine?.27:small?.39:gum?.32:.40)*(pine?1-t*.67:.76+.28*Math.sin(t*2.85))*(.69+r()*.36);
+    const profile=pine?1-t*.74:gum?.70+.28*Math.sin(t*2.6):species==='cypress'?.86+.26*Math.sin(t*3.8):.74+.28*Math.sin(t*2.9);
+    const d=H*(pine?.27:small?.36:gum?.31:species==='cypress'?.32:.38)*profile*(.64+r()*.43)*habit.width*(1+habit.bias*Math.cos(a-habit.turn));
     const end=[start[0]+Math.cos(a)*d,start[1]+H*(gum?.16:pine?.045:.08)+H*.061*r(),start[2]+Math.sin(a)*d];
     const elbow=lerp(start,end,.59);elbow[1]-=H*(pine?.038:.026);
-    tube(foliage,start,elbow,R*(.43-t*.28),R*.14,bark,MAT.bark,5);
-    if(detail)tube(foliage,elbow,end,R*.14,.009,bark,MAT.bark,5);
+    roundedTimber(foliage,MAT.bark,detail?[[start,R*(.43-t*.28)],[elbow,R*.14],[end,.009]]:
+      [[start,R*(.40-t*.28)],[elbow,R*.13]],bark,close?7:5,{seed:seed+j});
     for(let i=0;i<(detail?5:3);i++){
      const ang=a+i*2.39996,scale=d*(pine?.48:.50)*(.70+.43*r()),P=lerp(elbow,end,.40+r()*.72),mat=pine||species==='cypress'?MAT.pine:MAT.treeLeaves;
      P[0]+=Math.cos(ang)*scale*.72;P[2]+=Math.sin(ang)*scale*.72;P[1]-=scale*.36;
-     const w=scale*(small?1.31:1.04)*finish.width,height=scale*(gum?1.14:pine?.95:1.32),tint=((gum?.50:pine?.38:.47)+r()*.24)*finish.tint;
+     const w=scale*(small?1.31:1.04)*finish.width*(.90+.20*Math.cos(ang+habit.turn)**2),height=scale*(gum?1.16:pine?.95:1.32)*habit.tall,tint=((gum?.50:pine?.38:.47)+r()*.24)*finish.tint;
      sprig(P,w,height,ang,tint,mat,0,finish.crown);
-     sprig(P,w*.86,height*.94,ang+1.46,tint*.90,mat,0,finish.crown);
+     sprig(P,w*.86,height*.94,ang+habit.fork*1.46,tint*.90,mat,0,(i+j)%6===1?(finish.crown+1)%4:finish.crown);
     }
    }
  }
  const nearRoute=(x,z)=>distanceToRoute(h,x,z);
  for(const {x,z,id,H,tree,dist} of surveyTrees(h,env)){
-  const start=foliage.length;nativeTree(x,z,id,H,tree,dist<58);
+  const start=foliage.length;nativeTree(x,z,id,H,tree,dist);
   flightTrees.push(flightTreeEnvelope(foliage,start,x,z));
  }
  // Distinct near-ground ecosystems in mapped rough margins. Decorative

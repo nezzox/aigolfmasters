@@ -1,4 +1,4 @@
-import {crownUV,treeFinish,regionalUnderstory} from './vegetation.mjs';
+import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit} from './vegetation.mjs';
 import {flightTreeEnvelope} from './course-flight.mjs';
 /** Pebble Beach artwork. OSM horizontal features + USGS 3DEP grade come from
  * the development survey. Trees' species, buildings' heights/facades, rock
@@ -14,7 +14,6 @@ const tint=(a,k)=>a.map(v=>Math.max(0,Math.min(1,v*k)));
 const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v));
 const sub=(a,b)=>a.map((x,i)=>x-b[i]);
 const norm=a=>a.map(v=>v/(Math.hypot(...a)||1));
-const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const signedFace=(a,b,p)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
 const openLand=new Set(['bare_rock','rock','beach','grassland','scrub','rough',null]);
 const golfLand=new Set(['fairway','green','tee','sand','short-grass']);
@@ -169,11 +168,6 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
  const base=toWorld(0,0), ex=sub(toWorld(1,0),base), ez=sub(toWorld(0,1),base);
  const fromWorld=(e,n)=>[(e-base[0])*ex[0]+(n-base[1])*ex[1],(e-base[0])*ez[0]+(n-base[1])*ez[1]];
  const at=(x,z,o=0)=>[x,groundHeight(x,z)+o,z];
- function tube(arr,a,b,ra,rb,color,material,sides=7){
-  const d=norm(sub(b,a)),u=norm(cross(d,Math.abs(d[1])>.9?[1,0,0]:[0,1,0])),v=cross(d,u);
-  const ring=(q,r,i)=>q.map((p,j)=>p+r*(u[j]*Math.cos(i*TAU/sides)+v[j]*Math.sin(i*TAU/sides)));
-  for(let i=0;i<sides;i++)quad(arr,tint(color,.90+i%3*.081),material,ring(a,ra,i),ring(a,ra,i+1),ring(b,rb,i+1),ring(b,rb,i));
- }
  function card(x,y,z,half,height,a,tone,material,lean=0,variant=null){
   const dx=Math.cos(a)*half,dz=Math.sin(a)*half;
   const A=[x-dx,y,z-dz],B=[x+dx,y,z+dz],C=[x+dx+lean,y+height,z+dz+lean*.33],D=[x-dx+lean,y+height,z-dz+lean*.33];
@@ -281,30 +275,31 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
   const shore=h.coastDistance(x,z)??180;
   const {r,width,lx,lz,R,at:path}=treeRig(h,x,z,groundHeight(x,z),H,kind,seed);
   const finish=treeFinish(kind,seed);
-  const bark=tint(kind==='cypress'?[.302,.269,.213]:kind==='pine'?[.361,.270,.187]:[.33,.291,.214],finish.bark);
-  for(let j=0;j<5;j++)tube(foliage,path(j*.196-.027),path((j+1)*.196),R*(1.11-j*.20),R*(.91-j*.174),bark,MAT.bark,7);
+  const habit=crownHabit(kind,seed),bark=habit.bark;
+  roundedTimber(foliage,MAT.bark,Array.from({length:7},(_,i)=>{
+   const t=i/6;return [path(-.027+1.013*t),R*(.20+.86*(1-t)**.75+.21*Math.exp(-t*16))];
+  }),bark,14,{seed,flare:.18});
   for(let j=0;j<4;j++){
    const a=j*TAU/4+r()*.9,L=R*(2.5+r()*1.25),X=x+Math.sin(a)*L,Z=z+Math.cos(a)*L;
-   tube(foliage,path(.035),at(X,Z,-.045),R*.53,R*.082,bark,MAT.bark,5);
+   roundedTimber(foliage,MAT.bark,[[path(.035),R*.53],[at(X,Z,-.045),R*.082]],bark,7,{seed:seed+j});
   }
   const arms=kind==='cypress'?10:kind==='pine'?10:8;
   const plantMat=kind==='oak'?MAT.treeLeaves:MAT.pine;
   for(let j=0;j<arms;j++){
    const p=j/(arms-1),a=j*2.39996+r()*.75,q=kind==='cypress'?.47+p*.37:kind==='pine'?.35+p*.56:.49+p*.39;
-   const start=path(q),L=width*(.63+r()*.44)*(kind==='pine'?1-p*.71:.81+.30*Math.sin(p*3.1));
+   const start=path(q),L=width*(.56+r()*.51)*habit.width*(1+habit.bias*Math.cos(a-habit.turn))*(kind==='pine'?1-p*.71:.81+.30*Math.sin(p*3.1));
    const end=[start[0]+Math.cos(a)*L+lx*L*.13,start[1]+H*(kind==='cypress'?.10:.05)+H*.058*r(),start[2]+Math.sin(a)*L+lz*L*.13];
    const elbow=mix(start,end,.56);elbow[1]-=H*(kind==='pine'?.057:.028);
    const rootR=R*(.40-.26*p);
-   tube(foliage,start,elbow,rootR,rootR*.54,bark,MAT.bark,5);
-   tube(foliage,elbow,end,rootR*.54,rootR*.14,bark,MAT.bark,5);
+   roundedTimber(foliage,MAT.bark,[[start,rootR],[elbow,rootR*.54],[end,rootR*.14]],bark,7,{seed:seed+j});
    for(let k=0;k<6;k++){
     const u=.49+r()*.64,s=L*(kind==='cypress'?.39:.43)*(.74+.56*r());
-    const b=a+k*2.39996,w=kind==='cypress'?s*.78:kind==='pine'?s*.85:s*1.1;
+    const b=a+k*2.39996,w=s*(kind==='cypress'?.78:kind==='pine'?.85:1.1)*habit.tall;
     const P=mix(elbow,end,u);P[0]+=Math.cos(b)*s;P[2]+=Math.sin(b)*s;
     P[1]-=w*.32+r()*w*.18;
     const clr=((kind==='cypress'?.43:.47)+r()*.22-(shore<18?.035:0))*finish.tint;
     card(P[0],P[1],P[2],s*1.17*finish.width,w,b,clr,plantMat,lx*.19*w,finish.crown);
-    card(P[0],P[1]-.08*w,P[2],s*.97*finish.width,w*.96,b+1.55,clr*.93,plantMat,lx*.15*w,finish.crown);
+    card(P[0],P[1]-.08*w,P[2],s*.97*finish.width,w*.96,b+habit.fork*1.55,clr*.93,plantMat,lx*.15*w,(j+k)%6===2?(finish.crown+1)%4:finish.crown);
     if(kind==='cypress'&&k%2===0)card(P[0],P[1]+w*.11,P[2],s*1.23*finish.width,w*.88,b+.66,clr*1.055,plantMat,lx*.24*w,finish.crown);
    }
   }

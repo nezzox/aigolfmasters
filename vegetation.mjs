@@ -29,6 +29,84 @@ export function regionalUnderstory(code,wetEdge,wood,roll){
  return roll<.40?'leaf':roll<.75?'grass':'fescue';
 }
 
+const minus=(a,b)=>a.map((v,i)=>v-b[i]);
+const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const unit=a=>a.map(v=>v/(Math.hypot(...a)||1));
+
+// Loft a single connected tube through the control rings rather than placing
+// a stack of disconnected cones. A transported frame avoids sudden twists.
+// Bark normals travel in the existing color slots (material 26 only), so
+// neither the foliage vertex stride nor the shadow buffer gets bigger.
+export function roundedTimber(out,material,stations,color,sides,{seed=0,flare=0,knurl=.036}={}){
+ const r=random(seed^0x04ab917d),az=r()*TAU,oval=.94+r()*.12,rings=[];
+ let radial;
+ for(let j=0;j<stations.length;j++){
+  const [p,radius]=stations[j],lo=stations[Math.max(0,j-1)],hi=stations[Math.min(stations.length-1,j+1)];
+  const dir=unit(minus(hi[0],lo[0]));
+  const guess=radial??cross(dir,Math.abs(dir[1])>.93?[1,0,0]:[0,1,0]);
+  radial=unit(guess.map((v,k)=>v-dot(guess,dir)*dir[k]));
+  const other=cross(dir,radial);
+  const t=j/(stations.length-1),slope=(hi[1]-lo[1])/Math.max(.01,Math.hypot(...minus(hi[0],lo[0])));
+  rings.push(Array.from({length:sides},(_,i)=>{
+   const a=i*TAU/sides+az,u=Math.cos(a),v=Math.sin(a);
+   const wobble=1+knurl*Math.cos(3*a+1.8*t)+flare*Math.pow(1-t,3)*Math.max(0,Math.sin(4*a+.7));
+   const n=unit(radial.map((q,k)=>u*q+v*other[k]/oval-slope*dir[k]));
+   const point=p.map((q,k)=>q+radius*wobble*(u*radial[k]+v*other[k]*oval));
+   // Leave a margin either side of the fractional channel for float32.
+   const rgb=color.map((c,k)=>2+(Math.floor(limit(c,0,1)*255)+.50+n[k]*.375)/256);
+   return [point,rgb];
+  }));
+ }
+ // Each corner carries a different normal, so write the same packed
+ // position/color/material format as the ordinary world builders.
+ for(let j=1;j<rings.length;j++)for(let i=0;i<sides;i++){
+  const k=(i+1)%sides,a=rings[j-1][i],b=rings[j-1][k],c=rings[j][k],d=rings[j][i];
+  for(const [p,n] of [a,b,c,a,c,d])out.push(...p,...n,material);
+ }
+}
+
+export function crownHabit(kind,seed){
+ const r=random((seed|0)^0x58ab9173),a=r(),b=r(),c=r(),d=r(),e=r();
+ // Similar overall envelopes, with very different split silhouettes.
+ const width=kind==='cypress' ? 1.07+.22*a:kind==='pine' ? .86+.28*a:kind==='gum' ? .90+.22*a:1+.18*a;
+ const tall=kind==='gum'?.96+.26*b:kind==='cypress'?.71+.22*b:kind==='pine'?.91+.26*b:.77+.34*b;
+ const palette=kind==='gum'?[.59,.57,.46]:kind==='pine'?[.37,.28,.21]:kind==='cypress'?[.34,.30,.24]:
+   kind==='palm'?[.45,.36,.25]:kind==='sycamore'?[.43,.414,.36]:kind==='cork-oak'?[.312,.259,.196]:[.36,.326,.248];
+ return {width,tall,bias:(c-.5)*.34,turn:d*TAU,fork:e<.48?1:-1,bark:palette.map((v,i)=>v*(.90+.19*a)+.014*(c-.5)*(i===0?1:-1))};
+}
+
+// Small, clumped beds, not another full foliage population. Candidate
+// centres and plant footprints must both stay outside maintained surfaces.
+export function understoryBeds(route,seed,region,allowed){
+ const r=random((seed|0)^0x72ae8635),arid=region===1,entries=[];
+ const randomPatch=(x,z)=>Math.sin(x*.17+z*.074)*.54+Math.cos(z*.127-x*.054)*.46;
+ for(let k=1;k<route.length;k++){
+  const [x0,z0]=route[k-1],[x1,z1]=route[k],dx=x1-x0,dz=z1-z0,d=Math.hypot(dx,dz);
+  if(d<1)continue;
+  const n=Math.max(2,Math.min(32,Math.ceil(d/10)));
+  for(let i=0;i<n;i++)for(const side of [-1,1]){
+   const t=(i+.18+.60*r())/n,baseX=mix(x0,x1,t),baseZ=mix(z0,z1,t),span=arid?45:37;
+   for(let j=0;j<4;j++){
+    const edge=(arid?19:14)+r()*span,x=baseX+side*dz/d*edge,z=baseZ-side*dx/d*edge;
+    if(randomPatch(x,z)<-.42||!allowed(x,z,1.35))continue;
+    const spread=.65+r()*(arid?1.06:2.55),amount=arid?4+Math.floor(r()*3):8+Math.floor(r()*7);
+    const v=r(),kind=region===8?(v<.35?'gorse':v<.63?'heather':'fescue'):
+      arid?'fescue':region===9||region===10||region===11?(v<.37?'gorse':v<.60?'heather':'leaf'):
+      region===3&&v>.66?'grass':v>.74?'fescue':'leaf';
+    const high=kind==='gorse'?.83:kind==='leaf'?1.0:kind==='grass'?.58:.53;
+    for(let k=0;k<amount;k++){
+     const a=r()*TAU,s=Math.sqrt(r())*spread,fx=x+Math.cos(a)*s,fz=z+Math.sin(a)*s;
+     const h=high*(.39+r()*.77)*(1-.32*s/spread),w=h*(.38+r()*.20);
+     if(allowed(fx,fz,w*1.35))entries.push({x:fx,z:fz,h,w,a,tone:.36+r()*.34,kind});
+    }
+    break;
+   }
+  }
+ }
+ return entries.slice(0,940);
+}
+
 // Variation in geometry *within* a card, from its twig scaffold down to
 // individual leaves/needles. The roots/trunks and golf collision are not
 // generated here. These are stylized foliage families, not plant-level surveys.

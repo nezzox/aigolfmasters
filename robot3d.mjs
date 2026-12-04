@@ -450,6 +450,22 @@ function pickupPose(state,p,mirror){
 }
 // A low-key two-bar groove while the player is choosing a shot. The
 // choreography is entirely cosmetic and never changes the authored swing.
+// A relaxed arm hangs with the palm facing its own thigh. The
+// finger row is ordered thumb-to-little along the forward edge on both
+// hands; only the direction the fingers curl is mirrored.
+export function relaxedHandPose(rig,arm,side){
+ const down=unit(add(mul(up,-1),add(mul(rig.torsoFront,.20),mul(rig.torsoSide,side*.15))));
+ const reach=unit(lerp(unit(sub(arm.wrist,arm.elbow),down),down,.39),down);
+ const across=unit(reject(rig.torsoFront,reach),rig.torsoSide);
+ const palmNormal=mul(unit(cross(across,reach),rig.xAxis),side);
+ const frame=[arm.wrist,across,reach,palmNormal],at=(x,y,z)=>add(arm.wrist,add(mul(across,x),add(mul(reach,y),mul(palmNormal,z))));
+ const fingers=[.041,.046,.042,.034].map((span,j)=>{
+  const x=.019-j*.012;
+  return [at(x,.035,0),at(x*1.10,.044+span*.43,.005),at(x*1.14,.043+span,.017)];
+ });
+ return {frame,fingers,thumb:[at(.016,.008,0),at(.030,.021,.005),at(.035,.035,.012),at(.031,.050,.019)]};
+}
+
 function displayPose(state,mirror){
  if(!state.planningIdle||state.studio||state.pickupProgress!=null||state.swingProgress>0||
     (state.phase!=null&&state.phase!=='plan'&&state.phase!=='waiting'))return pickupPose(state,authoredPose(state,mirror),mirror);
@@ -1219,6 +1235,7 @@ export function drawRobot(arr,state,{tri,triSurface}){
        }
      }
    }
+   return {rim:rings[0],next:rings[1]};
  }
  function panel(frame,pos,sz,c,ch=.28,finish='metal'){
    chamber(offset(frame,...pos),frame[1],frame[2],frame[3],...sz,c,ch,finish);
@@ -1240,8 +1257,7 @@ export function drawRobot(arr,state,{tri,triSurface}){
  });
  const fromChest=(h,f=0)=>add(p.chest,add(mul(p.torsoUp,h),mul(p.torsoFront,f)));
  const body=[
-   [fromHip(-.133,-.012),.008,.014,0],[fromHip(-.109,-.012),.073,.066,0],
-   [fromHip(-.065,-.010),.132,.092,0],[fromHip(-.017,-.004),.147,.099,.02],
+   [fromHip(.003,-.006),.147,.099,.018],
    ...torsoSpine,
    [fromChest(-.072,.013),.151,.108,.045],[fromChest(-.012,.013),.183,.111,.035],
    [fromChest(.042,.006),.195,.098,.03],[fromChest(.076,-.002),.184,.081,.035],
@@ -1269,9 +1285,8 @@ export function drawRobot(arr,state,{tri,triSurface}){
    return waist*((.0043+.0072*Math.abs(sway))*pressure*folds+.0034*loose*windAmount*dot(radial,wind)*gustWave)+
      .0031*armpit*Math.sin(3.05*station-1.8*side+fore);
  };
- flowingSkin(body,porcelain,ts.shadow,{hint:pelvisSide,facets:36,subdivide:3,curved:true,cloth:torsoCloth,badge:{row:12,front:p.torsoFront,color:glow},
-   material:(station,radial,tone)=>{
-     const y=station-3,front=dot(radial,p.torsoFront);
+ const bodyPaint=(y,radial,tone)=>{
+     const front=dot(radial,p.torsoFront);
      const upper=smooth(1.45,7.35,y+front*.37);
      const sides=smooth(.20,.75,Math.abs(dot(radial,p.torsoSide)));
      const frontShell=mix(porcelain,ts.shadow,tone);
@@ -1279,8 +1294,62 @@ export function drawRobot(arr,state,{tri,triSurface}){
      // a black robot skeleton, rigid breast plate and isolated hip insert.
      const shadow=mix(ts.hue,mix(ts.shadow,chassis,.24),.22+.12*sides);
      return [mix(shadow,frontShell,.84*upper+.09),'matte'];
-   }
+ };
+ const {rim:hipRim,next:hipAbove}=flowingSkin(body,porcelain,ts.shadow,{hint:pelvisSide,facets:32,subdivide:3,curved:true,
+   cloth:(station,radial)=>torsoCloth(station+3,radial),badge:{row:9,front:p.torsoFront,color:glow},
+   material:bodyPaint
  });
+ // Sew the single waist ring into both thigh openings. The two sides
+ // share the actual crotch edge, so neither pose creates a floating
+ // centre insert, exposed thigh cap, or a gap at the hip joint.
+ const saddle=Array.from({length:9},(_,i)=>{
+   const u=i/8,a=hipRim[24],b=hipRim[8];
+   const depth=.091*Math.sin(Math.PI*u)**.82;
+   const n=unit(add(mul(p.pelvisUp,-1),mul(p.hipFront,.88*(2*u-1))));
+   return i===0?a:i===8?b:{p:add(lerp(a.p,b.p,u),mul(p.pelvisUp,-depth)),n,radial:n};
+ });
+ function hipBridge(sign,{rim:thigh,next:thighBelow}){
+   const rim=Array.from({length:24},(_,j)=>sign>0?
+     j<8?hipRim[(32-j)%32]:j<=16?saddle[j-8]:hipRim[24-j]:
+     j<=4?saddle[4-j]:j<20?hipRim[28-j]:saddle[28-j]);
+   const travel=rim.map((a,j)=>{
+     const b=thigh[j],delta=sub(b.p,a.p),span=length(delta);
+     const id=hipRim.indexOf(a);
+     // Match the exact surface tangent where this bridge meets the
+     // waist and thigh. That prevents a rim that looks like boot cuffs.
+     const e=id<0?unit(add(mul(pelvisSide,sign*.84),mul(p.pelvisUp,-.54))):unit(sub(a.p,hipAbove[id].p));
+     const f=unit(sub(thighBelow[j].p,b.p));
+     const chord=unit(delta);
+     return [mul(unit(lerp(chord,e,id<0?.45:.76)),span*.97),
+       mul(unit(lerp(chord,f,.83)),span*.93)];
+   });
+   const rows=[rim];
+   for(const t of [.18,.38,.60,.81]){
+     rows.push(rim.map((a,j)=>{
+       const b=thigh[j],out=dot(a.n,pelvisSide),back=Math.max(0,-dot(a.n,p.hipFront));
+       const bearing=Math.max(0,out*sign);
+       const [m,n]=travel[j],rise=Math.sin(t*Math.PI)**2;
+       const contour=add(mul(pelvisSide,sign*rise*.009*bearing),
+         mul(p.hipFront,-rise*.039*back*(.45+.55*bearing)));
+       const center=add(lerp(a.p,b.p,t*t*(3-2*t)),add(mul(m,t*(1-t)**2),mul(n,-t*t*(1-t))));
+       return {p:add(center,contour),n:unit(lerp(a.n,b.n,t))};
+     }));
+   }
+   rows.push(thigh);
+   for(let i=1;i<rows.length-1;i++)for(let j=0;j<24;j++){
+     const v=rows[i][j],a=rows[i][(j+23)%24],b=rows[i][(j+1)%24];
+     const n=unit(cross(sub(b.p,a.p),sub(rows[i+1][j].p,rows[i-1][j].p)),v.n);
+     if(dot(v.n,n)>.20)v.n=n;
+   }
+   for(let i=1;i<rows.length;i++)for(let j=0;j<24;j++){
+     const a=rows[i-1],b=rows[i],k=(j+1)%24;
+     const radial=unit(add(a[j].n,a[k].n));
+     const [pelvisTone]=bodyPaint(0,radial,.017);
+     const blend=smooth(.03,.92,(i-.5)/(rows.length-1));
+     const pigment=mix(pelvisTone,mix(ls.hue,ls.shadow,.018),blend);
+     quadSmooth(pigment,'matte',a[j],a[k],b[k],b[j]);
+   }
+ }
  const headF=[p.head,p.headSide,p.headUp,p.gaze];
  const helmet=makeProfile('compact-cowl',cowlProfile);
  skin(headF,helmet,.122,hs.hue,hs.shadow,{
@@ -1306,6 +1375,7 @@ export function drawRobot(arr,state,{tri,triSurface}){
      [lower(.49),.050*size,.041*size,.018],[lower(.73),.035*size,.031*size,.030],
      [lower(.91),.026*size,.023*size,.05],[lower(gloved?1.005:1.11),.024*size,.022*size,.07],
    ];
+   if(leg)rows.splice(0,3,[upper(.366),.074,.067,.016]);
    const rear=unit(reject(p.xAxis,unit(sub(c,b))),p.torsoFront),inner=mul(p.hipLine,-Math.sign(dot(sub(a,p.hip),p.hipLine)));
    const travel=unit(sub(b,a)),next=unit(sub(c,b)),inside=unit(sub(next,travel),rear);
    const bendLoad=smooth(.03,.89,1-bend);
@@ -1323,8 +1393,10 @@ export function drawRobot(arr,state,{tri,triSurface}){
      const ripple=Math.sin(windPhase-2.04*station+1.33*Math.sin(azimuth));
      return loaded*crease*channels+(leg?.0013:.0021)*shoulder*free*windAmount*dot(radial,wind)*ripple;
    };
-   flowingSkin(rows,style.hue,style.shadow,{hint,facets:16,axialRoll,subdivide:2,curved:true,cloth:limbCloth,
+   return flowingSkin(rows,style.hue,style.shadow,{hint,facets:leg?24:16,axialRoll,subdivide:2,curved:true,
+     cloth:(station,...args)=>limbCloth(station+(leg?2:0),...args),
      material:(station,radial,tone)=>{
+       if(leg)station+=2;
        const back=-dot(radial,rear),fold=station>4.5&&station<8.5;
        const calf=leg&&station>7.5&&station<11.5&&dot(radial,inner)>.6;
        // Behind each joint a small flex insert absorbs deformation;
@@ -1382,20 +1454,14 @@ export function drawRobot(arr,state,{tri,triSurface}){
        [thumb[4],.007,.005,.16],[add(thumb[4],mul(unit(sub(thumb[4],thumb[3])),.005)),.001,.001,.21],
      ],handArmor,fingerPads,{hint:palmFrame[1],facets:12});
    }else if(p.relaxedHands||state.studio){
-     const down=unit(add(mul(up,-1),add(mul(p.torsoFront,.20),mul(p.torsoSide,sign*.15))));
-     const axis=unit(sub(a.wrist,a.elbow),down),reach=unit(lerp(axis,down,.39),down);
-     const across=unit(reject(mul(p.torsoFront,.81),reach),p.torsoSide);
-     const face=unit(cross(across,reach),p.xAxis);
-     const frame=[a.wrist,across,reach,face],at=(x,y,z)=>offset(frame,x,y,z);
-     bubble(frame,[0,.019,0],[.025,.032,.0145],handArmor,9,16,.68,'ceramic');
-     for(let j=0;j<4;j++){
-       const x=(-.019+j*.012)*sign,span=[.039,.044,.040,.032][j];
-       const base=at(x,.035,0),mid=at(x*1.10,.044+span*.43,.005*sign);
-       const tip=at(x*1.14,.043+span,.017*sign);
+     const {frame,fingers,thumb}=relaxedHandPose(p,a,sign);
+     const shell=[...frame.slice(0,3),mul(frame[3],sign)];
+     bubble(shell,[0,.019,0],[.025,.032,.0145],handArmor,9,16,.68,'ceramic');
+     for(const [base,mid,tip] of fingers){
        stem(base,mid,.0070,.0060,handArmor,8,'ceramic',false);
        stem(mid,tip,.0061,.0044,handArmor,8,'ceramic');
      }
-     traced([at(sign*.016,.007,0),at(sign*.035,.024,sign*.004),at(sign*.035,.047,sign*.016)],.0073,handArmor);
+     traced(thumb,.0073,handArmor);
    }else{
      const palmAxis=unit(sub(a.wrist,a.elbow));
      const palmFront=unit(reject(p.xAxis,palmAxis),p.clubSide);
@@ -1414,7 +1480,8 @@ export function drawRobot(arr,state,{tri,triSurface}){
      traced(thumb,.0075,trimArm);
    }
    const leg=p.legs[i],legRoot=add(leg.hip,add(mul(p.hipLine,-sign*.019),mul(p.pelvisUp,.034)));
-   limbSkin(legRoot,leg.knee,leg.ankle,'leg',ls,p.hipLine);
+   const thigh=limbSkin(legRoot,leg.knee,leg.ankle,'leg',ls,p.hipLine);
+   hipBridge(sign,thigh);
    const rings=robotShoe(leg,footGround),sides=rings[0].length;
    for(let j=1;j<rings.length;j++)for(let k=0;k<sides;k++){
      const a=rings[j-1],b=rings[j],next=(k+1)%sides;

@@ -19,7 +19,7 @@ import {turfAtlasLayout,turfPaintColor,sampleTurfClasses,markGreenCollar} from '
 import {SURFACE_ORDER} from './courses/source-terrain.mjs';
 import {makeRoughTileQueue} from './rough-tile-queue.mjs';
 import {courseBotany,decorationLie} from './course-botany.mjs';
-import {makeTreeAtlas,tagTreeFlex,treeFlexGLSL,TREE_FLEX_TAG} from './vegetation.mjs';
+import {makeTreeAtlas,tagTreeFlex,treeFlexGLSL,TREE_FLEX_TAG,understoryBeds} from './vegetation.mjs';
 import {makeSandTraces,sandTraceMesh,SAND_TRACE_MATERIAL} from './sand-traces.mjs';
 const vertex=`#version 300 es
 layout(location=0) in vec3 p;
@@ -35,9 +35,15 @@ out vec3 c;
 out vec3 pos;
 flat out int material;
 out vec4 groundData;
+out vec3 timberNormal;
 ${treeFlexGLSL}
 void main(){
- material=int(kind+.5);pos=material==11?golfBall.xyz+p*golfBall.w:p;c=col;groundData=terrainNormal;
+ material=int(kind+.5);pos=material==11?golfBall.xyz+p*golfBall.w:p;c=col;groundData=terrainNormal;timberNormal=vec3(0.);
+ if(material==26&&col.r>=2.){
+  vec3 packedBark=(col-2.)*256.;
+  c=floor(packedBark)/255.;
+  timberNormal=(fract(packedBark)-.5)/.375;
+ }
  if(terrainNormal.w>${(TREE_FLEX_TAG-.5).toFixed(1)}&&(material==4||material==16||material==25||material==26)){
   float tip=material==16||material==25 ? 1.-col.y : 0.;
   pos=bendTree(p,terrainNormal,plantWind,plantPhase,eye,tip);
@@ -60,6 +66,7 @@ in vec3 c;
 in vec3 pos;
 flat in int material;
 in vec4 groundData;
+in vec3 timberNormal;
 uniform vec3 eye, rightDir, upDir, forwardDir, sun;
 uniform vec4 golfBall;
 uniform vec4 golfBallShadow;
@@ -550,10 +557,15 @@ void main(){
    n=normalize(n*.32+vec3((c.x-.5)*.60,.63,(c.y-.49)*.53));
    foliage=1.;rough=.89;
  }else if(material==26){
-   vec2 strands=pos.xz*14.+pos.y*vec2(.52,-.72);
-   float bark=noise(strands)*.63+noise(pos.xz*3.+pos.y*.91)*.37;
-   float crevice=1.-smoothstep(.09,.31,abs(bark-.54));
-   base*=.69+bark*.48-.20*crevice;
+   if(dot(timberNormal,timberNormal)>.12)n=normalize(timberNormal);
+   vec2 strands=pos.xz*16.+pos.y*vec2(.40,-.52);
+   float bark=noise(strands)*.58+noise(pos.xz*2.7+pos.y*.56)*.42;
+   float crevice=1.-smoothstep(.035,.18,abs(bark-.51));
+   float close=1.-smoothstep(.015,.11,footprint);
+   float grain=noise(pos.xz*48.+pos.y*vec2(1.37,-.84));
+   float weathered=noise(pos.xz*1.23+pos.y*.85);
+   base*=.74+bark*.54-.20*crevice+(grain-.48)*.24*close;
+   base*=mix(vec3(.92,.89,.83),vec3(1.13,1.10,1.04),smoothstep(.28,.75,weathered));
    rough=.94;
  }else if(material==30){
    float bedding=noise(vec2(pos.x*.86+pos.z*.43,pos.y*7.2));
@@ -1166,6 +1178,26 @@ export function view3d(canvas){
    for(let j=1;j+1<cut.length;j++){landPoint(cut[0]);landPoint(cut[j]);landPoint(cut[j+1]);}
  });
  const aesthetics=buildWorld({tri,quad,box,bar,at,fringe,groundHeight:renderedGround,lakes});
+ // Layer curated-height clumps behind the cut edges, without adding mesh
+ // to greens, fairways, paths or water. Heights and types vary by habitat.
+ const brushRoute=layout.route??[tee,pin];
+ const brushRegion=env?.code??(pebble?11:8);
+ const brushLand=new Set(['rough','heavy','scrub','heath','wood','grassland']);
+ const brushKind={leaf:MAT.leafCard,grass:MAT.grassCard,fescue:MAT.fescue,heather:MAT.heather,gorse:MAT.gorse};
+ const brushAllowed=(x,z,r)=>[[x,z],[x-r,z-r],[x+r,z-r],[x-r,z+r],[x+r,z+r]].every(([u,v])=>
+   brushLand.has(mapped?layout.mappedAt(u,v):surface(u,v)));
+ for(const {x,z,a,w,h,tone,kind} of understoryBeds(brushRoute,layout.number*941+brushRegion*3389,brushRegion,brushAllowed)){
+   const y=renderedGround(x,z)-.028,mat=brushKind[kind];
+   for(let j=0;j<2;j++){
+     const angle=a+j*1.52,dx=Math.cos(angle)*w,dz=Math.sin(angle)*w,tilt=h*.13,H=h*(1-j*.14);
+     const A=[x-dx,y,z-dz],B=[x+dx,y,z+dz],C=[x+dx+tilt,y+H,z+dz],D=[x-dx+tilt,y+H,z-dz];
+     const t=tone*(1-j*.11);
+     aesthetics.foliage.push(...A,0,1,t,mat,...B,1,1,t,mat,...C,1,0,t,mat,...A,0,1,t,mat,...C,1,0,t,mat,...D,0,0,t,mat);
+   }
+ }
+ // The new cards use procedural wind rather than per-tree ownership.
+ const covers=new Float32Array(aesthetics.foliage.length/7*4);
+ covers.set(aesthetics.flex);
  // Pack plants into one VAO, with contiguous ranges for conservative culling.
  // Short tee/fairway strands are invisible at distance; retain the larger
  // silhouettes. The static shadow bake still receives the complete plant mesh.
@@ -1206,7 +1238,7 @@ export function view3d(canvas){
  }
  // Keep the shadow bake neutral and mip-stable. At the maximum sway
  // this is still within the camera/culling and filtered shadow margins.
- const treeFlex=tagTreeFlex(aesthetics.foliage,aesthetics.flex,aesthetics.flightTrees??[],renderedGround);
+ const treeFlex=tagTreeFlex(aesthetics.foliage,covers,aesthetics.flightTrees??[],renderedGround);
  const plantTiles=partitionPlants(aesthetics.foliage,treeFlex);
  const sea=[];
  if(coast){
