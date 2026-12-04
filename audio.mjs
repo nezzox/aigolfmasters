@@ -58,7 +58,7 @@ export function createGolfAudio(){
    try{
     ctx=new C();master=gainBus(muted?0:.74,ctx.destination);
     const limiter=ctx.createDynamicsCompressor();limiter.threshold.value=-14;limiter.ratio.value=5;limiter.connect(master);
-    fx=gainBus(.85,limiter);amb=gainBus(.52,limiter);
+    fx=gainBus(.85,limiter);amb=gainBus(.52*.25,limiter); // Wind and rain only: -75%.
     const w=bed(noise(5,true),0,'lowpass',310);windSource=w.s;windGain=w.g;
     wetLoop=bed(noise(3.2),0,'bandpass',1970).g;
     loading=Promise.all(Object.entries(recordings).map(async ([key,b64])=>{

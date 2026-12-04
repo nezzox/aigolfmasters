@@ -10,7 +10,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 Open http://127.0.0.1:8000 in a browser with WebGL 2 support. No build step, external assets or server account required.
 
-1. Choose a course and round length, then select robot parts and colours. Allocate your 50 starting points across Power, Control, Curve and Spin, or select **Distribute evenly**. Cosmetics do not affect play.
+1. Choose a course and round length, then choose your robot’s colours and screen expression. Allocate your 50 starting points across Power, Control, Curve and Spin, or select **Distribute evenly**. Cosmetics do not affect play.
 2. After the flyover, choose an aim point on the sketch for every shot. The game suggests a club, never a target. Drag the solid line or use the Curve slider to shape a full shot. The dashed track is an estimate, not the robot's actual result. Check the wind before committing and use spin to trade flight height against rollout.
 3. Zoom any shot with **+**, **−** or the mouse wheel. Right-drag to pan and use **Fit** to restore the map. Green contours show elevation: darker is higher, closer lines mean a steeper slope. Arrow keys fine-tune your aim. Putt Pace 100% corresponds to the selected distance on level, dry ground; adjust it for slope and wet turf. The shot forecast estimates your chances, not the outcome of an individual putt.
 4. Select **Lock in shot**. The robot swings automatically and the camera follows the ball. Complete each hole and continue to the next tee. The scorecard lists every hole in the selected round and the final total. The browser saves progress after each settled shot; reload and select **Single Player** to resume.

@@ -12,11 +12,12 @@ const carry=s=>Math.hypot(s.landing[0]-tee[0],s.landing[1]-tee[1]);
 const rollout=s=>Math.hypot(s.end[0]-s.landing[0],s.end[1]-s.landing[1]);
 
 test('same round produces repeatable, gradual and changing coastal weather',()=>{
- const samples=Array.from({length:361},(_,i)=>weatherAt(9821,i));
- assert.deepEqual(samples[41],weatherAt(9821,41));
- assert.notDeepEqual(samples[41],weatherAt(13854,41));
+ const samples=Array.from({length:361},(_,i)=>weatherAt(13854,i));
+ assert.deepEqual(samples[41],weatherAt(13854,41));
+ assert.notDeepEqual(samples[41],weatherAt(9821,41));
  assert(samples.some(w=>w.rain>.7)&&samples.some(w=>w.rain<.05));
  assert(samples.some(w=>w.wet>.7)&&samples.some(w=>w.wet<.2));
+ assert(samples.some((w,i)=>w.rain===0&&w.wet>.35&&samples[i-25]?.rain>.12),'wet turf persists after the rain has cleared');
  assert(samples.every(w=>Math.hypot(w.side,w.tail)>=2-1e-9&&Math.hypot(w.side,w.tail)<=12.1));
  for(let i=1;i<samples.length;i++){
   const a=samples[i-1],b=samples[i];
@@ -25,6 +26,26 @@ test('same round produces repeatable, gradual and changing coastal weather',()=>
  }
  assert.equal(windRead({side:5,tail:0}).arrow,'→');
  assert.equal(windRead({side:0,tail:-5}).arrow,'↓');
+});
+
+test('dry play dominates a representative tournament while some rounds still get a shower',()=>{
+ let total=0,rain=0,dry=0;
+ for(let i=1;i<=128;i++){
+  const seed=i*7907%1000000;
+  let previous=weatherAt(seed,0);
+  assert(previous.rain===0&&previous.wet===0,'round starts with a dry tee');
+  for(let t=2;t<=1200;t+=2){
+    const w=weatherAt(seed,t);
+    rain+=Number(w.rain>.12);dry+=Number(w.rain<=.12&&w.wet<=.35);total++;
+    assert(Math.abs(previous.rain-w.rain)<.23,'new weather windows fade rather than popping');
+    assert(Math.abs(previous.wet-w.wet)<.14);
+    previous=w;
+  }
+ }
+ assert(rain/total>.09&&rain/total<.21);
+ assert(dry/total>.72);
+ const dryRound=Array.from({length:361},(_,i)=>weatherAt(9821,i));
+ assert(dryRound.every(w=>w.rain===0),'some casual rounds stay dry throughout');
 });
 
 test('headwinds shorten carry, tailwinds extend it and crosswind actually bends flight',()=>{

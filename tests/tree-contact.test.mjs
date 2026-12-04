@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {makeTrunkSweep,reboundFromTrunk} from '../shot-tree-contact.mjs';
-import {loadCourse,selectHole,tee,pin,bounds,height,currentHole} from '../course.mjs';
-import {mappedTreeTrunks} from '../course-landscape.mjs';
-import {pebbleTreeTrunks} from '../pebble-world.mjs';
+import {makeTrunkSweep,makeTreeSweep,reboundFromTrunk,respondToCrown} from '../shot-tree-contact.mjs';
+import {loadCourse,selectHole,tee,pin,bounds,height,surface,currentHole,COURSE_CATALOG,OLD_COURSE_ID} from '../course.mjs';
+import {mappedTreeTrunks,surveyTreeCollision,surveyTrees} from '../course-landscape.mjs';
+import {pebbleTreeTrunks,pacificTreeCollision,pacificTrees} from '../pebble-world.mjs';
+import {oldCourseTrees,oldCourseTreeCollision} from '../old-course-trees.mjs';
 import {clubs,simulate,PHYSICAL_BALL_RADIUS} from '../golf.mjs';
 import {forecastShot} from '../shot-forecast.mjs';
 
@@ -121,5 +122,75 @@ test('Pebble uses its own modeled mapped trunks, not generic hardwood envelopes'
   assert(s.events.find(e=>e.kind==='impact').frame>hit.frame);
   assert.equal(s.result,'stopped');
   verifyFinite(s);
+ }finally{selectHole(1);}
+});
+
+test('a leafy crown slows flight once; bark still deflects even when the crown was crossed',()=>{
+ const tree={id:'spruce',segments:[{from:[0,0,0],to:[0,8,0],radius:.26}],crowns:[{centre:[0,6,0],radii:[2,2,2],resistance:.45}]};
+ const sweep=makeTreeSweep([tree],PHYSICAL_BALL_RADIUS),seen=new Set();
+ const leaves=sweep([-6,6,0],[6,6,0],1,seen);
+ assert.equal(leaves.kind,'crown');assert.equal(leaves.id,tree.id);
+ assert(near(-6+12*leaves.t,-2));
+ const slowed=respondToCrown([18,-2,0],leaves.normal,leaves.resistance);
+ assert(slowed[0]>0&&slowed[0]<14,'leaves slow and do not reverse the shot');
+ seen.add(leaves.id);
+ assert.equal(sweep([-6,6,1],[6,6,1],1,seen),null,'avoids frame-by-frame drag');
+ assert.equal(sweep([-6,6,0],[6,6,0],1,seen)?.id,tree.id,'bark is still solid');
+ assert.equal(sweep([-6,9,0],[6,9,0],1,new Set()),null);
+ assert.equal(sweep([-6,2,1],[6,2,1],1,new Set()),null,'open ground below the leaves');
+ assert.equal(sweep([-6,6,1],[6,6,1],1,null),null,'roll uses trunks only');
+});
+
+test('a modeled Bethpage woodland tree now affects playable shots through bark and crown',async()=>{
+ await loadCourse('bethpage-black',{allowDraft:true,fetchFile});
+ try{
+  selectHole(1,'bethpage-black');
+  const layout={...currentHole,tee,pin,bounds};
+  const tree=surveyTreeCollision(layout,height).find(t=>t.id===12677394);
+  assert(tree&&!tree.mapped);
+  assert(surveyTrees(layout).some(t=>t.id===tree.id));
+  const cross=spec([tree.x+16,tree.z],[tree.x-100,tree.z],clubs[1]);
+  const leaves=simulate(cross);
+  assert.equal(contact(leaves)?.contact,'crown');
+  assert.equal(contact(leaves)?.treeId,tree.id);
+  assert.equal(leaves.events.filter(e=>e.treeId===tree.id&&e.contact==='crown').length,1);
+  assert(leaves.end[0]>tree.x-29,'the stock shot used to fly to x=-20 through this crown');
+  assert.deepEqual(simulate(cross),leaves,'forecast and replay repeat the same canopy crossing');
+  const trunk=simulate(spec([tree.x,tree.z+4],[tree.x,tree.z-100],clubs[1]));
+  assert.equal(contact(trunk)?.contact,'trunk');
+  assert.equal(contact(trunk)?.treeId,tree.id);
+  assert(trunk.end[1]>tree.z,'it rebounds instead of continuing down the woodland');
+  verifyFinite(leaves);verifyFinite(trunk);
+ }finally{selectHole(1);}
+});
+
+test('St Andrews edge trees are no longer explicitly ghosted out of flight',()=>{
+ selectHole(1);
+ const id='links:1:5:6',tree=oldCourseTreeCollision({...currentHole,tee,pin,bounds},height).find(t=>t.id===id);
+ assert(tree);
+ const shot=spec([tree.x-42.42,tree.z+42.42],[tree.x+70.7,tree.z-70.7],clubs[1]);
+ assert.notEqual(surface(...shot.from),'out');
+ assert.equal(simulate(shot).events.find(e=>e.treeId===id)?.contact,'crown');
+});
+
+test('all 360 holes share identical tree placement IDs for their draw and collision paths',async()=>{
+ let scanned=0,modeledTrees=0,artTrees=0;
+ try{
+  for(const {id} of COURSE_CATALOG){
+   const course=await loadCourse(id,{allowDraft:true,fetchFile});
+   for(const {number} of course.holes){
+    selectHole(number,id);
+    const h={...currentHole,tee,pin,bounds};
+    const old=id===OLD_COURSE_ID,pebble=h.theme==='pacific-coast';
+    const render=(old?oldCourseTrees:pebble?pacificTrees:surveyTrees)(h);
+    const physical=(old?oldCourseTreeCollision:pebble?pacificTreeCollision:surveyTreeCollision)(h,height);
+    assert.deepEqual(render.map(t=>[t.id,t.x,t.z]),physical.map(t=>[t.id,t.x,t.z]),id+' hole '+number);
+    assert.equal(new Set(physical.map(t=>t.id)).size,physical.length,id+' hole '+number+' unique tree IDs');
+    assert(physical.every(t=>t.segments.every(s=>[...s.from,...s.to,s.radius].every(Number.isFinite))),id+' hole '+number+' finite capsules');
+    artTrees+=render.length;modeledTrees+=physical.filter(t=>!t.mapped).length;
+    scanned++;
+   }
+  }
+  assert.equal(scanned,360);assert(artTrees>1000&&modeledTrees>1000);
  }finally{selectHole(1);}
 });

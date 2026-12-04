@@ -19,10 +19,13 @@ test('caddie pickup walks on planted alternate steps, grips the selected shaft a
  near(d(initialToes[0],walkToes[0]),0);
  assert.ok(d(initialToes[1],walkToes[1])>.10);
  const grab=diff(take.arms[1].hand,take.grip),along=dot(grab,take.handleAxis);
- assert.ok(along/d(take.grip,take.shaftTip)>.80&&along/d(take.grip,take.shaftTip)<.94);
+ assert.ok(along>0&&along<d(take.grip,take.shaftTip),'grasp lies between the grip and club head');
+ assert.ok(take.arms[1].hand[1]-take.pickup.opening[1]>.079,'fingers remain above the divider');
+ near(d(take.arms[1].hand,take.pickup.grab),0);
  near(Math.hypot(...grab.map((v,i)=>v-take.handleAxis[i]*along)),0);
  assert.ok(carry.shaftTip[1]-take.shaftTip[1]>.35);
- for(const key of ['hip','chest','head','grip','shaftTip'])near(d(reset[key],stance[key]),0);
+ for(const key of ['hip','chest','head','grip','shaftTip','pelvisUp','hipLine'])near(d(reset[key],stance[key]),0);
+ reset.spine.forEach((frame,i)=>frame.forEach((v,j)=>near(d(v,stance.spine[i][j]),0)));
  for(let i=0;i<2;i++){
   for(const key of ['hand','wrist','elbow'])assert.ok(d(reset.arms[i][key],stance.arms[i][key])<.009);
   for(const key of ['toe','heel','knee'])assert.ok(d(reset.legs[i][key],stance.legs[i][key])<.009);
@@ -69,6 +72,7 @@ test('all starter and purchased shafts stay inside the bag until fully clear of 
  const center=bagCameraFocus(tee,.50).map((v,i)=>tee[i]+(v-tee[i])/.52);
  const base=height(...center),radial=p=>Math.hypot(p[0]-center[0],p[2]-center[1]);
  const checked=new Set();
+ const packed=starterClubs.map(selectedClub=>play(0,{selectedClub,swingClub:selectedClub.kind==='putter'?'putt':'full'}));
  for(const club of [...starterClubs,...shopClubs]){
   const swingClub=club.kind==='putter'?'putt':'full';
   const inspect=t=>play(t,{swingClub,selectedClub:club});
@@ -76,7 +80,14 @@ test('all starter and purchased shafts stay inside the bag until fully clear of 
   const stored=inspect(0),grasp=inspect(.47);
   assert.ok(d(grasp.grip,stored.grip)<1e-5,club.id+' moves at grasp');
   assert.ok(d(grasp.shaftTip,stored.shaftTip)<1e-5,club.id+' head moves at grasp');
-  assert.ok(grasp.arms[1].hand[1]-base>.979,club.id+' reaches into the bag');
+  const hand=grasp.arms[1].hand;
+  assert.ok(hand[1]-base>.979,club.id+' reaches into the bag');
+  for(const other of packed){
+   if(other.pickup.slot===grasp.pickup.slot)continue;
+   const shift=(hand[1]-other.grip[1])/other.handleAxis[1];
+   const steel=other.grip.map((v,i)=>v+shift*other.handleAxis[i]);
+   assert.ok(d(hand,steel)>.029,club.id+' reaches toward a neighbouring shaft');
+  }
   assert.ok(buttOf(stored)[1]-base>=.050,club.id+' penetrates the bottom');
   assert.ok(buttOf(inspect(.651))[1]-base>=.976,club.id+' withdraws without clearing the mouth');
   const key=club.slot+':'+club.kind;
@@ -163,4 +174,32 @@ test('changing shot direction leaves the parked bag and its pickup in the same w
   assert.ok(stationary.length>20);
   assert.deepEqual(bagMesh(aimB),stationary);
  }
+});
+
+test('a green presentation hides the bag but retains the putter, and never starts a caddie reach',()=>{
+ const selectedClub=starterClubs.find(c=>c.kind==='putter');
+ const putting={...address,robot:pin.map((v,i)=>i===1?v-2:v),aim:pin,selectedClub,swingClub:'putt'};
+ const withBag=robotPose({...putting,phase:'plan'});
+ const noBag=robotPose({...putting,phase:'plan',hideBag:true,pickupProgress:.47});
+ assert.equal(withBag.showClub,false);
+ assert.equal(noBag.showClub,true);
+ assert.equal(noBag.heldSlot,-1);
+ assert.equal(noBag.pickup,undefined);
+ const reference=robotPose({...putting,swingProgress:SWING_IMPACT});
+ const strike={...putting,swingProgress:SWING_IMPACT,hideBag:true,pickupProgress:.47};
+ const actual=robotPose(strike);
+ near(d(reference.clubHead,actual.clubHead),0);
+ for(const [i,arm] of actual.arms.entries())near(d(arm.hand,reference.arms[i].hand),0);
+ const count=state=>{
+  let fabric=0,clubFace=0;
+  const centre=actual.clubHead.map((v,i)=>v-.022*actual.bladeF[i]);
+  drawRobot([],state,{triSurface:(_,rgb,finish,ps)=>{
+    if(rgb[0]===.080&&rgb[1]===.144&&rgb[2]===.209&&finish==='rubber')fabric++;
+    if(ps.some(q=>d(q,centre)<1e-6))clubFace++;
+  }});
+  return {fabric,clubFace};
+ };
+ assert.ok(count({...strike,hideBag:false,pickupProgress:null}).fabric>20);
+ assert.equal(count(strike).fabric,0);
+ assert.ok(count(strike).clubFace>=30);
 });

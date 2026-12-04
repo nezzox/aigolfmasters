@@ -1,5 +1,5 @@
 import {makeBarryBurn} from './course-streams.mjs';
-import {makeReferenceHeight,verifyReliefProfile} from './course-relief.mjs';
+import {makeReferenceHeight,makeModeledGreenRelief,makeModeledBunkerRelief,verifyReliefProfile} from './course-relief.mjs';
 
 /** Stable course IDs are stored with solo rounds. This manifest separates
  * released layouts from imported surveys and research targets. */
@@ -66,7 +66,7 @@ function sceneryLoader(geometry,fromWorld,bounds){
  };
  return {scenery,sceneryPoints};
 }
-function makeSourcedHole(survey,no,{seaHeight=null,theme='survey',profile=null}){
+function makeSourcedHole(survey,no,{seaHeight=null,theme='survey',profile=null,bunkerRelief=null}){
  const h=survey.toHole(no),modeled=Boolean(profile),teeElevation=modeled?0:h.height(...h.tee);
  const teeLie=h.mappedSurface(...h.tee),modeledTee=teeLie!=='tee';
  if(![3,4,5].includes(h.par)||!Number.isFinite(teeElevation)||!modeled&&!Number.isFinite(h.height(...h.pin))||
@@ -100,6 +100,7 @@ function makeSourcedHole(survey,no,{seaHeight=null,theme='survey',profile=null})
  const gx=((rawHeight(px+d,pz)??pinY)-(rawHeight(px-d,pz)??pinY))/(2*d);
  const gz=((rawHeight(px,pz+d)??pinY)-(rawHeight(px,pz-d)??pinY))/(2*d);
  const greenSlope=Math.hypot(gx,gz),greenOutline=h.greenPolygon;
+ const puttingRelief=makeModeledGreenRelief(h.pin,greenOutline,route,profile?.greenRelief);
  // A cliff-like cell edge can sit several metres from a flatter pin.
  // Screen nearby green points before accepting the source grid grade.
  let nearbyGreenGrade=greenSlope;
@@ -117,7 +118,16 @@ function makeSourcedHole(survey,no,{seaHeight=null,theme='survey',profile=null})
  const ramp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
  function playableHeight(x,z){
   const y=rawHeight(x,z),dx=x-px,dz=z-pz;
-  if(y===null||!normalizeGreen||dx*dx+dz*dz>=64||mappedAt(x,z)!=='green')return y;
+  if(y===null)return y;
+  if(puttingRelief){
+   const relief=puttingRelief(x,z);
+   if(relief&&mappedAt(x,z)==='green')return y+relief;
+  }
+  if(bunkerRelief){
+   const depression=bunkerRelief(...worldAt(x,z));
+   if(depression&&mappedAt(x,z)==='sand')return y+depression;
+  }
+  if(puttingRelief||!normalizeGreen||dx*dx+dz*dz>=64||mappedAt(x,z)!=='green')return y;
   let edge=Infinity;
   for(let i=0,j=greenOutline.length-1;i<greenOutline.length;j=i++){
    const a=greenOutline[j],b=greenOutline[i],u=b[0]-a[0],v=b[1]-a[1],q=u*u+v*v;
@@ -176,7 +186,7 @@ function makeSourcedHole(survey,no,{seaHeight=null,theme='survey',profile=null})
  function sceneryHeight(x,z){
   const playable=surveyHeight(x,z);
   if(playable!==null)return playable;
-  if(modeled)return estimatedHeight(x,z);
+  if(modeled)return puttingRelief||bunkerRelief?playableHeight(x,z):estimatedHeight(x,z);
   const [e,n]=worldAt(x,z);
   const a=Math.max(e0,Math.min(e1,e)),b=Math.max(n0,Math.min(n1,n));
   const edge=survey.dem.sample(a,b);
@@ -235,7 +245,10 @@ export async function fetchSurveyCourse(id,options={}){
  };
  const [survey,profile]=await Promise.all([loadCourseSources(sourceId,{...options,terrain:!modeled}),relief()]);
  if(survey.id!==sourceId||(!modeled&&!survey.dem)||survey.count!==18)throw new TypeError('Course requires terrain and 18 holes');
- const holes=Object.freeze(Array.from({length:survey.count},(_,i)=>makeSourcedHole(survey,i+1,{theme,seaHeight,profile:profile?.holes[i]})));
+ const bunkerRelief=id==='abu-dhabi-national'?makeModeledBunkerRelief(survey.geometry.polygons):null;
+ const holes=Object.freeze(Array.from({length:survey.count},(_,i)=>makeSourcedHole(survey,i+1,{theme,seaHeight,profile:profile?.holes[i],bunkerRelief})));
+ const modeledCredit=profile?.holes.some(h=>h.greenRelief)
+   ?'Modeled terrain · estimated green contours and bunker depths':'Modeled elevation · course guide references';
  return Object.freeze({...meta,holes,terrainMode:modeled?'modeled':'measured',
-  credits:Object.freeze([terrainCredit??'Modeled elevation · course guide references',survey.geometry.credit]),sourceReferences:profile?.sources??null});
+  credits:Object.freeze([terrainCredit??modeledCredit,survey.geometry.credit]),sourceReferences:profile?.sources??null});
 }

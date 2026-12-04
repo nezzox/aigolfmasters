@@ -58,3 +58,25 @@ test('representative surveyed and modeled venues generate finite indexed painted
   }
  }finally{selectHole(1);}
 });
+
+test('pond level follows a low shoreline between mapped vertices, and an island stays dry',()=>{
+ const shape={polygons:[{id:2,kind:'water',outline:[[0,0],[24,0],[24,24],[0,24]],holes:[[[9,8],[9,14],[15,14],[15,8]]]}]};
+ const height=(x,z)=>Math.abs(z)<.1?3-4*Math.exp(-((x-11.2)**2)/.4):3;
+ const h={scenery:()=>shape,surveyHeight:height,sceneryHeight:height,terrainMode:'modeled'};
+ const lake=makeWaterTable(h,height).ponds[0];
+ assert.ok(lake.level< -1.05,'spill boundary includes interior of long segments');
+ assert.equal(lake.bedY(1,1,3),3,'the turf shoulder is not abruptly excavated');
+ assert.ok(lake.bedY(20,19,3)<lake.level,'pond still has a submerged floor');
+ assert.equal(makeWaterTable(h,height).lakeAt(11,11),null,'preserve holes and dry islands');
+});
+
+test('Abu Dhabi National 3 no longer has a surface above its lowest bank',async()=>{
+ const p=await course('abu-dhabi-national'),h=p.holes[2],table=makeWaterTable(h,h.height);
+ const lake=table.ponds.find(v=>v.id===91207533);
+ assert.ok(lake);
+ const bank=[105.2262107,276.7363701],bankY=h.sceneryHeight(...bank);
+ assert.ok(lake.level<bankY-.10,`water ${lake.level} above modeled bank ${bankY}`);
+ assert.equal(h.surface(...h.pin),'green');
+ assert.equal(table.lakeAt(...h.pin),null);
+ assert.ok(lake.level>-3.60,'keep the waterline near the actual low bank');
+});

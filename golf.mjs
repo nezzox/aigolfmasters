@@ -1,7 +1,8 @@
-import {surface,height,pin,tee,bounds,currentHole,OLD_COURSE_ID} from './course.mjs';
-import {mappedTreeTrunks} from './course-landscape.mjs';
-import {pebbleTreeTrunks} from './pebble-world.mjs';
-import {makeTrunkSweep,reboundFromTrunk} from './shot-tree-contact.mjs';
+import {surface,height,pin,tee,bounds,currentHole,currentCourse,OLD_COURSE_ID} from './course.mjs';
+import {surveyTreeCollision} from './course-landscape.mjs';
+import {pacificTreeCollision} from './pebble-world.mjs';
+import {makeTreeSweep,reboundFromTrunk,respondToCrown} from './shot-tree-contact.mjs';
+import {oldCourseTreeCollision} from './old-course-trees.mjs';
 export const clubs=[
  {name:'Driver',carry:231,roll:23,loft:20},{name:'5-iron',carry:169,roll:12,loft:25},
  {name:'Pitching wedge',carry:105,roll:6,loft:28},{name:'Sand wedge',carry:65,roll:3.2,loft:25},
@@ -78,18 +79,21 @@ const turf={
  heavy:{rebound:.07,drag:7.7,roll:.16},sand:{rebound:.045,drag:10,roll:.10},gravel:{rebound:.42,drag:1.55,roll:1.49},
 };
 const groundY=(x,z)=>height(x,z)+MOTION_BALL_RADIUS;
-const ballHeightOffset=MOTION_BALL_RADIUS-PHYSICAL_BALL_RADIUS,trunkIndex=new WeakMap();
-function activeTrunkSweep(){
- // Leave published St Andrews shot trajectories and old replays alone.
- const h=currentHole;
- if(h.courseId===OLD_COURSE_ID||typeof h.scenery!=='function')return null;
- const shape=h.sceneryPoints??h.scenery;
- if(!trunkIndex.has(shape)){
-   const mapped=h.theme==='pacific-coast'?pebbleTreeTrunks:mappedTreeTrunks;
-   const trunks=mapped({...h,bounds,tee,pin},height);
-   trunkIndex.set(shape,makeTrunkSweep(trunks,PHYSICAL_BALL_RADIUS));
+const ballHeightOffset=MOTION_BALL_RADIUS-PHYSICAL_BALL_RADIUS,treeIndexes=new Map();
+function activeTreeSweep(){
+ const h=currentHole,shape=currentCourse.holes[h.number-1];
+ let index=treeIndexes.get(shape);
+ if(treeIndexes.has(shape))treeIndexes.delete(shape);
+ else{
+   const layout={...h,bounds,tee,pin};
+   const model=h.courseId===OLD_COURSE_ID?oldCourseTreeCollision:h.theme==='pacific-coast'?pacificTreeCollision:surveyTreeCollision;
+   index=makeTreeSweep(model(layout,height),PHYSICAL_BALL_RADIUS);
  }
- return trunkIndex.get(shape);
+ // Server lobbies can rotate through hundreds of holes. Don't retain a
+ // spatial index for every forest after a hole has gone out of rotation.
+ treeIndexes.set(shape,index);
+ if(treeIndexes.size>12)treeIndexes.delete(treeIndexes.keys().next().value);
+ return index;
 }
 function grade(x,z){
  const r=.45; // Read slope across a small contact region of the terrain grid.
@@ -100,8 +104,19 @@ function segmentNearPin(ax,az,bx,bz){
  const t=mag?clamp(((pin[0]-ax)*dx+(pin[1]-az)*dz)/mag,0,1):0;
  return [ax+dx*t,az+dz*t];
 }
+function clearCupTap(from,target,club){
+ if(club.loft||Math.hypot(from[0]-pin[0],from[1]-pin[1])>.55||
+    Math.hypot(target[0]-from[0],target[1]-from[1])>.72||surface(...from)!=='green')return false;
+ // Near-cup tap-ins cannot reach the woodland. Confirm a generous green
+ // margin in all directions before avoiding the first-use forest scan.
+ for(let k=0;k<8;k++){
+   const a=k*Math.PI/4;
+   if(surface(pin[0]+1.8*Math.cos(a),pin[1]+1.8*Math.sin(a))!=='green')return false;
+ }
+ return true;
+}
 export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace=1,rimCapture=true,liePenalty=true}){
- const frames=[],events=[],treeSweep=activeTrunkSweep();
+ const frames=[],events=[],treeSweep=clearCupTap(from,target,club)?null:activeTreeSweep(),crownContacts=new Set();
  const rand=n=>{const f=Math.sin((seed+n)*12.9898)*43758.5453;return (f-Math.floor(f))*2-1;};
  const air=club.loft>0, wet=clamp(weather.wet??0,0,1);
  const startLie=surface(...from),strike=clubLieProfile(club,startLie,liePenalty);
@@ -135,20 +150,22 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
    return true;
  }
  function hitTree(hit,a,b,velocity,phase){
-   const {t,normal,id}=hit;
-   // Place the next sample on the struck side of the trunk, never at the
-   // full unimpeded frame endpoint. A millimetre of clearance prevents a
-   // numerical re-hit while the ball moves away from the contact surface.
-   [x,y,z]=a.map((v,i)=>v+(b[i]-v)*t+normal[i]*.001);
-   [vx,vy,vz]=reboundFromTrunk(velocity,normal);
+   const {t,normal,id,kind='trunk'}=hit,crown=kind==='crown';
+   // Bark rebounds from the struck side. Leaf contact starts at the
+   // entry point and is remembered so it can't restart on every frame.
+   [x,y,z]=a.map((v,i)=>v+(b[i]-v)*t+(crown?0:normal[i]*.001));
+   if(crown){
+     crownContacts.add(id);
+     [vx,vy,vz]=respondToCrown(velocity,normal,hit.resistance);
+   }else [vx,vy,vz]=reboundFromTrunk(velocity,normal);
    if(phase==='roll'){y=groundY(x,z);vy=0;}
    push(phase);
-   record('tree',Math.hypot(...velocity),surface(x,z));
-   events.at(-1).treeId=id;
+   record('tree',Math.hypot(...velocity)*(crown?.55:1),surface(x,z));
+   Object.assign(events.at(-1),{treeId:id,contact:kind});
  }
  function tryTree(a,b,velocity,phase,limit=1){
    if(!treeSweep)return false;
-   const hit=treeSweep([a[0],a[1]-ballHeightOffset,a[2]],[b[0],b[1]-ballHeightOffset,b[2]],limit);
+   const hit=treeSweep([a[0],a[1]-ballHeightOffset,a[2]],[b[0],b[1]-ballHeightOffset,b[2]],limit,phase==='roll'?null:crownContacts);
    if(!hit)return false;
    hitTree(hit,a,b,velocity,phase);
    return true;

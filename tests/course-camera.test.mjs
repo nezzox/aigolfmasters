@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lookAxes,planningCamera} from '../course-camera.mjs';
+import {lookAxes,planningCamera,cinematicFrameDelta,ballChasePose} from '../course-camera.mjs';
 import {pathPoint} from '../golf.mjs';
 
 const projectX=({r,k},eye,point)=>{
@@ -26,4 +26,47 @@ test('draw and fade keep their mapped sides in gameplay, without flipping worksh
  assert.equal(game.r[0],-studio.r[0]);
  assert.deepEqual(game.k,studio.k);
  assert.deepEqual(game.u,studio.u);
+});
+
+test('a flyover starts at its first drawn frame and does not jump after a tab stall',()=>{
+ const clock={};
+ assert.equal(cinematicFrameDelta(clock,1000),0);
+ assert.equal(cinematicFrameDelta(clock,1016),16);
+ assert.equal(cinematicFrameDelta(clock,7016),50);
+ assert.equal(cinematicFrameDelta(clock,7049),33);
+ assert.equal(cinematicFrameDelta(clock,7040),0);
+});
+
+test('the tracking camera keeps its heading on a slow putt that rolls backward',()=>{
+ const frames=Array.from({length:31},(_,i)=>({x:0,y:.04,z:i<15?i*.009:(30-i)*.009,phase:'roll'}));
+ const pose=ballChasePose(frames,26,frames[26],[0,1],16,()=>0,true);
+ assert.deepEqual(pose.heading,[0,1]);
+ assert(pose.eye[2]<frames[26].z);
+});
+test('a hard lateral bounce turns the camera gradually, with continuous ground clearance',()=>{
+ const frames=Array.from({length:61},(_,i)=>({x:Math.max(0,i-30)*.4,y:.04+Math.max(0,1-Math.abs(i-30)/6)*1.25,z:Math.min(i,30)*.4,phase:'air'}));
+ const p=ballChasePose(frames,37,frames[37],[0,1],16,()=>.15);
+ assert.ok(p.heading[0]>0&&p.heading[0]<.05);
+ assert.ok(p.eye[1]>=1);
+ assert.ok(Math.abs(p.look[1]-frames[37].y)<.50);
+});
+
+test('the cinematic clock adapts when frame delivery is steadily slow',()=>{
+ const clock={};
+ let time=0;
+ cinematicFrameDelta(clock,time);
+ assert.equal(cinematicFrameDelta(clock,time+=140),50);
+ for(let i=0;i<18;i++)cinematicFrameDelta(clock,time+=140);
+ assert.equal(cinematicFrameDelta(clock,time+=140),140);
+ assert(cinematicFrameDelta(clock,time+=3000)<200);
+});
+
+test('a sustained sub-2 Hz renderer still completes the replay instead of spending whole seconds on one pose',()=>{
+ const clock={};let t=0;
+ cinematicFrameDelta(clock,t);
+ assert.equal(cinematicFrameDelta(clock,t+=1000),50);
+ assert.equal(cinematicFrameDelta(clock,t+=1010),50);
+ assert.equal(cinematicFrameDelta(clock,t+=985),240);
+ for(let i=0;i<9;i++)cinematicFrameDelta(clock,t+=990);
+ assert.equal(cinematicFrameDelta(clock,t+=995),995);
 });

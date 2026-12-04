@@ -24,7 +24,7 @@ export function greenShade(y,{lo,span}){
 
 export const greenPalette=Object.freeze(Array.from({length:33},(_,i)=>{
  const f=i/32;
- return 'rgb('+[246-170*f,244-111*f,189-100*f].map(Math.round).join(',')+')';
+ return 'rgb('+[170-142*f,229-158*f,191-133*f].map(Math.round).join(',')+')';
 }));
 export const greenPaletteRamp='linear-gradient(to right,'+greenPalette[0]+','+greenPalette[16]+','+greenPalette[32]+')';
 
@@ -68,8 +68,8 @@ export function drawGreenContours(ctx,w,h,inverse,height,isGreen,{interval,datum
  for(let major=0;major<2;major++){
   ctx.beginPath();
   for(const [a,b] of strokes[major]){ctx.moveTo(...a);ctx.lineTo(...b);}
-  ctx.lineWidth=major?2.16:1.75;ctx.strokeStyle='rgba(246,244,189,.26)';ctx.stroke();
-  ctx.lineWidth=major?1.12:.72;ctx.strokeStyle=major?'rgba(23,51,36,.76)':'rgba(32,66,42,.53)';ctx.stroke();
+  ctx.lineWidth=major?2.16:1.75;ctx.strokeStyle='rgba(190,251,232,.31)';ctx.stroke();
+  ctx.lineWidth=major?1.12:.72;ctx.strokeStyle=major?'rgba(7,28,40,.84)':'rgba(15,38,53,.64)';ctx.stroke();
  }
  ctx.restore();
 }

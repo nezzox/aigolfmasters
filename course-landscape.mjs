@@ -51,10 +51,13 @@ function ringContains(ring,x,z){
  return yes;
 }
 const extents=r=>r.reduce(([a,b,c,d],[x,z])=>[Math.min(a,x),Math.max(b,x),Math.min(c,z),Math.max(d,z)],[Infinity,-Infinity,Infinity,-Infinity]);
-function distanceSquared(r,x,z){
- let min=Infinity;
+function distanceSquared(r,x,z,limit=Infinity){
+ let min=limit;
  for(let i=0,j=r.length-1;i<r.length;j=i++){
-   const [a,b]=r[j],[c,d]=r[i],u=c-a,v=d-b,t=clamp(((x-a)*u+(z-b)*v)/(u*u+v*v||1));
+   const [a,b]=r[j],[c,d]=r[i];
+   const dx=Math.max(0,Math.min(a,c)-x,x-Math.max(a,c)),dz=Math.max(0,Math.min(b,d)-z,z-Math.max(b,d));
+   if(dx*dx+dz*dz>=min)continue;
+   const u=c-a,v=d-b,t=clamp(((x-a)*u+(z-b)*v)/(u*u+v*v||1));
    min=Math.min(min,(x-a-u*t)**2+(z-b-v*t)**2);
  }
  return min;
@@ -79,13 +82,38 @@ export function makeWaterTable(h,ground){
    for(const [x,z] of p.outline.filter((_,i)=>!(i%3))){
     const y=h.surveyHeight?.(x,z)??ground(x,z);if(Number.isFinite(y))bank.push(y);
    }
+   // The interior median / representative bank estimates a waterline, not a
+   // dam. Cap it at the lowest retaining shoreline (including islands), so
+   // real lows in the terrain cannot expose the underside of a flat lake.
+   // Sample line segments, not just vertices: a long mapped edge can cross
+   // a trough which is absent at either of its endpoints.
+   let spill=Infinity;
+   for(const ring of [p.outline,...p.holes])for(let i=0;i<ring.length;i++){
+    const a=ring[i],b=ring[(i+1)%ring.length],span=len(a,b),steps=Math.max(1,Math.ceil(span/1.6));
+    for(let j=0;j<steps;j++){
+     const [x,z]=lerp(a,b,j/steps),y=h.sceneryHeight?.(x,z)??ground(x,z);
+     if(Number.isFinite(y))spill=Math.min(spill,y);
+    }
+   }
    const median=heights.sort((a,b)=>a-b)[heights.length>>1];
    const q=bank.sort((a,b)=>a-b)[Math.floor(bank.length*.23)];
    if(!Number.isFinite(median)&&!Number.isFinite(q))continue;
    const isModeled=h.terrainMode==='modeled';
    const raw=isModeled?(q??median)-.34:median??q-.22;
-   const level=Number(raw)+.052;
-   ponds.push({...p,bounds:[x0,x1,z0,z1],within,level});
+   const level=Math.min(raw+.052,spill-.12);
+   const bedY=(x,z,y,pad=1.6)=>{
+    // Keep an intact, dry shoulder where terrain triangles straddle the
+    // polygon, then feather into the submerged bed. Never raise the original
+    // landscape or change the ball's physics height outside a water hazard.
+    const bottom=level-.175;
+    if(y<=bottom)return y;
+    const blend=Math.max(1.05,pad*.62);
+    let edgeSq=distanceSquared(p.outline,x,z,(pad+blend)**2);
+    for(const ring of p.holes)edgeSq=distanceSquared(ring,x,z,edgeSq);
+    const t=clamp((Math.sqrt(edgeSq)-pad)/blend);
+    return y+(bottom-y)*t*t*(3-2*t);
+   };
+   ponds.push({...p,bounds:[x0,x1,z0,z1],within,level,bedY});
  }
  const tiles=new Map(),cell=34;
  for(const p of ponds){
@@ -151,17 +179,69 @@ function sourceTrees(h,env){
   return [{x,z,id,tree,mapped:true,dist:distanceToRoute(h,x,z),H:tall(tree,id)}];
  }).sort((a,b)=>a.dist-b.dist||a.id-b.id).slice(0,env.treeCap);
 }
-/** Only source-mapped trunks that we actually draw, not inferred forest or
- * decoration. Conservative cylinders along the same authored trunk axis. */
+// The renderer and simulation consume the same deterministic mapped and
+// inferred-tree placement, without building meshes on the server.
+const treePlacementCache=new Map();
+export function surveyTrees(h,env=landscapeProfile(h.courseId)){
+ const key=h.sceneryPoints??h.scenery;
+ if(treePlacementCache.has(key)){
+   const cached=treePlacementCache.get(key);
+   treePlacementCache.delete(key);treePlacementCache.set(key,cached);
+   return cached;
+ }
+ const [x0,x1,z0,z1]=h.bounds;
+ const clear=(x,z,pad)=>[[x-pad,z],[x+pad,z],[x,z-pad],[x,z+pad]].every(p=>!inset.has(h.mappedAt(...p)));
+ const inView=(x,z,pad)=>x>=x0-pad&&x<=x1+pad&&z>=z0-pad&&z<=z1+pad;
+ const space=h.worldAt;
+ const base=space(0,0),ux=sub(space(1,0),base),uz=sub(space(0,1),base);
+ const local=(e,n)=>[(e-base[0])*ux[0]+(n-base[1])*ux[1],(e-base[0])*uz[0]+(n-base[1])*uz[1]];
+ const [xEmin,xEmax,xNmin,xNmax]=extents([[x0-39,z0-37],[x1+39,z0-37],[x0-39,z1+46],[x1+39,z1+46]].map(p=>space(...p)));
+ const mapped=sourceTrees(h,env),trees=[];
+ const nearRoute=(x,z)=>distanceToRoute(h,x,z);
+ const poles=new Map(),poleSize=5;
+ for(const {x,z} of mapped)poles.set(Math.floor(x/poleSize)+':'+Math.floor(z/poleSize),true);
+ const step=env.code===1?15:env.code===8?15:10.4;
+ const wantsPalms=env.code===1&&mapped.length<30;
+ for(let e=Math.floor(xEmin/step);e<=Math.ceil(xEmax/step);e++)for(let n=Math.floor(xNmin/step);n<=Math.ceil(xNmax/step);n++){
+   const seed=Math.imul(e+276,186917)+Math.imul(n-425,117737),r=random(seed);
+   const [x,z]=local(step*(e+r()),step*(n+r())),key=Math.floor(x/poleSize)+':'+Math.floor(z/poleSize);
+   if(!inView(x,z,23)||poles.has(key))continue;
+   const area=h.mappedAt(x,z);
+   // Forests are filled only in mapped woods. A few decorative oasis palms
+   // may grow by the irrigated edge when no source trees were mapped there.
+   if(area!=='wood'&&!(wantsPalms&&area==='rough'&&r()<.36&&nearRoute(x,z)<48)||!clear(x,z,2.1))continue;
+   const tree=species(env,'',seed);trees.push({x,z,id:seed,tree,mapped:false,dist:nearRoute(x,z),H:tall(tree,seed)});
+   poles.set(key,true);
+ }
+ trees.sort((a,b)=>a.dist-b.dist||a.id-b.id);
+ const placement=mapped.concat(trees.slice(0,env.treeCap-mapped.length));
+ treePlacementCache.set(key,placement);
+ if(treePlacementCache.size>16)treePlacementCache.delete(treePlacementCache.keys().next().value);
+ return placement;
+}
+
+/** Tight tapered cores follow the rendered trunk. An inset leaf mass can
+ * shed ball speed, but is not a solid extension of the bark. */
+function surveyTreeShapes(h,groundHeight,trees){
+ return trees.map(({x,z,id,tree,H,mapped})=>{
+  const Y=groundHeight(x,z),{at,R}=treeRig(x,z,Y,H,tree,id);
+  const ts=tree==='palm'?[-.02,.16,.34,.54,.73,.92,1.005]:[-.018,.16,.34,.52,.70,.85,.96];
+  const points=ts.map(at),endpoint=at(.36);
+  const taper=t=>tree==='palm'?1.04-.37*t:.98-.81*t;
+  const palm=tree==='palm',pine=tree==='pine',centre=at(palm?1.055:pine?.74:.70);
+  const branch=H*(palm?.155:pine?.17:.245);
+  return {id,x,z,mapped,base:Y,top:endpoint[1],topX:endpoint[0],topZ:endpoint[2],radius:R*.49,
+    segments:points.slice(1).map((to,i)=>({from:points[i],to,radius:R*taper(ts[i+1])})),
+    crowns:[{centre,radii:[branch,H*(palm?.12:pine?.225:.17),branch],resistance:palm?.31:pine?.45:.40}]};
+ });
+}
 export function mappedTreeTrunks(h,groundHeight){
  if(typeof h.scenery!=='function')return [];
- return sourceTrees(h,landscapeProfile(h.courseId)).map(({x,z,id,tree,H})=>{
-  const Y=groundHeight(x,z),{at,R}=treeRig(x,z,Y,H,tree,id);
-  const ts=[0,.18,.36,.54],points=ts.map(at);
-  const endpoint=points[2];
-  return {id,x,z,base:Y,top:endpoint[1],topX:endpoint[0],topZ:endpoint[2],radius:R*.49,
-    segments:points.slice(1).map((to,i)=>({from:points[i],to,radius:R*(.84-i*.13)}))};
- });
+ return surveyTreeShapes(h,groundHeight,sourceTrees(h,landscapeProfile(h.courseId)));
+}
+export function surveyTreeCollision(h,groundHeight){
+ if(typeof h.scenery!=='function')return [];
+ return surveyTreeShapes(h,groundHeight,surveyTrees(h));
 }
 
 export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=makeWaterTable(h,groundHeight)}){
@@ -434,26 +514,8 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
     }
    }
  }
- const [xEmin,xEmax,xNmin,xNmax]=extents([[x0-39,z0-37],[x1+39,z0-37],[x0-39,z1+46],[x1+39,z1+46]].map(p=>space(...p)));
- const mapped=sourceTrees(h,env),trees=[];
  const nearRoute=(x,z)=>distanceToRoute(h,x,z);
- const poles=new Map(),poleSize=5;
- for(const {x,z} of mapped)poles.set(Math.floor(x/poleSize)+':'+Math.floor(z/poleSize),true);
- const step=env.code===1?15:env.code===8?15:10.4;
- const wantsPalms=env.code===1&&mapped.length<30;
- for(let e=Math.floor(xEmin/step);e<=Math.ceil(xEmax/step);e++)for(let n=Math.floor(xNmin/step);n<=Math.ceil(xNmax/step);n++){
-   const seed=Math.imul(e+276,186917)+Math.imul(n-425,117737),r=random(seed);
-   const [x,z]=local(step*(e+r()),step*(n+r())),key=Math.floor(x/poleSize)+':'+Math.floor(z/poleSize);
-   if(!inView(x,z,23)||poles.has(key)||!clear(x,z,2.1))continue;
-   const area=h.mappedAt(x,z);
-   // Forests are filled only in mapped woods. A few decorative oasis palms
-   // may grow by the irrigated edge when no source trees were mapped there.
-   if(area!=='wood'&&!(wantsPalms&&area==='rough'&&r()<.36&&nearRoute(x,z)<48))continue;
-   const tree=species(env,'',seed);trees.push({x,z,id:seed,tree,mapped:false,dist:nearRoute(x,z),H:tall(tree,seed)});
-   poles.set(key,true);
- }
- trees.sort((a,b)=>a.dist-b.dist||a.id-b.id);
- for(const {x,z,id,H,tree,dist} of mapped.concat(trees.slice(0,env.treeCap-mapped.length))){
+ for(const {x,z,id,H,tree,dist} of surveyTrees(h,env)){
   const start=foliage.length;nativeTree(x,z,id,H,tree,dist<58);
   flightTrees.push(flightTreeEnvelope(foliage,start,x,z));
  }

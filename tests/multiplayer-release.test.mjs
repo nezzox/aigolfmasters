@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMultiplayer} from '../multiplayer-client.mjs';
+import {createMultiplayer,multiplayerWaitingGolfer,multiplayerBallMarkers,hasPreviousGolfSeat,joinPreviousGolfRoom,PREVIOUS_SESSION_KEY,SESSION_KEY} from '../multiplayer-client.mjs';
 
 const base='https://test.invalid/new',legacyBase='https://test.invalid/old';
 const state={players:[],revision:1},seat={code:'QATEST',token:'example-token',playerId:'player',state};
@@ -65,4 +65,40 @@ test('leaving clears the local seat immediately and a delayed response cannot ev
  assert.equal(mp.connected,true);
  assert.equal(JSON.parse(store.getItem()).code,seat.code);
  await mp.leave().catch(()=>{});
+});
+
+test('a holed-out player watches the next connected golfer still planning',()=>{
+ const me={id:'me',done:true,active:true},locked={id:'locked',submitted:true},offline={id:'offline',connected:false},
+   left={id:'left',active:false},holed={id:'done',done:true},next={id:'next'};
+ const room={phase:'planning',players:[me,left,holed,offline,locked,next]};
+ assert.equal(multiplayerWaitingGolfer(room,me),next);
+ assert.equal(multiplayerWaitingGolfer({...room,players:[me,left,holed,offline,locked]},me),locked);
+ assert.equal(multiplayerWaitingGolfer({...room,players:[me,left,holed,offline]},me),offline);
+ assert.equal(multiplayerWaitingGolfer({...room,players:[me,left,holed]},me),null);
+ assert.equal(multiplayerWaitingGolfer({...room,phase:'finished'},me),null);
+ assert.equal(multiplayerWaitingGolfer(room,{...me,done:false}),null);
+ assert.equal(multiplayerWaitingGolfer(room,{...me,active:false}),null);
+});
+
+test('the shot map receives only other golfers’ public ball positions, not their plans or holed balls',()=>{
+ const self={id:'a',name:'A',ball:[1,5]},other={id:'b',name:'Guest',ball:[2,6],submitted:true,target:[1,999]};
+ const state={phase:'planning',players:[self,{...other,id:'c',active:false},{...other,id:'d',done:true},other]};
+ assert.deepEqual(multiplayerBallMarkers(state,self),[{number:4,name:'Guest',ball:[2,6]}]);
+ assert.deepEqual(multiplayerBallMarkers({...state,phase:'replay'},self),[]);
+ assert.deepEqual(multiplayerBallMarkers(state,null),[]);
+});
+
+test('a live prior room retains its old seat and join by code selects the compatible client',async()=>{
+ const saved=new Map([[SESSION_KEY,JSON.stringify(seat)]]);
+ const store={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
+ assert.equal(hasPreviousGolfSeat(store),false);
+ const calls=[];
+ assert.equal(await joinPreviousGolfRoom('QATEST',{name:'Next'},store,async(url,{body})=>{
+  calls.push([url,JSON.parse(body).supportsCourses]);
+  return url.includes('/ai-golf-v3/')?json({errorCode:'room_not_found'},404):json(seat);
+ }),true);
+ assert.equal(hasPreviousGolfSeat(store),true);
+ assert.deepEqual(JSON.parse(saved.get(PREVIOUS_SESSION_KEY)),{code:seat.code,token:seat.token,playerId:seat.playerId,legacy:true});
+ assert(calls[0][0].endsWith('/ai-golf-v3/api/join'));
+ assert(calls[1][0].endsWith('/ai-golf-v2/api/join'));
 });

@@ -1,7 +1,8 @@
+import {bagSlots,starterClubs,shopClubs} from '../equipment.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {robotPose,drawRobot,SWING_IMPACT} from '../robot3d.mjs';
-import {headModelLabel,screenFace} from '../robot-face.mjs';
+import {fixedRobotModels,faceNames,robotFaceModel,screenFace} from '../robot-face.mjs';
 import {height} from '../course.mjs';
 
 const len=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
@@ -17,7 +18,7 @@ for(const swingClub of ['full','putt']){
   for(let i=0;i<=200;i++){
    const p=robotPose({...scene,swingClub,swingProgress:i/200});
    near(len(p.grip,p.clubHead),p.shaftLength);
-   near(len(p.arms[0].hand,p.arms[1].hand),.063);
+   near(len(p.arms[0].hand,p.arms[1].hand),.056);
    for(const a of p.arms){
     near(len(a.shoulder,a.elbow),.350);
     near(len(a.elbow,a.wrist),.346);
@@ -98,8 +99,8 @@ test('strike does not reset body velocity or jerk hands and club across the ball
   if(previous)assert.ok(len(previous.clubFace,p.clubFace)<.040);
   p.arms.forEach((a,i)=>{
     near(dot(a.palm,p.handleAxis),0);
-    near(dot(a.wrist.map((v,j)=>v-a.hand[j]),a.palm),.044);
-    near(dot(a.wrist.map((v,j)=>v-a.hand[j]),p.handleAxis),i===0?-.032:-.021);
+    near(dot(a.wrist.map((v,j)=>v-a.hand[j]),a.palm),.051);
+    near(dot(a.wrist.map((v,j)=>v-a.hand[j]),p.handleAxis),i===0?-.037:-.028);
   });
   previous=p;
  }
@@ -173,35 +174,23 @@ test('meshes are finite, colored, stable and respect component cosmetics',()=>{
  assert.ok(a.length>6000 && a.length%18===0 && a.every(Number.isFinite));
  assert.notDeepEqual(a,b);
 });
-test('all 50 choices in each cosmetic slot yield meaningfully different geometry',()=>{
- // Quantized silhouette samples ignore shades/materials, while rejecting
- // small size-only changes at roughly a finger's width in the workshop.
- const baseline=scene.parts.map(p=>({...p,model:0}));
- function footprint(parts){
-  const cells=new Set();let faces=0;
-  drawRobot([],{...scene,parts,studio:true},{
-   tri:(unused,c,...points)=>{
-    for(const [x,y,z] of points){
-     for(const [a,b,k] of [[x,y,0],[z,y,1],[x,z,2]])cells.add([k,Math.round(a/.032),Math.round(b/.032)].join(','));
-    }
-    faces++;
-   }
-  });
-  return {cells,faces};
+test('legacy shape choices share the canonical chassis and each of the four colors still applies',()=>{
+ const canonical=scene.parts.map((p,i)=>({...p,model:fixedRobotModels[i]}));
+ const mesh=(parts)=>{
+  const geometry=[],colors=[];
+  drawRobot([], {...scene,parts,studio:true},{triSurface:(unused,c,finish,ps)=>{if(finish!=='emissive'){geometry.push(...ps);colors.push(c);}}});
+  return {geometry,colors};
+ };
+ const baseline=mesh(canonical);
+ for(const id of [0,3,7,9,10,17,29,33,45,49]){
+  const legacy=canonical.map(p=>({...p,model:id}));
+  assert.deepEqual(mesh(legacy),baseline,'old chassis model slips through: '+id);
  }
- for(let slot=0;slot<4;slot++){
-  const signatures=[],topologies=new Set();
-  for(let id=0;id<50;id++){
-   const parts=baseline.map((p,i)=>i===slot?{...p,model:id}:p);
-   const {cells,faces}=footprint(parts);signatures.push(cells);topologies.add(faces);
-  }
-  assert.ok(topologies.size>=12,`slot ${slot} repeats one topology with different dimensions`);
-  for(let i=0;i<50;i++)for(let j=i+1;j<50;j++){
-   let difference=0;
-   for(const k of signatures[i])if(!signatures[j].has(k))difference++;
-   for(const k of signatures[j])if(!signatures[i].has(k))difference++;
-   assert.ok(difference>=5,`slot ${slot}: models ${i} and ${j} look the same`);
-  }
+ for(let i=0;i<4;i++){
+  const custom=canonical.map((p,index)=>index===i?{...p,color:'#fd1cbd'}:p);
+  const target=mesh(custom);
+  assert.deepEqual(target.geometry,baseline.geometry);
+  assert.notDeepEqual(target.colors,baseline.colors,'missing color input '+i);
  }
 });
 test('hands center on the rendered club shaft, not a second invisible axis',()=>{
@@ -217,39 +206,39 @@ test('hands center on the rendered club shaft, not a second invisible axis',()=>
   near(dot(tip,p.handleAxis),len(p.grip,p.shaftTip));
  }
 });
-test('full swing sets a right-handed overlapping grip; putting reverses the overlap',()=>{
+test('the lead left hand grips the butt side and the trail right pinky overlaps its index',()=>{
  const minus=(a,b)=>a.map((v,i)=>v-b[i]);
- const distanceToAxis=(v,axis)=>{
-   const y=dot(v,axis);
-   return Math.hypot(...v.map((q,j)=>q-y*axis[j]));
- };
  for(const swingClub of ['full','putt'])for(let i=0;i<=200;i++){
   const p=robotPose({...scene,swingClub,swingProgress:i/200});
-  const [lead,trail]=p.arms,[l,r]=[lead.glove,trail.glove];
+  const [left,right]=p.arms;
+  const [r,l]=[right.glove,left.glove];
   const along=(a,b)=>dot(minus(a,b),p.handleAxis);
-  assert.ok(along(trail.hand,lead.hand)>.06,'left hand above right hand');
-  assert.ok(dot(lead.palm,trail.palm)<-.79,'palms face each other');
+  const radius=v=>Math.hypot(...minus(v,p.grip).map((q,j)=>q-along(v,p.grip)*p.handleAxis[j]));
+  if(i===0)assert.ok(dot(minus(left.shoulder,right.shoulder),p.f)>.35,'upper hand belongs to the target-side shoulder');
+  assert.ok(along(right.hand,p.grip)>0&&along(left.hand,p.grip)<0);
+  assert.ok(along(right.hand,left.hand)>.049&&along(right.hand,left.hand)<.06);
+  assert.ok(dot(right.palm,left.palm)<-.79,'palms face each other');
   for(const a of p.arms){
    assert.ok(along(a.glove.thumb.at(-1),a.glove.thumb[0])>.06,'thumb lies down grip');
-   assert.ok(along(a.wrist,a.hand)<-.02,'wrist enters from butt end');
+   assert.ok(along(a.wrist,a.hand)<-.025&&radius(a.wrist)>.048,'wrist enters diagonally from butt side');
    for(const [j,finger] of a.glove.fingers.entries()){
-    if(swingClub==='full'&&a===trail&&j===0)continue;
-    assert.ok(distanceToAxis(minus(finger.at(-1),p.grip),p.handleAxis)<.022,'fingers curl onto handle');
+    if((swingClub==='full'&&a===right&&j===0)||(swingClub==='putt'&&a===left&&j===3))continue;
+    assert.ok(radius(finger.at(-1))<.022,'fingers curl onto handle');
     assert.ok(along(finger.at(-1),finger[0])>.017,'finger wraps diagonally instead of forming a horizontal ring');
    }
   }
-  const fingersNear=Math.min(...r.fingers[0].slice(2).flatMap(a=>l.fingers[3].slice(1).map(b=>len(a,b))));
-  assert.ok(fingersNear>.008&&fingersNear<.018,'linking fingers meet without coincident cores');
-  const [palmCenter]=r.palmFrame;
-  assert.ok(len(l.thumb.at(-1),palmCenter)<.032,'lead thumb sits at the trailing palm');
-  const pinkyRadius=distanceToAxis(minus(r.fingers[0].at(-1),p.grip),p.handleAxis);
-  assert.ok(swingClub==='full'?pinkyRadius>.03:pinkyRadius<.022,'the full-swing pinky overlaps rather than grips');
+  assert.ok(len(l.thumb.at(-1),r.palmFrame[0])<.032,'left thumb nests in the lower right palm');
+  const overlap=swingClub==='full'?r.fingers[0]:l.fingers[3],other=swingClub==='full'?l.fingers[3]:r.fingers[0];
+  const link=Math.min(...overlap.slice(2).flatMap(a=>other.slice(1).map(b=>len(a,b))));
+  assert.ok(link>.008&&link<.023,'overlapping fingers meet without coincident cores');
+  assert.ok(radius(overlap.at(-1))>.029,'little finger or putting index overlays instead of grips the rubber');
  }
 });
-test('all 50 screen faces and chest lights are seated on their underlying surfaces',()=>{
- const labels=new Set(),faces=new Set();
- for(let id=0;id<50;id++){
-  const fixture={...scene,parts:scene.parts.map((p,i)=>({...p,model:id})),swingProgress:.48};
+test('all five selectable faces are distinct and remain mounted to the screen',()=>{
+ const faces=new Set();
+ for(let mood=0;mood<faceNames.length;mood++){
+  const id=robotFaceModel(mood);
+  const fixture={...scene,parts:scene.parts.map((p,i)=>({...p,model:i===0?id:fixedRobotModels[i]})),swingProgress:.48};
   const head=[],chest=[],frames=[],normals=[],face=screenFace(id);
   drawRobot([],fixture,{triSurface:(unused,c,finish,ps,ns)=>{
    (finish!=='emissive'?frames:c===face.color?head:chest).push(...ps);
@@ -268,14 +257,13 @@ test('all 50 screen faces and chest lights are seated on their underlying surfac
     assert.ok(close.some(anchor=>len(vertex,anchor)<.024),'light has no adjacent mounting geometry: '+id);
    }
   }
-  labels.add(headModelLabel(id));faces.add(JSON.stringify(screenFace(id)));
+  faces.add(JSON.stringify(head));
  }
- assert.equal(labels.size,50);assert.equal(faces.size,50);
+ assert.equal(faces.size,faceNames.length);
 });
-test('factory armor options are curved shells rather than broad flat plates',()=>{
- for(const id of [1,3,6,9,13,31,44,49]){
+test('factory armor is built from curved shells rather than broad flat plates',()=>{
   let counted=0, flat=0;
-  const sleek={...scene,studio:true,parts:scene.parts.map(part=>({...part,model:id}))};
+  const sleek={...scene,studio:true,parts:scene.parts.map((part,i)=>({...part,model:fixedRobotModels[i]}))};
   drawRobot([],sleek,{
    triSurface:(unused,c,finish,ps,ns)=>{
     if(!['ceramic','lacquer'].includes(finish)||Math.max(len(ps[0],ps[1]),len(ps[1],ps[2]),len(ps[2],ps[0]))<.04)return;
@@ -283,9 +271,8 @@ test('factory armor options are curved shells rather than broad flat plates',()=
     if(ns.every(n=>len(n,ns[0])<.001))flat++;
    },
   });
-  assert.ok(counted>=400,`variant ${id} has almost no full-size shell triangles`);
-  assert.ok(flat/counted<.04,`variant ${id} still has ${flat} large flat armor triangles out of ${counted}`);
- }
+  assert.ok(counted>=400,'almost no full-size shell triangles');
+  assert.ok(flat/counted<.04,`still has ${flat} large flat armor triangles out of ${counted}`);
 });
 
 test('both idle forearms fold forward at the elbow in gameplay and studio',()=>{
@@ -317,6 +304,23 @@ test('both putting elbows flex forward throughout the stroke without changing wr
  }
 });
 
+test('the right elbow stays below its shoulder throughout shots with different shaft lengths',()=>{
+ for(const swingAnimation of ['full','draw','hook','fade','slice','pitch','chip','lob','bunker','punch']){
+  for(const slot of ['driver','wood-3','iron-7','wedge-pw','wedge-sw']){
+   const selectedClub=starterClubs.find(c=>c.slot===slot);
+   if(swingAnimation==='chip'&&selectedClub.carry>130)continue;
+   if(['pitch','lob'].includes(swingAnimation)&&selectedClub.loft<24)continue;
+   for(let i=0;i<=300;i++){
+    const t=i/300,p=robotPose({...scene,swingAnimation,selectedClub,swingProgress:t});
+    const right=p.arms[0];
+    assert.ok(right.elbow[1]<right.shoulder[1]-.008,`${slot} ${swingAnimation}: right elbow lifts into the shoulder at ${t}`);
+   }
+   const impact=robotPose({...scene,swingAnimation,selectedClub,swingProgress:SWING_IMPACT});
+   near(len(impact.clubHead,[scene.robot[0],height(...scene.robot)+.055,scene.robot[1]]),0);
+  }
+ }
+});
+
 test('full and specialty swings keep the trail elbow continuous through wrist release',()=>{
  const delta=(a,b)=>a.map((v,i)=>v-b[i]),unit=a=>a.map(v=>v/Math.hypot(...a));
  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -334,4 +338,47 @@ test('full and specialty swings keep the trail elbow continuous through wrist re
    }
   }
  }
+});
+
+test('the articulated back bends and unwinds between the pelvis and shoulder frames',()=>{
+ const at=t=>robotPose({...scene,swingProgress:t});
+ const address=at(0),back=at(.43),hit=at(SWING_IMPACT),through=at(.86);
+ assert.equal(back.spine.length,6);
+ assert.ok(dot(back.pelvisUp,through.pelvisUp)<.975,'pelvis tilt changes through the transfer');
+ const twist=p=>dot(p.spine[0][1],p.spine.at(-1)[1]);
+ assert.ok(twist(back)<.94&&twist(hit)<.94&&twist(address)>.98,'lumbar links carry the independent hip and shoulder turn');
+ const line=(p,i)=>p.spine[0][0].map((x,j)=>x+(p.spine.at(-1)[0][j]-x)*i);
+ assert.ok(len(back.spine[3][0],line(back,.61))>.043,'the lumbar curve is not a straight hip-to-chest tube');
+ for(let i=0;i<=150;i++){
+   const p=at(i/150);
+   for(const [centre,x,y,z] of p.spine){
+     assert(centre.every(Number.isFinite));
+     for(const axis of [x,y,z])near(len(axis,[0,0,0]),1);
+     near(dot(x,y),0);near(dot(x,z),0);near(dot(y,z),0);
+   }
+ }
+});
+
+test('pickup finds the same divider for stock and purchased clubs, holding the shaft before sliding free',()=>{
+ const delta=(a,b)=>a.map((x,i)=>x-b[i]);
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const anchors=new Set();
+ for(const [index,slot] of bagSlots.entries()){
+   const [stock,custom]=[starterClubs.find(c=>c.slot===slot),shopClubs.find(c=>c.slot===slot)];
+   const pose=(selectedClub,pickupProgress)=>robotPose({...scene,selectedClub,pickupProgress,phase:'swing',swingClub:slot==='putter'?'putt':'full'});
+   const grab=pose(stock,.47);
+   anchors.add(grab.pickup.opening.map(x=>x.toFixed(5)).join(':'));
+   for(const c of [stock,custom]){
+     const before=pose(c,.469),hold=pose(c,.47),lift=pose(c,.61),free=pose(c,.651);
+     assert.equal(before.showClub,false);assert.equal(before.heldSlot,-1);
+     assert.equal(hold.showClub,true);assert.equal(hold.heldSlot,index);
+     assert.equal(hold.pickup.slot,index);assert.deepEqual(hold.pickup.opening,grab.pickup.opening);
+     near(len(hold.arms[1].hand,hold.pickup.grab),0);
+     assert.ok(hold.pickup.grab[1]-hold.pickup.opening[1]>.06);
+     near(Math.hypot(...cross(delta(hold.pickup.opening,hold.grip),hold.handleAxis)),0);
+     near(Math.hypot(...cross(delta(lift.grip,hold.grip),hold.handleAxis)),0);
+     assert.ok(free.grip[1]-free.handleAxis[1]*.126>free.pickup.opening[1]+.06);
+   }
+ }
+ assert.equal(anchors.size,bagSlots.length,'every divider opening is unique');
 });

@@ -114,14 +114,47 @@ function treeRig(h,x,z,Y,H,type,seed){
  const lx=upwind[0]*Math.cos(a0)-upwind[1]*Math.sin(a0),lz=upwind[0]*Math.sin(a0)+upwind[1]*Math.cos(a0);
  return {r,width,lx,lz,R:H*(type==='cypress'?.036:.024),at:t=>[x+lx*lean*t*t,Y+H*t,z+lz*lean*t*t]};
 }
+export function pacificTrees(h){
+ const [x0,x1,z0,z1]=h.bounds;
+ const nearPlay=(x,z,r)=>[[x,z],[x+r,z],[x-r,z],[x,z+r],[x,z-r]].some(p=>golfLand.has(h.mappedAt(...p)));
+ const toWorld=h.worldAt;
+ const base=toWorld(0,0),ex=sub(toWorld(1,0),base),ez=sub(toWorld(0,1),base);
+ const fromWorld=(e,n)=>[(e-base[0])*ex[0]+(n-base[1])*ex[1],(e-base[0])*ez[0]+(n-base[1])*ez[1]];
+ const points=sourceTrees(h),nearest=points.map(({x,z})=>[x,z]);
+ // Stable grove population in source-space cells: adjacent holes see the
+ // same trees, on surveyed wood polygons only. No fictional tree barrier.
+ const corners=[[x0-48,z0-42],[x0-48,z1+56],[x1+48,z0-42],[x1+48,z1+56]].map(p=>toWorld(...p));
+ const [minE,maxE,minN,maxN]=[Math.min(...corners.map(p=>p[0])),Math.max(...corners.map(p=>p[0])),
+ Math.min(...corners.map(p=>p[1])),Math.max(...corners.map(p=>p[1]))];
+ const woods=[];
+ for(let e=Math.floor(minE/11);e<=Math.ceil(maxE/11);e++)for(let n=Math.floor(minN/11);n<=Math.ceil(maxN/11);n++){
+   const seed=Math.imul(e+177,117869)+Math.imul(n-331,194767),r=seeded(seed);
+   const [x,z]=fromWorld(e*11+11*r(),n*11+11*r());
+   if(x<x0-48||x>x1+48||z<z0-42||z>z1+56||h.mappedAt(x,z)!=='wood'||
+      h.surveyHeight(x,z)===null||nearPlay(x,z,4.4)||nearest.some(p=>Math.hypot(p[0]-x,p[1]-z)<6.8))continue;
+   const coast=h.coastDistance(x,z)??260,kind=r()<(coast<95?.49:.18)?'cypress':r()<.86?'pine':'oak';
+   woods.push({x,z,seed,kind,height:kind==='cypress'?8.1+r()*5.6:kind==='pine'?10.5+r()*7.9:5.7+r()*4.8});
+ }
+ woods.sort((a,b)=>Math.abs(a.x)-Math.abs(b.x));
+ return points.map(p=>({...p,mapped:true})).concat(woods.slice(0,96).map(({x,z,seed,kind,height})=>({id:seed,x,z,type:kind,H:height,mapped:false})));
+}
+function pacificTreeShapes(h,groundHeight,trees){
+ return trees.map(({x,z,id,type,H,mapped=true})=>{
+  const base=groundHeight(x,z),{at,R,width}=treeRig(h,x,z,base,H,type,id);
+  const ts=[-.026,.15,.34,.51,.69,.84,.97],points=ts.map(at),endpoint=at(.36);
+  const pine=type==='pine';
+  return {id,x,z,mapped,base,top:endpoint[1],topX:endpoint[0],topZ:endpoint[2],radius:R*.45,
+    segments:points.slice(1).map((to,i)=>({from:points[i],to,radius:R*(.97-.81*ts[i+1])})),
+    crowns:[{centre:at(pine?.70:.74),radii:[width*.68,H*(pine?.215:.17),width*.68],resistance:pine?.46:.39}]};
+ });
+}
 export function pebbleTreeTrunks(h,groundHeight){
  if(typeof h.scenery!=='function')return [];
- return sourceTrees(h).map(({x,z,id,type,H})=>{
-  const base=groundHeight(x,z),{at,R}=treeRig(h,x,z,base,H,type,id);
-  const ts=[0,.18,.36,.54],points=ts.map(at),endpoint=points[2];
-  return {id,x,z,base,top:endpoint[1],topX:endpoint[0],topZ:endpoint[2],radius:R*.45,
-    segments:points.slice(1).map((to,i)=>({from:points[i],to,radius:R*(.83-i*.17)}))};
- });
+ return pacificTreeShapes(h,groundHeight,sourceTrees(h));
+}
+export function pacificTreeCollision(h,groundHeight){
+ if(typeof h.scenery!=='function')return [];
+ return pacificTreeShapes(h,groundHeight,pacificTrees(h));
 }
 
 export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
@@ -272,28 +305,14 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
    }
   }
  }
- const points=sourceTrees(h),nearest=points.map(({x,z})=>[x,z]);
  function plantTree(x,z,H,kind,seed){
   const start=foliage.length;tree(x,z,H,kind,seed);
   flightTrees.push(flightTreeEnvelope(foliage,start,x,z));
  }
- for(const {id,x,z,type,H} of points)plantTree(x,z,H,type,id);
- // Stable grove population in source-space cells: adjacent holes see the
- // same trees, on surveyed wood polygons only. No fictional tree barrier.
+ for(const {id,x,z,type,H} of pacificTrees(h))plantTree(x,z,H,type,id);
  const corners=[[x0-48,z0-42],[x0-48,z1+56],[x1+48,z0-42],[x1+48,z1+56]].map(p=>toWorld(...p));
  const [minE,maxE,minN,maxN]=[Math.min(...corners.map(p=>p[0])),Math.max(...corners.map(p=>p[0])),
  Math.min(...corners.map(p=>p[1])),Math.max(...corners.map(p=>p[1]))];
- const woods=[];
- for(let e=Math.floor(minE/11);e<=Math.ceil(maxE/11);e++)for(let n=Math.floor(minN/11);n<=Math.ceil(maxN/11);n++){
-   const seed=Math.imul(e+177,117869)+Math.imul(n-331,194767),r=seeded(seed);
-   const [x,z]=fromWorld(e*11+11*r(),n*11+11*r());
-   if(x<x0-48||x>x1+48||z<z0-42||z>z1+56||h.mappedAt(x,z)!=='wood'||
-      h.surveyHeight(x,z)===null||nearPlay(x,z,4.4)||nearest.some(p=>Math.hypot(p[0]-x,p[1]-z)<6.8))continue;
-   const coast=h.coastDistance(x,z)??260,kind=r()<(coast<95?.49:.18)?'cypress':r()<.86?'pine':'oak';
-   woods.push({x,z,seed,kind,height:kind==='cypress'?8.1+r()*5.6:kind==='pine'?10.5+r()*7.9:5.7+r()*4.8});
- }
- woods.sort((a,b)=>Math.abs(a.x)-Math.abs(b.x));
- for(const {x,z,seed,kind,height} of woods.slice(0,96))plantTree(x,z,height,kind,seed);
  function rock(x,z,broad,high,r){
   const y=groundHeight(x,z)-high*.18,foot=[],shoulder=[],cap=[];
   const sides=6+Math.floor(r()*3),angle=r()*TAU,ore=[.493,.437,.356];

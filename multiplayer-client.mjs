@@ -1,6 +1,8 @@
-const SESSION_KEY='agm.multiplayer.v2';
+export const SESSION_KEY='agm.multiplayer.v4';
+export const PREVIOUS_SESSION_KEY='agm.multiplayer.v2';
 const LEGACY_API='https://85.121.124.60/ai-golf-v2';
-export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v3';
+const PREVIOUS_API='https://85.121.124.60/ai-golf-v3';
+export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v4';
 const protocol='2';
 
 export function multiplayerEndpoint(location){
@@ -11,7 +13,48 @@ export function multiplayerEndpoint(location){
   ?'http://'+location.hostname+':'+Number(port):GOLF_MULTIPLAYER_API;
 }
 
-export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,legacyBase=base===GOLF_MULTIPLAYER_API&&base!==LEGACY_API?LEGACY_API:null,fetcher=globalThis.fetch,onState=()=>{},onStatus=()=>{}}={}){
+// A finished golfer can preview another player's publicly known lie; their
+// actual aim and stroke remain undisclosed until the shared replay.
+export function multiplayerWaitingGolfer(state,self){
+ if(!self?.done||self.active===false||!['planning','replay'].includes(state?.phase))return null;
+ const playing=state.players.filter(p=>p.id!==self.id&&p.active!==false&&!p.done);
+ return playing.find(p=>p.connected!==false&&!p.submitted)??playing.find(p=>p.connected!==false)??playing[0]??null;
+}
+
+export function multiplayerBallMarkers(state,self){
+ if(state?.phase!=='planning'||!self)return [];
+ return state.players.flatMap((p,index)=>p.id===self.id||p.active===false||p.done||
+  !Array.isArray(p.ball)||p.ball.length!==2||!p.ball.every(Number.isFinite)
+  ?[]:[{number:index+1,name:p.name,ball:p.ball}]);
+}
+
+export function hasPreviousGolfSeat(storage){
+ try{
+   const seat=JSON.parse(storage?.getItem(PREVIOUS_SESSION_KEY));
+   return Boolean(seat&&typeof seat.code==='string'&&typeof seat.token==='string'&&typeof seat.playerId==='string');
+ }catch{return false;}
+}
+
+// Do not mix physics builds in an old room. When joining by code, forward
+// the accepted old seat to the archived client instead of replaying it here.
+export async function joinPreviousGolfRoom(code,player,storage,fetcher=globalThis.fetch){
+ if(!storage)return false;
+ for(const [base,legacy] of [[PREVIOUS_API,false],[LEGACY_API,true]]){
+  const res=await fetcher(base+'/api/join',{
+   method:'POST',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(6500),
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({code,player,supportsCourses:true})
+  });
+  const reply=await res.json().catch(()=>({}));
+  if(res.status===404&&reply.errorCode==='room_not_found')continue;
+  if(!res.ok)throw Error(typeof reply.error==='string'?reply.error:'Previous lobby is unavailable.');
+  if(res.headers.get('X-AGM-Protocol')!==protocol||typeof reply.code!=='string'||
+     typeof reply.token!=='string'||typeof reply.playerId!=='string')throw Error('Previous lobby returned an invalid seat.');
+  storage.setItem(PREVIOUS_SESSION_KEY,JSON.stringify({code:reply.code,token:reply.token,playerId:reply.playerId,legacy}));
+  return true;
+ }
+ return false;
+}
+export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,legacyBase=null,fetcher=globalThis.fetch,onState=()=>{},onStatus=()=>{}}={}){
  let session=null,timer=null,last=null,generation=0,retries=0;
  function stored(){
   try{

@@ -1,5 +1,17 @@
 export const helmetNames=['Pilot','Blade','Crown','Scout','Prow','Halo','Dome','Wraith','Cowl','Aero'];
 export const faceNames=['Friendly','Focused','Playful','Surprised','Calm'];
+// Keep the four-part profile format so old careers and room snapshots
+// still load. The tens digit of the former head model is the face mood.
+export const fixedRobotModels=Object.freeze([8,17,3,11]);
+export function robotFaceMood(model){
+ return Number.isInteger(model)&&model>=0&&model<50?Math.floor(model/10):0;
+}
+export function robotFaceModel(mood){
+ return fixedRobotModels[0]+10*(Number.isInteger(mood)&&mood>=0&&mood<faceNames.length?mood:0);
+}
+export function normalizeRobotParts(parts){
+ return fixedRobotModels.map((model,i)=>({model:i===0?robotFaceModel(robotFaceMood(parts[0]?.model)):model,color:parts[i]?.color}));
+}
 const tints=[
  [.20,.89,1], [.39,.73,1], [.53,1,.85], [.97,.72,.34], [.73,.59,1],
  [.33,.87,1], [.72,.88,1], [.96,.57,.79], [.20,.90,1], [.70,1,.72],

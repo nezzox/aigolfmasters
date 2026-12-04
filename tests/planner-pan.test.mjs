@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {panMapCentre,zoomMapCentre} from '../planner.mjs';
+import {panMapCentre,zoomMapCentre,playerBallBadges,tacticalGridStep} from '../planner.mjs';
 
 test('map view follows the right drag in screen coordinates at different zoom levels',()=>{
  assert.deepEqual(panMapCentre([5,12],18,8,2,[-25,25,-20,90]),[-4,16]);
@@ -21,4 +21,32 @@ test('repeated zoom in and out around the flag leaves its screen position and ma
   c=zoomMapCentre(c,pin,1.5,1);
  }
  assert(c.every((v,k)=>Math.abs(v-centre[k])<1e-10));
+});
+
+test('five balls sharing the tee keep their exact anchor but separate their numbered badges',()=>{
+ const points=Array.from({length:5},(_,i)=>({number:i+2,ball:[150,100]}));
+ const badges=playerBallBadges(points,p=>p,300,200,[[150,100],[150,70]]);
+ assert.equal(badges.length,5);
+ for(const b of badges){
+  assert.deepEqual(b.anchor,[150,100]);assert.equal(b.off,false);
+  assert(Math.hypot(b.badge[0]-150,b.badge[1]-100)>=15);
+ }
+ for(let i=0;i<5;i++)for(let j=i+1;j<5;j++)
+  assert(Math.hypot(...badges[i].badge.map((v,k)=>v-badges[j].badge[k]))>=15);
+});
+test('other players’ badges follow the projection when panning, with separate directional markers outside the map',()=>{
+ const players=[{number:2,ball:[40,30]},{number:3,ball:[45,32]},{number:4,ball:[49,35]}];
+ const direct=playerBallBadges(players,p=>p,200,140);
+ assert.deepEqual(direct.map(b=>b.anchor),players.map(p=>p.ball));
+ const off=playerBallBadges(players,([x,y])=>[x-210,y],200,140);
+ assert(off.every(b=>b.off&&b.anchor[0]===13&&Math.cos(b.angle)<0));
+ assert.equal(new Set(off.map(b=>b.badge.join(','))).size,3);
+});
+
+test('the world grid changes scale between an overview and a short putt and stays legible',()=>{
+ for(const scale of [.18,.5,1.3,4,22,85,730]){
+  const interval=tacticalGridStep(scale);
+  assert(interval*scale>=36&&interval*scale<=100);
+ }
+ assert(tacticalGridStep(.4)>tacticalGridStep(20));
 });

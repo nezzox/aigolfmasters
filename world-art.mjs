@@ -2,6 +2,8 @@ import {height,surface,burnZ,tee,pin,bounds,currentHole} from './course.mjs';
 import {dykeFairway,dryStoneEdge} from './hole-two.mjs';
 import {buildPacificWorld} from './pebble-world.mjs';
 import {buildSurveyWorld} from './course-landscape.mjs';
+import {flightTreeEnvelope} from './course-flight.mjs';
+import {oldCourseTrees,oldTreeRig,oldTreeGround} from './old-course-trees.mjs';
 
 export const MAT={ground:1,rough:2,water:3,foliage:4,stone:5,roof:6,glass:7,paint:8,metal:9,flag:10,ball:11,leafCard:13,grassBlade:14,treeLeaves:16,grassCard:17,asphalt:18,pine:25,bark:26,fescue:27,heather:28,gorse:29,coastalRock:30,pacificOcean:31,pond:32};
 // Two continuous habitat fields, also used by the ground shader. Their long
@@ -21,7 +23,7 @@ function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;retur
 // triangles in the course mesh. Each patch has a stable world-coordinate seed
 // so camera moves and repeated shots see the same blades.
 export const roughTileSize=12;
-export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30){
+export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,botany=null){
   const cell=roughTileSize, seed=Math.imul(col+137,79811)+Math.imul(row+431,13873)+192517;
   const r=rng(seed), rootX=col*cell,rootZ=row*cell,instances=[];
   const span=density;
@@ -29,14 +31,25 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30){
     const x=rootX+(i+.07+.86*r())*cell/span;
     const z=rootZ+(j+.07+.86*r())*cell/span;
     const lie=lieAt(x,z);
-    if(lie!=='rough'&&lie!=='heavy')continue;
-    if(lieAt(x-.23,z)==='green'||lieAt(x+.23,z)==='green'||lieAt(x,z-.23)==='green'||lieAt(x,z+.23)==='green')continue;
+    const desert=lie==='desert';
+    if(lie!=='rough'&&lie!=='heavy'&&!desert)continue;
+    const clear=(q,v)=>{const l=lieAt(q,v);return desert?l==='desert':l==='rough'||l==='heavy';};
+    if(!clear(x-.24,z)||!clear(x+.24,z)||!clear(x,z-.24)||!clear(x,z+.24))continue;
     const [wrack,drain]=roughPattern(x,z);
     // Broad windrows overlap much smaller, irregular tussocks. A shorter
     // undergrowth remains between the tall islands and changes colour in wet
     // pockets; the landscape is not a uniform plantation of upright blades.
     const drape=.55*Math.sin(x*1.28+z*.52)+.28*Math.sin(z*1.46-x*.72)+.17*Math.sin(x*2.7+z*.91);
     const tuft=.64*wrack+.35*drain+drape*.44;
+    if(desert){
+      // Stones and occasional dry seedhead clusters, separated by bare
+      // sand. Stay comfortably clear of irrigated turf and bunker edges.
+      const patch=Math.max(0,tuft*.5+.26*Math.cos(z*.39-x*.18));
+      if(r()>.064+.17*patch||![[.63,0],[-.63,0],[0,.63],[0,-.63]].every(([dx,dz])=>clear(x+dx,z+dz)))continue;
+      const stone=r()>.17+.32*patch;
+      instances.push(x,groundHeight(x,z)-.009,z,stone?.075+r()*.14:.17+r()*.20,r(),(stone?3:2)+r()*.85);
+      continue;
+    }
     const thick=tuft>(lie==='heavy'?-.37:-.13);
     const density=thick?.92:Math.max(.39,.61+tuft*.25);
     if(r()>density)continue;
@@ -45,8 +58,26 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30){
        (.22+r()*(lie==='heavy'?.44:.26))*(.82+.29*Math.max(.1,tuft+.5)):
        (.054+r()*(lie==='heavy'?.22:.14))*(.86+.25*Math.max(.1,tuft+.7));
     const damp=drain>.18,straw=!damp&&(wrack>-.46||tall);
-    const species=damp?.02+.25*r():straw?.57+.42*r():.25+.32*r();
-    instances.push(x,groundHeight(x,z)-.009,z,h,r(),species);
+    let species=damp?.02+.25*r():straw?.57+.42*r():.25+.32*r(),size=h;
+    const seedValue=r();
+    if(botany){
+      // A low-frequency mosaic places different ground cover in colonies,
+      // not a uniform mixture, with small gaps between the plants.
+      const m=.60*Math.sin(x*.76-z*.28)+.40*Math.sin(z*.82+x*.59);
+      const n=.68*Math.cos(x*.94+z*.51)+.32*Math.sin(x*.45-z*1.17);
+      const w=botany.herb*(.52+.63*Math.max(0,drain+m*.39));
+      const s=botany.seed*(.52+.57*Math.max(0,wrack+m*.65));
+      const k=botany.stone*(.36+.79*Math.max(0,n-drain*.28));
+      const type=r();
+      if(type<w){species+=1;size=.105+r()*.17;}
+      else if(type<w+s){species+=2;size=.26+r()*.39;}
+      else if(type<w+s+k){species+=3;size=.082+r()*.148;}
+      // Larger accents have an expanded render-only buffer at the lip.
+      if(species>=1&&![[-.48,-.48],[.48,-.48],[-.48,.48],[.48,.48]].every(([dx,dz])=>clear(x+dx,z+dz))){
+        species-=Math.floor(species); size=h;
+      }
+    }
+    instances.push(x,groundHeight(x,z)-.009,z,size,seedValue,species);
   }
   return new Float32Array(instances);
 }
@@ -54,7 +85,7 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30){
 export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes}) {
   if(currentHole.theme==='pacific-coast')return buildPacificWorld({tri,quad,box,bar,groundHeight,h:{...currentHole,bounds,tee,pin},MAT});
   if(typeof currentHole.scenery==='function')return buildSurveyWorld({tri,quad,box,bar,groundHeight,h:{...currentHole,bounds,tee,pin},MAT,lakes});
-  const built=[], foliage=[], water=[], flexData=[];
+  const built=[], foliage=[], water=[], flexData=[], flightTrees=[];
   const classicBurn=currentHole.number===1;
   const dyke=currentHole.number===2;
   const other=!classicBurn&&!dyke;
@@ -397,11 +428,12 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
     const lower=a.map((v,k)=>v-d0[k]*r0*.43),upper=b.map((v,k)=>v+d0[k]*r1*.51);
     for(let i=0;i<segments;i++)quad(foliage,scaled(color,.94+.11*sceneryRandom()),MAT.bark,get(lower,r0,i),get(lower,r0,i+1),get(upper,r1,i+1),get(upper,r1,i));
   };
-  function tree(x,z,h,species){
-    const R=sceneryRandom,y=fringe(x,z)[1],lean=h*(.12+R()*.23),side=(R()-.53)*h*.16;
+  const treeLayout={...currentHole,tee,pin,bounds};
+  function tree(model){
+    const {x,z,H:h,kind:species}=model;
+    const start=foliage.length,{r:R,R:radius,at:track}=oldTreeRig(model,oldTreeGround(treeLayout,height,x,z));
     const colour=species===2?[.35,.265,.185]:species===1?[.38,.36,.28]:[.30,.277,.206];
-    const radius=h*(species===0?.025:.031),treeMat=species===2?MAT.pine:MAT.treeLeaves;
-    const track=t=>[x+lean*t*t,y+t*h,z+side*t+.22*Math.sin(t*5.7)];
+    const treeMat=species===2?MAT.pine:MAT.treeLeaves;
     let last=track(-.04),lr=radius*1.53;
     for(let k=1;k<=8;k++){
       const b=k*.123,p=track(b),w=radius*(.07+.99*Math.pow(1-b,.83));
@@ -433,14 +465,9 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
         if(k%2===0)sprig(X,Y-s*.44,Z,s*.92,s*(species===2?.72:1.24),turn+1.57,shade*.88,treeMat);
       }
     }
+    flightTrees.push(flightTreeEnvelope(foliage,start,x,z));
   }
-  for(const [cx,cz,N,spread] of other?[[bounds[0]-15,tee[1]-16,4,14],[bounds[0]-20,tee[1]+layoutLength*.46,5,21],[bounds[1]+22,pin[1]+39,4,23]]:dyke?[[-92,-12,4,14],[-118,96,7,21],[-128,321,7,25],[114,-38,5,21]]:[[-94,26,4,10],[-106,126,5,16],[-121,239,6,16],[-138,341,4,19],[-100,-61,7,30],[12,-70,8,36],[113,-55,5,20],[122,260,5,13]]){
-    for(let i=0;i<N;i++){
-      const a=i*2.39996+sceneryRandom()*.56,d=spread*(.18+sceneryRandom()*.82),x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;
-      const kind=(i+Math.floor(sceneryRandom()*3))%3;
-      tree(x,z,(kind===0?3.2:kind===1?7.0:7.8)+sceneryRandom()*(kind===0?1.85:3.9),kind);
-    }
-  }
+  for(const model of oldCourseTrees(treeLayout))tree(model);
 
   function windTuft(x,z,kind,size){
     const R=sceneryRandom,y=groundHeight(x,z)-.028,mat=[MAT.grassCard,MAT.fescue,MAT.heather][kind];
@@ -586,5 +613,5 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
     }
   }
   flexData.length=foliage.length/7*4;
-  return {built,foliage,water,flex:Float32Array.from(flexData,v=>v??0)};
+  return {built,foliage,water,flightTrees,flex:Float32Array.from(flexData,v=>v??0)};
 }
