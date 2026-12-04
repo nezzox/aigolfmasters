@@ -1,4 +1,7 @@
-import {surface,height,pin} from './course.mjs';
+import {surface,height,pin,tee,bounds,currentHole,OLD_COURSE_ID} from './course.mjs';
+import {mappedTreeTrunks} from './course-landscape.mjs';
+import {pebbleTreeTrunks} from './pebble-world.mjs';
+import {makeTrunkSweep,reboundFromTrunk} from './shot-tree-contact.mjs';
 export const clubs=[
  {name:'Driver',carry:231,roll:23,loft:20},{name:'5-iron',carry:169,roll:12,loft:25},
  {name:'Pitching wedge',carry:105,roll:6,loft:28},{name:'Sand wedge',carry:65,roll:3.2,loft:25},
@@ -7,9 +10,48 @@ export const clubs=[
 export const skillNames=['power','control','curve','spin'];
 export const validBuild=s=>skillNames.every(k=>Number.isInteger(s[k])&&s[k]>=0&&s[k]<=200)&&skillNames.reduce((n,k)=>n+s[k],0)===50;
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
-export function maxCarry(from,club,skills,_weather,curve=0){
- const lie=surface(...from),factor={tee:1,fairway:.97,green:.92,rough:.82,heavy:.63,gravel:.90,sand:(club.name==='Sand wedge'?.78:.50)*(club.bunkerRecovery??1)}[lie]??.69;
- return club.loft?Math.max(3,club.carry*(.61+.39*clamp(skills.power/200,0,1))*factor*(1-Math.abs(curve)/320)):club.carry*(.84+.16*skills.power/200)*(lie==='green'?1:.7);
+const legacyRanges={tee:1,fairway:.97,green:.92,rough:.82,heavy:.63,gravel:.90};
+const legacySpread={tee:1,fairway:1,green:1,rough:1.35,heavy:1.68,sand:1.60,gravel:1.23};
+// Relative carry, execution error and launch from a non-ideal lie. The
+// driver is designed for a teed ball. Off the deck it can still be hit, but
+// losing launch and control makes a fairway wood the realistic long option.
+const lieByFamily={
+ driver:{fairway:[.55,1.85,.56],green:[.35,2.05,.44],rough:[.33,2.30,.42],heavy:[.18,2.70,.30],gravel:[.36,2.20,.46],sand:[.13,2.80,.28]},
+ wood:{green:[.72,1.36,.74],rough:[.69,1.55,.85],heavy:[.43,1.95,.68],gravel:[.78,1.41,.84],sand:[.29,1.95,.62]},
+ hybrid:{green:[.82,1.18,.87],rough:[.83,1.25,.95],heavy:[.62,1.55,.86],gravel:[.86,1.23,.90],sand:[.47,1.59,.83]},
+ iron:{green:[.87,1.10,.96],sand:[.51,1.63,.88]},
+ wedge:{rough:[.87,1.26,.98],heavy:[.72,1.52,.93],sand:[.62,1.45,.91]},
+};
+const puttingRange={tee:.70,fairway:.70,green:1,rough:.31,heavy:.13,gravel:.56,sand:.13};
+const sandWedge=c=>c.slot==='wedge-sw'||c.name==='Sand wedge';
+function clubFamily(club){
+ if(club.slot==='driver'||club.kind==='driver'||club.name==='Driver')return 'driver';
+ if(club.kind)return club.kind;
+ if(sandWedge(club)||club.name==='Pitching wedge')return 'wedge';
+ if(club.name==='5-iron')return 'iron';
+ return '';
+}
+export function clubLieProfile(club,lie,liePenalty=true){
+ if(!club.loft)return {carry:liePenalty?(puttingRange[lie]??.36):lie==='green'?1:.7,spread:1,launch:1};
+ const carry=legacyRanges[lie]??(lie==='sand'?(sandWedge(club)?.78:.50):.69);
+ const legacy=[carry,legacySpread[lie]??1.4,1];
+ let [reach,spread,launch]=liePenalty?(lieByFamily[clubFamily(club)]?.[lie]??legacy):legacy;
+ if(lie==='sand'){
+   if(liePenalty&&clubFamily(club)==='wedge'){
+     if(sandWedge(club))reach=.81;
+     else if(club.slot==='wedge-lw')reach=.77;
+     else if(club.slot==='wedge-gw')reach=.69;
+   }
+   reach*=club.bunkerRecovery??1;
+ }
+ return {carry:reach,spread,launch};
+}
+function carryFor(club,skills,curve,factor){
+ return club.loft?Math.max(3,club.carry*(.61+.39*clamp(skills.power/200,0,1))*factor*(1-Math.abs(curve)/320)):
+   club.carry*(.84+.16*skills.power/200)*factor;
+}
+export function maxCarry(from,club,skills,_weather,curve=0,liePenalty=true){
+ return carryFor(club,skills,curve,clubLieProfile(club,surface(...from),liePenalty).carry);
 }
 export function limitTarget(from,target,r){
  const d=Math.hypot(target[0]-from[0],target[1]-from[1]),s=d>r?r/d:1;
@@ -36,6 +78,19 @@ const turf={
  heavy:{rebound:.07,drag:7.7,roll:.16},sand:{rebound:.045,drag:10,roll:.10},gravel:{rebound:.42,drag:1.55,roll:1.49},
 };
 const groundY=(x,z)=>height(x,z)+MOTION_BALL_RADIUS;
+const ballHeightOffset=MOTION_BALL_RADIUS-PHYSICAL_BALL_RADIUS,trunkIndex=new WeakMap();
+function activeTrunkSweep(){
+ // Leave published St Andrews shot trajectories and old replays alone.
+ const h=currentHole;
+ if(h.courseId===OLD_COURSE_ID||typeof h.scenery!=='function')return null;
+ const shape=h.sceneryPoints??h.scenery;
+ if(!trunkIndex.has(shape)){
+   const mapped=h.theme==='pacific-coast'?pebbleTreeTrunks:mappedTreeTrunks;
+   const trunks=mapped({...h,bounds,tee,pin},height);
+   trunkIndex.set(shape,makeTrunkSweep(trunks,PHYSICAL_BALL_RADIUS));
+ }
+ return trunkIndex.get(shape);
+}
 function grade(x,z){
  const r=.45; // Read slope across a small contact region of the terrain grid.
  return [(height(x+r,z)-height(x-r,z))/(2*r),(height(x,z+r)-height(x,z-r))/(2*r)];
@@ -45,22 +100,22 @@ function segmentNearPin(ax,az,bx,bz){
  const t=mag?clamp(((pin[0]-ax)*dx+(pin[1]-az)*dz)/mag,0,1):0;
  return [ax+dx*t,az+dz*t];
 }
-export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace=1,rimCapture=true}){
- const frames=[],events=[];
+export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace=1,rimCapture=true,liePenalty=true}){
+ const frames=[],events=[],treeSweep=activeTrunkSweep();
  const rand=n=>{const f=Math.sin((seed+n)*12.9898)*43758.5453;return (f-Math.floor(f))*2-1;};
  const air=club.loft>0, wet=clamp(weather.wet??0,0,1);
- const aimed=limitTarget(from,target,maxCarry(from,club,skills,weather,curve));
+ const startLie=surface(...from),strike=clubLieProfile(club,startLie,liePenalty);
+ const aimed=limitTarget(from,target,carryFor(club,skills,curve,strike.carry));
  const dist=Math.hypot(aimed[0]-from[0],aimed[1]-from[1]);
  const mastery=clamp(skills.control/200,0,1);
  const scatter=(1-mastery)**1.55;
  const ux=dist?(aimed[0]-from[0])/dist:0,uz=dist?(aimed[1]-from[1])/dist:0;
- const startLie=surface(...from), loftClub=club.carry>170?'long':club.carry>80?'mid':'short';
- const lieFactor={tee:1,fairway:1,green:1,rough:1.35,heavy:1.68,sand:1.60,gravel:1.23}[startLie]??1.4;
+ const loftClub=club.carry>170?'long':club.carry>80?'mid':'short';
  const longFactor={long:1,mid:.87,short:.66}[loftClub];
  const shortPutt=clamp((dist-.42)/.55,0,1);
  // Skill reduces execution error, not the distance the planner lets you aim.
- const lateral=air?Math.min(26,dist*(.012+.103*scatter)*longFactor*lieFactor):dist*(.0012+.021*scatter)*shortPutt;
- const length=air?Math.min(16,dist*(.010+.057*scatter)*longFactor*lieFactor):dist*(.006+.066*scatter)*shortPutt;
+ const lateral=air?Math.min(26,dist*(.012+.103*scatter)*longFactor*strike.spread):dist*(.0012+.021*scatter)*shortPutt;
+ const length=air?Math.min(16,dist*(.010+.057*scatter)*longFactor*strike.spread):dist*(.006+.066*scatter)*shortPutt;
  const spread=club.forgiveness??1;
  const missSide=seed?rand(1)*lateral*spread:0,missLength=seed?rand(2)*length*spread:0;
  const actual=[aimed[0]+missSide*uz+missLength*ux,
@@ -68,7 +123,7 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
  const curveSkill=clamp(skills.curve/200,0,1);
  const shaped=(air?curve*(.65+.35*curveSkill)+(seed?rand(3)*Math.abs(curve)*.20*(1-curveSkill):0):0)*(club.workability??1);
  const spinApplied=air?clamp(spin/100*(club.spinResponse??1),-1,1)*(.36+.64*clamp(skills.spin/200,0,1)):0;
- let x=from[0],z=from[1],y=groundY(x,z),vx=0,vz=0,vy=0,safe=from.slice(),result='stopped',landing=from.slice(),hop=0;
+ let x=from[0],z=from[1],y=groundY(x,z),vx=0,vz=0,vy=0,safe=from.slice(),result='stopped',landing=from.slice(),hop=0,firstTouchdown=false;
  const push=phase=>frames.push({x,y,z,phase});
  const record=(kind,speed,lie,frame=frames.length-1)=>events.push({kind,speed,surface:lie,frame});
  function finish(){
@@ -77,6 +132,25 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
  function hazard(lie,speed){
    if(lie!=='water'&&lie!=='out')return false;
    result=lie;record(lie,speed,lie);
+   return true;
+ }
+ function hitTree(hit,a,b,velocity,phase){
+   const {t,normal,id}=hit;
+   // Place the next sample on the struck side of the trunk, never at the
+   // full unimpeded frame endpoint. A millimetre of clearance prevents a
+   // numerical re-hit while the ball moves away from the contact surface.
+   [x,y,z]=a.map((v,i)=>v+(b[i]-v)*t+normal[i]*.001);
+   [vx,vy,vz]=reboundFromTrunk(velocity,normal);
+   if(phase==='roll'){y=groundY(x,z);vy=0;}
+   push(phase);
+   record('tree',Math.hypot(...velocity),surface(x,z));
+   events.at(-1).treeId=id;
+ }
+ function tryTree(a,b,velocity,phase,limit=1){
+   if(!treeSweep)return false;
+   const hit=treeSweep([a[0],a[1]-ballHeightOffset,a[2]],[b[0],b[1]-ballHeightOffset,b[2]],limit);
+   if(!hit)return false;
+   hitTree(hit,a,b,velocity,phase);
    return true;
  }
  function capture(ax,az,speed,settled=false){
@@ -117,7 +191,7 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
  push(air?'air':'roll');
  if(air&&dist>.001){
    // Spin models lift during flight as well as grip on first contact.
-   const loft=club.loft*Math.min(1,Math.sqrt(dist/club.carry))*(1+.29*spinApplied);
+   const loft=club.loft*Math.min(1,Math.sqrt(dist/club.carry))*(1+.29*spinApplied)*strike.launch;
    const airSteps=Math.max(16,Math.round(Math.sqrt(8*loft/G)*MOTION_FPS));
    const airtime=airSteps/MOTION_FPS;
    const wx=weather.side??0,wz=weather.tail??0;
@@ -141,7 +215,19 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
      // A continuous vertical arc with a slightly earlier apex than midflight.
      y=y0*(1-t)+y1*t+4*loft*t*(1-t)*(1.08-.16*t);
      const ly=groundY(x,z);
-     if((j>2&&y<=ly)||end){
+     const touchesGround=(j>2&&y<=ly)||end;
+     if(treeSweep){
+       const before=touchesGround&&!end?ay-groundY(ax,az):0;
+       const groundT=touchesGround&&!end?clamp(before/Math.max(1e-8,before+ly-y),0,1):1;
+       if(tryTree([ax,ay,az],[x,y,z],[(x-ax)*MOTION_FPS,(y-ay)*MOTION_FPS,(z-az)*MOTION_FPS],'air',groundT)){
+         // Discard the original loft arc only after measured interference;
+         // continue from the contact point with the outgoing velocity and
+         // let the normal ground solver find the new first landing.
+         firstTouchdown=true;
+         break;
+       }
+     }
+     if(touchesGround){
        if(!end){
          const before=ay-groundY(ax,az),den=Math.max(1e-8,before+ly-y);
          const a=clamp(before/den,0,1);
@@ -179,22 +265,28 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
    const speed=Math.sqrt(2*Math.max(0,energy));
    vx=dirX*speed;vz=dirZ*speed;
  }
- let airborne=hop>0;
+ let airborne=hop>0||firstTouchdown;
  for(let j=0;j<620;j++){
    const speed=Math.hypot(vx,vz), prevX=x,prevZ=z;
    if(airborne){
      const drag=Math.exp(-.095*DT);
      const nx=x+vx*DT,nz=z+vz*DT,ny=y+vy*DT-G*DT*DT/2;
      const ly=groundY(nx,nz);
+     if(treeSweep){
+       const before=ny<=ly?y-groundY(x,z):0;
+       const groundT=ny<=ly?clamp(before/Math.max(1e-8,before+ly-ny),0,1):1;
+       if(tryTree([x,y,z],[nx,ny,nz],[vx*drag,vy-G*DT*.5,vz*drag],firstTouchdown?'air':'bounce',groundT))continue;
+     }
      vx*=drag;vz*=drag;vy-=G*DT;
      if(ny>ly){x=nx;y=ny;z=nz;push('bounce');continue;}
      const before=y-groundY(x,z);
      const a=clamp(before/Math.max(1e-8,before+ly-ny),0,1);
      x+=(nx-x)*a;z+=(nz-z)*a;y=groundY(x,z);
+     if(firstTouchdown)landing=[x,z];
      const lie=surface(x,z);push('contact');
      if(hazard(lie,speed))return finish();
      safe=[x,z];
-     const oldHop=hop;contact(false,lie);
+     const oldHop=hop;contact(firstTouchdown,lie);firstTouchdown=false;
      airborne=hop>oldHop;
      continue;
    }
@@ -205,6 +297,15 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
    // Integrated rolling resistance can stop the ball, never reverse it.
    let nx=vx*f-gx*ROLL_GRAVITY*DT,nz=vz*f-gz*ROLL_GRAVITY*DT;
    if(nx*vx+nz*vz<=0){nx=0;nz=0;}
+   if(treeSweep){
+     const x1=x+(vx+nx)*DT*.5,z1=z+(vz+nz)*DT*.5;
+     if(tryTree([x,y,z],[x1,groundY(x1,z1),z1],[(vx+nx)*.5,0,(vz+nz)*.5],'roll')){
+       const next=surface(x,z);
+       if(hazard(next,speed))return finish();
+       safe=[x,z];
+       continue;
+     }
+   }
    x+=(vx+nx)*DT*.5;z+=(vz+nz)*DT*.5;y=groundY(x,z);
    const next=surface(x,z);
    if(next==='green'&&capture(prevX,prevZ,speed))return finish();

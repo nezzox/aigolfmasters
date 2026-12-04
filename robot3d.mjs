@@ -242,6 +242,7 @@ function stanceMirror({robot,aim,studio}){
 // Right-handed world placement is reflected with the same stance transform
 // as the player. A bag stays away from the swing arc and behind both shoes.
 const BAG_X=-.84,BAG_Z=-1.52;
+const BAG_RIM=.900,BAG_SLOT_PITCH=.056,CLUB_BUTT=.126;
 const pickupTravel=t=>smooth(.015,.38,t)*(1-smooth(.65,.956,t));
 function bagBasis({robot,aim,groundHeight=height},mirror){
  const f=unit([aim[0]-robot[0],0,aim[1]-robot[1]],[0,0,1]),xAxis=[f[2],0,-f[0]];
@@ -265,13 +266,19 @@ function bagSlot(club){
 }
 function storedClub([origin,x,_,z],index,profile){
  const col=index%4,row=Math.floor(index/4), angle=index*2.39996;
- const top=add(origin,add(mul(up,1.147+.048*(index%3)),add(mul(x,(col-1.5)*.069),mul(z,(row-1.5)*.070))));
- const shaft=unit(add(up,add(mul(x,.077*Math.sin(angle)),mul(z,.070*Math.cos(angle)))));
- const reach=clubLength(profile,.998),shaftTip=top,grip=sub(shaftTip,mul(shaft,reach));
- const side=unit(twist(x,up,angle)),bladeUp=mul(shaft,-1),bladeF=unit(cross(side,bladeUp),z);
+ const u=(col-1.5)*BAG_SLOT_PITCH,v=(row-1.5)*BAG_SLOT_PITCH;
+ // Each shaft passes through its own divider aperture. The lower portion
+ // points towards the bag's centre, never through the outer pocket/wall.
+ const opening=add(origin,add(mul(up,BAG_RIM),add(mul(x,u),mul(z,v))));
+ const shaft=unit(add(up,add(mul(x,u*.20),mul(z,v*.20))));
+ const reach=clubLength(profile,.998);
+ const crown=Math.max(1.116+.041*(index%3),.052+(reach+CLUB_BUTT)*shaft[1]);
+ const shaftTip=add(opening,mul(shaft,(crown-BAG_RIM)/shaft[1]));
+ const grip=sub(shaftTip,mul(shaft,reach));
+ const side=unit(reject(twist(x,up,angle),shaft),x),bladeUp=mul(shaft,-1),bladeF=unit(cross(side,bladeUp),z);
  return {grip,shaftTip,handleAxis:shaft,clubHead:shaftTip,clubSide:side,bladeUp,bladeF};
 }
-const pickupGripAt=.47,pickupGripFraction=.72;
+const pickupGripAt=.47;
 function pickupPose(state,p,mirror){
  const {robot,aim,selectedClub,pickupProgress,phase,studio,groundHeight=height}=state;
  p.showClub=!studio;
@@ -301,16 +308,27 @@ function pickupPose(state,p,mirror){
  const gaze=unit(lerp(look,p.gaze,settle),p.gaze),headSide=unit(cross(gaze,up),s),headUp=unit(cross(headSide,gaze),up);
  const targetRig={...p,hip:h,chest:c,neck,head,gaze,headSide,headUp,
   hipLine:s,hipFront:front,torsoSide:s,torsoUp:u,torsoFront:front};
- const grab=lerp(stored.grip,stored.shaftTip,pickupGripFraction);
- const lift=smooth(pickupGripAt,.655,t),lower=smooth(.66,.93,t);
- const holdT=pickupGripFraction*(1-lower)+.02*lower;
- const liftHeight=Math.max(.48,bag[0][1]+.936-stored.grip[1]+stored.handleAxis[1]*.126);
- const heldHand=lerp(add(grab,add(mul(up,liftHeight*lift),mul(f,.19*smooth(.609,.66,t)))),
-                     add(core,add(mul(up,1.095),add(mul(forward,.20),mul(side,-.19)))),lower);
- const halfTurn=twist(stored.handleAxis,unit(cross(up,forward),s),lower*2.68);
- const getShaft=unit(halfTurn,stored.handleAxis);
- const getSide=unit(reject(lerp(stored.clubSide,s,lower),getShaft),s);
  const heldLength=length(sub(stored.shaftTip,stored.grip));
+ const rim=bag[0][1]+BAG_RIM;
+ // Reach for exposed steel, not a grip point below the rim. Withdraw along
+ // the shaft's axis and only move across the bag after the butt is clear.
+ const grabT=Math.max(.82,(rim+.085-stored.grip[1])/(stored.handleAxis[1]*heldLength));
+ const grab=lerp(stored.grip,stored.shaftTip,grabT);
+ const lift=smooth(pickupGripAt,.651,t);
+ const apart=smooth(.652,.697,t),withdraw=smooth(.680,.741,t),transfer=smooth(.735,.932,t);
+ const holdT=grabT*(1-transfer)+.02*transfer;
+ const buttHeight=stored.grip[1]-CLUB_BUTT*stored.handleAxis[1];
+ const liftDistance=(rim+.078-buttHeight)/stored.handleAxis[1];
+ const extracted=add(grab,add(mul(stored.handleAxis,liftDistance*lift),add(mul(f,.38*withdraw),mul(x,-.32*apart))));
+ const carry=add(core,add(mul(up,1.095),add(mul(forward,.20),add(mul(side,-.19),mul(x,-.32)))));
+ // Carry outside the shoulder, then go around the waist before the
+ // hands meet at address. Neither a shaft nor its small cap cuts the torso.
+ const aroundWaist=smooth(.855,.884,t)*(1-smooth(.930,.974,t));
+ const carryClearance=add(mul(up,-.30),add(mul(front,.10),mul(s,-.17)));
+ const heldHand=add(lerp(extracted,carry,transfer),mul(carryClearance,aroundWaist));
+ const halfTurn=twist(stored.handleAxis,unit(cross(up,f),x),transfer*2.68);
+ const getShaft=unit(halfTurn,stored.handleAxis);
+ const getSide=unit(reject(lerp(stored.clubSide,s,transfer),getShaft),s);
  const getGrip=sub(heldHand,mul(getShaft,holdT*heldLength)),getTip=add(getGrip,mul(getShaft,heldLength));
  const [grip,shaftTip,clubHead]=[lerp(getGrip,p.grip,settle),lerp(getTip,p.shaftTip,settle),lerp(getTip,p.clubHead,settle)];
  const axis=unit(sub(shaftTip,grip),p.handleAxis),clubSide=unit(reject(lerp(getSide,p.clubSide,settle),axis),p.clubSide);
@@ -319,7 +337,7 @@ function pickupPose(state,p,mirror){
  targetRig.arms=p.arms.map((arm,i)=>{
    const sign=i===0?1:-1;
    const shoulder=lerp(add(c,add(mul(s,.203*sign),mul(up,.016))),arm.shoulder,settle);
-   const idle=add(core,add(mul(up,.785),add(mul(s,sign*.275),mul(front,.048+sign*walk*.12*Math.sin(t*49)))));
+   const idle=add(core,add(mul(up,.735),add(mul(s,sign*.263),mul(front,.095+sign*walk*.105*Math.sin(t*49)))));
    const shaftPalm=twist(clubSide,axis,i===0?1.15:-1.36);
    const hold=i===1?smooth(.31,pickupGripAt,t):smooth(.845,.981,t);
    const point=i===1?heldHand:add(grip,mul(axis,-.043));
@@ -327,7 +345,12 @@ function pickupPose(state,p,mirror){
    const palm=unit(lerp(front,shaftPalm,hold),shaftPalm);
    const glove=t>=pickupGripAt&&(i===1||hold>=.6)?golfGlove(sign,state.swingClub==='putt',hand,axis,palm,bladeF):null;
    const wrist=glove?.wrist??hand;
-   const elbow=joint(shoulder,wrist,lerp(add(mul(front,.66),add(mul(s,sign*.28),mul(up,-.55))),sub(arm.elbow,shoulder),settle),.350,.346);
+   // At rest the forearm folds forward; the elbow points behind it. The
+   // previous forward pole pushed the elbows in front of hanging hands.
+   const relaxedPole=add(mul(front,-.88),add(mul(s,sign*.18),mul(up,-.12)));
+   const reachPole=add(mul(front,-.38),add(mul(s,sign*.54),mul(up,-.71)));
+   const pole=lerp(relaxedPole,reachPole,hold);
+   const elbow=joint(shoulder,wrist,lerp(pole,sub(arm.elbow,shoulder),settle),.350,.346);
    return {shoulder,hand,wrist,palm,elbow,glove};
  });
  // Alternating planted steps; each shoe moves only during its own stride.
@@ -425,7 +448,7 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
    // then trade places after release instead of moving as a rigid crossbar.
    const glide=sign===1?.021*carry-.014*crossOver:-.012*carry+.027*crossOver;
    const sb=add(chest,add(mul(torsoSide,sign*(.205-.007*carry)),add(mul(torsoUp,.019+.009*carry),mul(torsoFront,glide))));
-   const hand=studio?at(-.697,.78,sign*.282):add(grip,mul(handleAxis,sign===1?-.043:.020));
+   const hand=studio?at(-.661,.735,sign*.268):add(grip,mul(handleAxis,sign===1?-.043:.020));
    const palm=studio?xAxis:twist(handleSide,handleAxis,sign===1?(isPutt?1.45:1.15):(isPutt?-1.57:-1.36));
    const glove=studio?null:golfGlove(sign,isPutt,hand,handleAxis,palm,clubFace);
    const wrist=glove?.wrist??hand;
@@ -435,7 +458,7 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
    const swingPole=add(mul(torsoSide,sign*(sign===1?.34-.13*carry:.72-.17*carry)),
      mul(torsoFront,sign===1?.14+.08*carry-.18*crossOver:-.20-.21*carry+.21*crossOver));
    const quietPole=add(mul(torsoSide,sign*(sign===1?.10:.16)),mul(torsoFront,.63));
-   const pole=lerp(swingPole,quietPole,addressAmount);
+   const pole=studio?add(mul(torsoFront,-.88),mul(torsoSide,sign*.18)):lerp(swingPole,quietPole,addressAmount);
    const elbow=joint(sb,wrist,add(pole,mul(up,sign===1?-.66+.16*crossOver:-.55-.18*carry)),.350,.346);
    arms.push({shoulder:sb,elbow,hand,wrist,palm,glove});
    const toe=at(studio?-.688:-.674,0,(studio?.189:stance)*sign);
@@ -854,7 +877,7 @@ export function drawRobot(arr,state,{tri,triSurface}){
    const {bladeUp,bladeF,shaftTip,handleAxis}=rig;
    // Put the striking surface at the back skin, not through the ball's center.
    const head=add(rig.clubHead,mul(bladeF,-.027)),clubF=[head,rig.clubSide,bladeUp,bladeF];
-   const handleTop=add(rig.grip,mul(handleAxis,-.126)),sides=compact?5:12;
+   const handleTop=add(rig.grip,mul(handleAxis,-CLUB_BUTT)),sides=compact?5:12;
    const shade=brandPaint[club?.brandId];
    const badge=shade?[1,3,5].map(i=>parseInt(shade.slice(i,i+2),16)/255):alloy;
    stem(handleTop,shaftTip,putter?.008:.009,.006,[.34,.40,.45],sides);
@@ -887,8 +910,14 @@ export function drawRobot(arr,state,{tri,triSurface}){
    // rangefinder pockets, shoulder strap and a two-leg stand.
    stem(at(0,.068,0),at(0,.866,0),.176,.148,fabric,14,'rubber');
    stem(at(0,.024,0),at(0,.087,0),.180,.177,obsidian,14,'rubber');
-   stem(at(0,.864,0),at(0,.900,0),.153,.151,seal,16,'rubber',false);
+   stem(at(0,.864,0),at(0,BAG_RIM,0),.153,.151,seal,16,'rubber',false);
    stem(at(0,.849,0),at(0,.876,0),.154,.154,trim,16,'ceramic',false);
+   stem(at(0,.875,0),at(0,.886,0),.136,.135,obsidian,16,'rubber');
+   for(const crossbar of [-BAG_SLOT_PITCH,0,BAG_SLOT_PITCH]){
+    const span=Math.sqrt(.137**2-crossbar*crossbar)-.004;
+    stem(at(crossbar,.889,-span),at(crossbar,.889,span),.005,.005,seal,5,'rubber',false);
+    stem(at(-span,.889,crossbar),at(span,.889,crossbar),.005,.005,seal,5,'rubber',false);
+   }
    for(const direction of [-1,1]){
     panel(bag,[0,.315,.135*direction],[.114,.207,.064],fabric,.54,'rubber');
     panel(bag,[0,.42,.189*direction],[.107,.010,.007],zip,.4);

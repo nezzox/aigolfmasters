@@ -1,0 +1,926 @@
+{
+  "id": "royal-melbourne-west",
+  "status": "modeled",
+  "sources": [
+    {
+      "url": "https://www.royalmelbourne.com.au/courses/the-west-course/",
+      "title": "The Royal Melbourne Golf Club: West Course hole guide, photography and blue-tee scorecard"
+    },
+    {
+      "url": "https://pgatourmedia.pgatourhq.com/static-assets/page/files/tours/2020/pgatour/presidentscup/eventMediaGuide/comm-231599-presidents-cup-media-guidelowresfinal.pdf#page=79",
+      "title": "PGA Tour: 2019 Presidents Cup media guide, mapped West holes 11, 12, 17 and 18"
+    },
+    {
+      "url": "https://pgatourmedia.pgatourhq.com/static-assets/page/files/tours/2020/pgatour/presidentscup/eventMediaGuide/comm-231599-presidents-cup-media-guidelowresfinal.pdf#page=80",
+      "title": "PGA Tour: 2019 Presidents Cup media guide, mapped West holes 1 and 2"
+    },
+    {
+      "url": "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+      "title": "Vicmap Elevation Metro 1–5 metre spot heights and contours; © State Government of Victoria, CC BY 4.0"
+    },
+    {
+      "url": "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer",
+      "title": "Vicmap Metro Elevation FeatureServer, contour and ground-surface point layers"
+    },
+    {
+      "url": "https://www.openstreetmap.org/copyright",
+      "title": "OpenStreetMap contributors: route geometry used for relative alignment"
+    },
+    {
+      "url": "https://www.royalmelbourne.com.au/wp-content/uploads/2022/12/RoyalMelbourneGolfClub_West1-9_WilliamWatt-20.jpg",
+      "title": "Club gallery, West 5: low foreground and steep-faced sand around the far bank"
+    },
+    {
+      "url": "https://www.royalmelbourne.com.au/wp-content/uploads/2022/12/RoyalMelbourneGolfClub_West10-18_WilliamWatt-2.jpg",
+      "title": "Club gallery, West 10: tee view across heath, low ground and uphill left hillside"
+    },
+    {
+      "url": "https://www.royalmelbourne.com.au/wp-content/uploads/2022/12/Royal-Melbourne-West-13th-Aerial-William-Watt-1.jpg",
+      "title": "Club gallery, West 13: green, irregular pale bunker lobes and enclosing scrub"
+    },
+    {
+      "url": "https://www.royalmelbourne.com.au/wp-content/uploads/2024/04/Contours_RMWest_March24-15.jpg",
+      "title": "Club gallery, West 18: turf landing areas and multiple sandy approach cuts"
+    }
+  ],
+  "holes": [
+    {
+      "number": 1,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.09,
+          "y": -0.5
+        },
+        {
+          "t": 0.23,
+          "y": -2.5
+        },
+        {
+          "t": 0.38,
+          "y": -3.8
+        },
+        {
+          "t": 0.55,
+          "y": -3.1
+        },
+        {
+          "t": 0.72,
+          "y": -3.8
+        },
+        {
+          "t": 0.9,
+          "y": -3.8
+        },
+        {
+          "t": 1,
+          "y": -3.2
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer",
+        "https://pgatourmedia.pgatourhq.com/static-assets/page/files/tours/2020/pgatour/presidentscup/eventMediaGuide/comm-231599-presidents-cup-media-guidelowresfinal.pdf#page=80"
+      ],
+      "notes": "Broad gradual descent; front-left swale shapes the last approach, not the whole green. Do not treat the centerline dip as the measured left swale.",
+      "confidence": "medium"
+    },
+    {
+      "number": 2,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.12,
+          "y": -1
+        },
+        {
+          "t": 0.22,
+          "y": -1.5
+        },
+        {
+          "t": 0.4,
+          "y": -0.4
+        },
+        {
+          "t": 0.54,
+          "y": 0.1
+        },
+        {
+          "t": 0.81,
+          "y": 0.1
+        },
+        {
+          "t": 0.89,
+          "y": -0.5
+        },
+        {
+          "t": 0.94,
+          "y": 0.1
+        },
+        {
+          "t": 1,
+          "y": 1.9
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer",
+        "https://pgatourmedia.pgatourhq.com/static-assets/page/files/tours/2020/pgatour/presidentscup/eventMediaGuide/comm-231599-presidents-cup-media-guidelowresfinal.pdf#page=80"
+      ],
+      "notes": "Mild dip in the outer fairway and short final incline. The green falls right-to-left; that transverse break is not forced into the longitudinal profile.",
+      "confidence": "medium"
+    },
+    {
+      "number": 3,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.14,
+          "y": -1.1
+        },
+        {
+          "t": 0.26,
+          "y": -3
+        },
+        {
+          "t": 0.33,
+          "y": -3.6
+        },
+        {
+          "t": 0.38,
+          "y": -3.3
+        },
+        {
+          "t": 0.51,
+          "y": -1.1
+        },
+        {
+          "t": 0.64,
+          "y": -0.6
+        },
+        {
+          "t": 0.75,
+          "y": -1.1
+        },
+        {
+          "t": 0.87,
+          "y": -2.1
+        },
+        {
+          "t": 1,
+          "y": -3.6
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer"
+      ],
+      "notes": "A lower opening section is followed by a small mid-to-late crest and a fall into the green; preserve the lower back and approach swale in any green-local work.",
+      "confidence": "high"
+    },
+    {
+      "number": 4,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.2,
+          "y": 1.4
+        },
+        {
+          "t": 0.31,
+          "y": 4.7
+        },
+        {
+          "t": 0.38,
+          "y": 7.6
+        },
+        {
+          "t": 0.43,
+          "y": 7.8
+        },
+        {
+          "t": 0.55,
+          "y": 5.4
+        },
+        {
+          "t": 0.67,
+          "y": 2.0
+        },
+        {
+          "t": 0.77,
+          "y": -0.2
+        },
+        {
+          "t": 0.87,
+          "y": -0.2
+        },
+        {
+          "t": 0.93,
+          "y": 1.9
+        },
+        {
+          "t": 1,
+          "y": 2.8
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer"
+      ],
+      "notes": "Blind tee over the dominant sandhill; a second lower basin leads to a short climb into the green. Keep the existing left-side carry bunkers and right tea-tree.",
+      "confidence": "high"
+    },
+    {
+      "number": 5,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.1,
+          "y": -0.6
+        },
+        {
+          "t": 0.24,
+          "y": -1.6
+        },
+        {
+          "t": 0.43,
+          "y": -3.6
+        },
+        {
+          "t": 0.58,
+          "y": -4.7
+        },
+        {
+          "t": 0.69,
+          "y": -4.9
+        },
+        {
+          "t": 0.82,
+          "y": -3.6
+        },
+        {
+          "t": 0.89,
+          "y": -1.6
+        },
+        {
+          "t": 1,
+          "y": -0.5
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer",
+        "https://www.royalmelbourne.com.au/wp-content/uploads/2022/12/RoyalMelbourneGolfClub_West1-9_WilliamWatt-20.jpg"
+      ],
+      "notes": "A genuine tee-to-valley-to-green profile. The green rises on the far hill but need not be higher than this tee; front bank is the sharper final climb.",
+      "confidence": "high"
+    },
+    {
+      "number": 6,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.1,
+          "y": -1.5
+        },
+        {
+          "t": 0.25,
+          "y": -5.5
+        },
+        {
+          "t": 0.45,
+          "y": -9.5
+        },
+        {
+          "t": 0.66,
+          "y": -11.5
+        },
+        {
+          "t": 0.73,
+          "y": -11.8
+        },
+        {
+          "t": 0.89,
+          "y": -10.5
+        },
+        {
+          "t": 0.96,
+          "y": -8.4
+        },
+        {
+          "t": 0.987,
+          "y": -6.8
+        },
+        {
+          "t": 1,
+          "y": -7.0
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer"
+      ],
+      "notes": "Tee falls across the heath to a bottom near the dogleg, then the approach climbs. Ease the profile over the front of the green to allow its fall toward the back.",
+      "confidence": "high"
+    },
+    {
+      "number": 7,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.22,
+          "y": 1
+        },
+        {
+          "t": 0.36,
+          "y": 2
+        },
+        {
+          "t": 0.58,
+          "y": 3
+        },
+        {
+          "t": 0.93,
+          "y": 4
+        },
+        {
+          "t": 1,
+          "y": 4.3
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer"
+      ],
+      "notes": "Uphill par three, with the green running across the line of play and a deep right-side trap. The route controls describe rise only, not the long lateral putt.",
+      "confidence": "high"
+    },
+    {
+      "number": 8,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.12,
+          "y": -2.4
+        },
+        {
+          "t": 0.29,
+          "y": -4.4
+        },
+        {
+          "t": 0.4,
+          "y": -5.6
+        },
+        {
+          "t": 0.6,
+          "y": -6.0
+        },
+        {
+          "t": 0.74,
+          "y": -7.5
+        },
+        {
+          "t": 0.81,
+          "y": -8.7
+        },
+        {
+          "t": 0.88,
+          "y": -8.5
+        },
+        {
+          "t": 1,
+          "y": -8.0
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer"
+      ],
+      "notes": "Contour evidence shows the corridor losing height. Club description locates the small green, left heath islands and right/back sand but does not fix a detailed green grade.",
+      "confidence": "medium"
+    },
+    {
+      "number": 9,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.2,
+          "y": 1.3
+        },
+        {
+          "t": 0.37,
+          "y": 3.3
+        },
+        {
+          "t": 0.42,
+          "y": 3.5
+        },
+        {
+          "t": 0.53,
+          "y": 1.3
+        },
+        {
+          "t": 0.6,
+          "y": 0.1
+        },
+        {
+          "t": 0.68,
+          "y": 0.1
+        },
+        {
+          "t": 0.79,
+          "y": 1.4
+        },
+        {
+          "t": 0.89,
+          "y": 3.5
+        },
+        {
+          "t": 1,
+          "y": 5.9
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer"
+      ],
+      "notes": "Rise across the opening dune, reach a low stretch at mid-to-late route, then climb onto the next knoll. Leave the right-to-left green tilt as a local adjustment.",
+      "confidence": "high"
+    },
+    {
+      "number": 10,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.16,
+          "y": -3.2
+        },
+        {
+          "t": 0.29,
+          "y": -7.2
+        },
+        {
+          "t": 0.38,
+          "y": -9.2
+        },
+        {
+          "t": 0.44,
+          "y": -9.6
+        },
+        {
+          "t": 0.53,
+          "y": -8.3
+        },
+        {
+          "t": 0.68,
+          "y": -4.2
+        },
+        {
+          "t": 0.8,
+          "y": -2.7
+        },
+        {
+          "t": 0.9,
+          "y": -2.1
+        },
+        {
+          "t": 1,
+          "y": -1.4
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer",
+        "https://www.royalmelbourne.com.au/wp-content/uploads/2022/12/RoyalMelbourneGolfClub_West10-18_WilliamWatt-2.jpg"
+      ],
+      "notes": "Sharp drop below the tee, then recover up the hill adjacent to the large left bunker. The green is near the crest of the second hill, not necessarily above the launch tee.",
+      "confidence": "high"
+    },
+    {
+      "number": 11,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.18,
+          "y": -1.3
+        },
+        {
+          "t": 0.36,
+          "y": -3.3
+        },
+        {
+          "t": 0.52,
+          "y": -6.4
+        },
+        {
+          "t": 0.59,
+          "y": -7.5
+        },
+        {
+          "t": 0.66,
+          "y": -6.3
+        },
+        {
+          "t": 0.84,
+          "y": -5.8
+        },
+        {
+          "t": 0.95,
+          "y": -5.3
+        },
+        {
+          "t": 1,
+          "y": -4.8
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer",
+        "https://pgatourmedia.pgatourhq.com/static-assets/page/files/tours/2020/pgatour/presidentscup/eventMediaGuide/comm-231599-presidents-cup-media-guidelowresfinal.pdf#page=79"
+      ],
+      "notes": "Descend to the dogleg corner and regain some elevation into the green. Its strongest described contour is right-to-left, separate from the centerline rise.",
+      "confidence": "high"
+    },
+    {
+      "number": 12,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.14,
+          "y": 1
+        },
+        {
+          "t": 0.23,
+          "y": 2
+        },
+        {
+          "t": 0.38,
+          "y": 3
+        },
+        {
+          "t": 0.51,
+          "y": 3.6
+        },
+        {
+          "t": 0.65,
+          "y": 3
+        },
+        {
+          "t": 0.82,
+          "y": 2.5
+        },
+        {
+          "t": 0.93,
+          "y": 2.6
+        },
+        {
+          "t": 1,
+          "y": 3.2
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer",
+        "https://pgatourmedia.pgatourhq.com/static-assets/page/files/tours/2020/pgatour/presidentscup/eventMediaGuide/comm-231599-presidents-cup-media-guidelowresfinal.pdf#page=79"
+      ],
+      "notes": "Broad drive-section rise then an easing down and level approach. Fairway tilts away from the higher right edge; the front-left knob and cross bunker are local features.",
+      "confidence": "medium"
+    },
+    {
+      "number": 13,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.48,
+          "y": 0.1
+        },
+        {
+          "t": 0.7,
+          "y": 0.5
+        },
+        {
+          "t": 0.8,
+          "y": 1
+        },
+        {
+          "t": 0.9,
+          "y": 0.5
+        },
+        {
+          "t": 0.97,
+          "y": 0.8
+        },
+        {
+          "t": 1,
+          "y": 1.1
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer",
+        "https://www.royalmelbourne.com.au/wp-content/uploads/2022/12/Royal-Melbourne-West-13th-Aerial-William-Watt-1.jpg"
+      ],
+      "notes": "Sparse contours near the tee and approach; hold uncertain sections gently. Preserve the raised green middle and steep runoff behind as local, not a tall longitudinal hill.",
+      "confidence": "medium"
+    },
+    {
+      "number": 14,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.3,
+          "y": 0.5
+        },
+        {
+          "t": 0.62,
+          "y": 0.9
+        },
+        {
+          "t": 0.87,
+          "y": 1.5
+        },
+        {
+          "t": 0.95,
+          "y": 1.8
+        },
+        {
+          "t": 1,
+          "y": 1.7
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer"
+      ],
+      "notes": "Only two course-center contour crossings support a modest overall incline; the green falls away from front-right. No exact transverse slope or shape is inferred.",
+      "confidence": "low"
+    },
+    {
+      "number": 15,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.24,
+          "y": 0.1
+        },
+        {
+          "t": 0.43,
+          "y": -0.4
+        },
+        {
+          "t": 0.63,
+          "y": -0.9
+        },
+        {
+          "t": 0.76,
+          "y": -1.9
+        },
+        {
+          "t": 0.83,
+          "y": -2.6
+        },
+        {
+          "t": 0.89,
+          "y": -1.9
+        },
+        {
+          "t": 0.94,
+          "y": -0.9
+        },
+        {
+          "t": 0.98,
+          "y": 0.3
+        },
+        {
+          "t": 1,
+          "y": 0.8
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer"
+      ],
+      "notes": "Low cross-mound and bunker zone before a declining approach, then a short, steeper rise to the green. Leave the exact false-front face to local shaping.",
+      "confidence": "high"
+    },
+    {
+      "number": 16,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.16,
+          "y": -1.0
+        },
+        {
+          "t": 0.24,
+          "y": -2.0
+        },
+        {
+          "t": 0.35,
+          "y": -3.0
+        },
+        {
+          "t": 0.62,
+          "y": -3.5
+        },
+        {
+          "t": 0.83,
+          "y": -3.5
+        },
+        {
+          "t": 1,
+          "y": -3.4
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer"
+      ],
+      "notes": "Coarse contours show the downhill first half; near-green longitudinal data is sparse, so do not invent a dramatic final drop. Club warns about the small green and rear runoff.",
+      "confidence": "medium"
+    },
+    {
+      "number": 17,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.14,
+          "y": 0.9
+        },
+        {
+          "t": 0.31,
+          "y": 1.9
+        },
+        {
+          "t": 0.45,
+          "y": 2.9
+        },
+        {
+          "t": 0.51,
+          "y": 3.4
+        },
+        {
+          "t": 0.59,
+          "y": 2.9
+        },
+        {
+          "t": 0.68,
+          "y": 1.9
+        },
+        {
+          "t": 0.74,
+          "y": 0.9
+        },
+        {
+          "t": 0.82,
+          "y": 0.4
+        },
+        {
+          "t": 0.92,
+          "y": 0.9
+        },
+        {
+          "t": 1,
+          "y": 2.0
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer",
+        "https://pgatourmedia.pgatourhq.com/static-assets/page/files/tours/2020/pgatour/presidentscup/eventMediaGuide/comm-231599-presidents-cup-media-guidelowresfinal.pdf#page=79"
+      ],
+      "notes": "A raised drive section leads down across the approach valley and back up onto the putting surface. Keep the entry open to a running shot.",
+      "confidence": "high"
+    },
+    {
+      "number": 18,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.12,
+          "y": -0.3
+        },
+        {
+          "t": 0.16,
+          "y": -2.3
+        },
+        {
+          "t": 0.2,
+          "y": -2.9
+        },
+        {
+          "t": 0.26,
+          "y": -1.8
+        },
+        {
+          "t": 0.34,
+          "y": 0.7
+        },
+        {
+          "t": 0.39,
+          "y": 2.8
+        },
+        {
+          "t": 0.5,
+          "y": 3.4
+        },
+        {
+          "t": 0.62,
+          "y": 2.7
+        },
+        {
+          "t": 0.73,
+          "y": 0.7
+        },
+        {
+          "t": 0.88,
+          "y": 0.1
+        },
+        {
+          "t": 1,
+          "y": 1.3
+        }
+      ],
+      "evidence": [
+        "https://www.royalmelbourne.com.au/courses/the-west-course/",
+        "https://discover.data.vic.gov.au/dataset/vicmap-elevation-rest-api",
+        "https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Elevation_METRO_1_to_5_metre/FeatureServer",
+        "https://pgatourmedia.pgatourhq.com/static-assets/page/files/tours/2020/pgatour/presidentscup/eventMediaGuide/comm-231599-presidents-cup-media-guidelowresfinal.pdf#page=79",
+        "https://www.royalmelbourne.com.au/wp-content/uploads/2024/04/Contours_RMWest_March24-15.jpg"
+      ],
+      "notes": "Early hollow, blind crest, then a fall into the approach. The steep fairway cross-slope and opposite green tilt are different local features; do not model both as a single tilted plane.",
+      "confidence": "high"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import {randomBytes,randomInt} from 'node:crypto';
-import {holes,selectHole} from '../course.mjs';
+import {readFile} from 'node:fs/promises';
+import {OLD_COURSE_ID,courseEntry,currentCourse,currentHole,getCourse,loadCourse,selectHole} from '../course.mjs';
 import {limitTarget,maxCarry,simulate,validBuild} from '../golf.mjs';
 import {clubById,starterClubs} from '../equipment.mjs';
 import {ROUND_OPTIONS} from '../round.mjs';
@@ -19,6 +20,38 @@ export class GameError extends Error {
 }
 const fail=(status,code,message)=>{throw new GameError(status,code,message);};
 const invalid=(message='Invalid request.')=>fail(400,'invalid_request',message);
+const defaultCourse=getCourse(OLD_COURSE_ID);
+
+function courseUnavailable(){fail(409,'course_unavailable','This course is not available in multiplayer.');}
+function cleanCourseId(value){
+ if(value===undefined)return OLD_COURSE_ID;
+ if(typeof value!=='string'||value.length>48||!courseEntry(value))invalid('Choose a known course.');
+ return value;
+}
+const unavailableFile={ok:false,status:404};
+async function readCourseFile(url){
+ // The registry supplies a URL to a bundled asset in the fixed courses
+ // directory. A lobby never provides a path or URL.
+ const path=typeof url==='object'&&url?.href;
+ const prefix=new URL('../courses/',import.meta.url).href;
+ if(typeof path!=='string'||!path.startsWith(prefix)||!/^[-a-z0-9]+\.(?:geo|height|relief)\.json$/.test(path.slice(prefix.length)))
+   throw new TypeError('Expected a bundled course data file.');
+ try{
+  const bytes=await readFile(url,'utf8');
+  return {ok:true,json:async()=>JSON.parse(bytes)};
+ }catch(error){if(error?.code==='ENOENT')return unavailableFile;throw error;}
+}
+const roomHole=room=>room.course.holes[room.hole-1];
+function inRoomHole(room,operation){
+ // The simulator uses module-scoped terrain. Select and restore synchronously
+ // so HTTP concurrency and timer-driven advancement cannot share a hole.
+ const beforeId=currentCourse.id,beforeNumber=currentHole.number;
+ const changed=beforeId!==room.course.id||beforeNumber!==room.hole;
+ if(changed)selectHole(room.hole,room.course.id);
+ try{return operation();}
+ finally{if(changed)selectHole(beforeNumber,beforeId);}
+}
+
 
 const starterIds=starterClubs.map(c=>c.id);
 function cleanBag(value){
@@ -60,19 +93,19 @@ function cleanIntent(value,bag){
 }
 const sameIntent=(a,b)=>a.turn===b.turn&&a.club===b.club&&a.target.every((x,i)=>x===b.target[i])&&a.curve===b.curve&&a.spin===b.spin&&a.pace===b.pace;
 
-export function createGame({clock=Date.now,maxRooms=80}={}){
+export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
  const rooms=new Map();
  function weather(room,now){
-   const h=holes[room.hole-1];
+   const h=roomHole(room);
    return windOnHole(weatherAt(room.seed,Math.max(0,now-(room.startedAt??now))/1000),h.bearing);
  }
  function bump(room){room.revision++;}
  function updateDeadline(room,deadline){room.deadline=deadline;bump(room);}
  const active=room=>room.players.filter(p=>p.active);
  function state(room,now){
-   const h=holes[room.hole-1];
+   const h=roomHole(room);
    return {
-     code:room.code,phase:room.phase,hostId:room.hostId,length:room.length,hole:room.hole,turn:room.turn,
+     code:room.code,courseId:room.course.id,phase:room.phase,hostId:room.hostId,length:room.length,hole:room.hole,turn:room.turn,
      revision:room.revision,par:h.par,meters:h.length,weather:room.weather,deadline:room.deadline,
      canStart:room.phase==='lobby'&&active(room).length>=2,finishedReason:room.finishedReason,
      players:room.players.map(({id,name,parts,skills,bag,ball,strokes,done,score,active,lastSeen,holeReason})=>({
@@ -100,18 +133,16 @@ export function createGame({clock=Date.now,maxRooms=80}={}){
      if(room.hole===room.length){settle(room,'round_complete',now);return;}
      room.hole++;
      for(const p of remaining){
-       p.ball=holes[room.hole-1].tee.slice();p.strokes=0;p.done=false;p.holeReason=null;
+       p.ball=roomHole(room).tee.slice();p.strokes=0;p.done=false;p.holeReason=null;
      }
    }
    openTurn(room,now);
  }
  function resolve(room,now){
-   // The course module selects a hole globally; no awaits are allowed between
-   // selection and these simulations. HTTP then serializes outcomes for replay.
-   selectHole(room.hole);
-   const payload=[];
-   const cap=holes[room.hole-1].par+8;
-   for(const p of active(room)){
+   const cap=roomHole(room).par+8;
+   const payload=inRoomHole(room,()=>{
+    const result=[];
+    for(const p of active(room)){
      const shot=room.pending.get(p.id);
      if(!shot||p.done)continue;
      const {club,target,curve,spin,pace}=shot;
@@ -120,9 +151,11 @@ export function createGame({clock=Date.now,maxRooms=80}={}){
      const penalty=out.result==='water'||out.result==='out';
      const strokes=Math.min(cap,p.strokes+1+Number(penalty));
      const done=out.result==='holed'||strokes>=cap;
-     payload.push({playerId:p.id,from,target,club,clubId,curve,spin,pace,seed,weather:room.weather,
+     result.push({playerId:p.id,from,target,club,clubId,curve,spin,pace,seed,weather:room.weather,
        end:out.end,result:out.result,landing:out.landing,strokes,done,penalty,frameCount:out.frames.length});
-   }
+    }
+    return result;
+   });
    for(const shot of payload){
      const p=room.players.find(v=>v.id===shot.playerId);
      p.ball=shot.end;p.strokes=shot.strokes;p.done=shot.done;
@@ -192,7 +225,7 @@ export function createGame({clock=Date.now,maxRooms=80}={}){
    if(active(room).some(p=>p.name.toLocaleLowerCase('en-US')===profile.name.toLocaleLowerCase('en-US')))
      fail(409,'name_taken','That player name is already in this lobby.');
    const token=randomBytes(24).toString('base64url');
-   const p={...profile,id:randomBytes(8).toString('hex'),token,ball:holes[0].tee.slice(),
+   const p={...profile,id:randomBytes(8).toString('hex'),token,ball:roomHole(room).tee.slice(),
      lastSeen:now,active:true,done:false,strokes:0,score:[],holeReason:null,lastSubmission:null,lastReady:0};
    room.players.push(p);room.tokens.set(token,p);room.lastAction=now;bump(room);
    if(!room.hostId)room.hostId=p.id;
@@ -203,13 +236,25 @@ export function createGame({clock=Date.now,maxRooms=80}={}){
      if(expired(room,now))rooms.delete(code);else refresh(room,now);
    }
  }
- function create(value){
-   const now=clock(),profile=cleanPlayer(value.player);
-   if(!ROUND_OPTIONS.includes(value.length))invalid('Choose a 6-, 9-, 12- or 18-hole round.');
+ function checkCapacity(now){
    if(rooms.size>=maxRooms){prune(now);if(rooms.size>=maxRooms)fail(503,'room_capacity','The multiplayer server is busy. Try again shortly.');}
+ }
+ async function create(value){
+   const profile=cleanPlayer(value.player),id=cleanCourseId(value.courseId);
+   if(!ROUND_OPTIONS.includes(value.length))invalid('Choose a 6-, 9-, 12- or 18-hole round.');
+   if(id!==OLD_COURSE_ID&&allowDraft!==true&&courseEntry(id)?.status!=='published')courseUnavailable();
+   checkCapacity(clock());
+   let course=defaultCourse;
+   if(id!==OLD_COURSE_ID){
+     try{course=await loadCourse(id,{allowDraft,fetchFile:readCourseFile});}
+     catch{courseUnavailable();}
+   }
+   if(!course||course.holes.length<value.length)courseUnavailable();
+   // Other rooms may be created while draft assets are loading.
+   const now=clock();checkCapacity(now);
    let code;
    do{code=Array.from({length:6},()=>CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');}while(rooms.has(code));
-   const room={code,seed:randomInt(1,1_000_000),length:value.length,phase:'lobby',hole:1,turn:0,
+   const room={code,course,seed:randomInt(1,1_000_000),length:value.length,phase:'lobby',hole:1,turn:0,
      hostId:null,revision:0,players:[],shots:[],pending:new Map(),ready:new Set(),tokens:new Map(),
      startedAt:null,closedAt:null,createdAt:now,lastAction:now,deadline:null,finishedReason:null};
    room.weather=weather(room,now);
@@ -219,6 +264,8 @@ export function createGame({clock=Date.now,maxRooms=80}={}){
    const now=clock(),profile=cleanPlayer(value.player),room=find(value.code,now);
    refresh(room,now);
    if(room.phase!=='lobby')fail(409,'room_started','This round has already started or ended.');
+   if(room.course.id!==OLD_COURSE_ID&&value.supportsCourses!==true)
+      fail(409,'course_client_required','Use a course-enabled game client for this lobby.');
    if(room.players.length>=ROOM_SIZE)fail(409,'room_full','This lobby is full.');
    return newPlayer(profile,room,now);
  }
@@ -243,9 +290,8 @@ export function createGame({clock=Date.now,maxRooms=80}={}){
      if(p.lastSubmission&&sameIntent(p.lastSubmission,intent))break;
      if(room.phase!=='planning'||intent.turn!==room.turn||p.done)turnError();
      if(room.pending.has(p.id))fail(409,'shot_locked','Your shot is already locked for this turn.');
-     selectHole(room.hole);
      const selected=clubById(p.bag[intent.club]);
-     const radius=maxCarry(p.ball,selected,p.skills,room.weather,intent.curve);
+     const radius=inRoomHole(room,()=>maxCarry(p.ball,selected,p.skills,room.weather,intent.curve));
      const target=limitTarget(p.ball,intent.target,radius);
      if(Math.hypot(target[0]-p.ball[0],target[1]-p.ball[1])<(selected.loft?.38:.018))invalid('Pick an aim point farther from your ball.');
      room.pending.set(p.id,{...intent,target});p.lastSubmission=intent;room.lastAction=now;bump(room);advance(room,now);break;

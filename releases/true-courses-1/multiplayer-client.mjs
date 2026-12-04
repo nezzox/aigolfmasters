@@ -1,0 +1,106 @@
+const SESSION_KEY='agm.multiplayer.v2';
+const LEGACY_API='https://85.121.124.60/ai-golf-v2';
+export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v3';
+const protocol='2';
+
+export function multiplayerEndpoint(location){
+ // A local port is only honored on the loopback development page.
+ const local=['localhost','127.0.0.1'].includes(location.hostname);
+ const port=new URLSearchParams(location.search).get('mpPort');
+ return local&&/^\d{2,5}$/.test(port??'')&&Number(port)<=65535
+  ?'http://'+location.hostname+':'+Number(port):GOLF_MULTIPLAYER_API;
+}
+
+export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,legacyBase=base===GOLF_MULTIPLAYER_API&&base!==LEGACY_API?LEGACY_API:null,fetcher=globalThis.fetch,onState=()=>{},onStatus=()=>{}}={}){
+ let session=null,timer=null,last=null,generation=0,retries=0;
+ function stored(){
+  try{
+   const s=JSON.parse(storage?.getItem(SESSION_KEY));
+   if(!s||typeof s.code!=='string'||typeof s.token!=='string'||typeof s.playerId!=='string')return null;
+   // Initial builds saved the seat without a service marker. A refreshed
+   // client can still send that seat only to its original service.
+   return {...s,legacy:!!legacyBase&&s.legacy!==false};
+  }catch{return null;}
+ }
+ function cache(){
+  try{if(session)storage?.setItem(SESSION_KEY,JSON.stringify(session));else storage?.removeItem(SESSION_KEY);}catch{}
+ }
+ function signedOut(){
+  generation++;clearTimeout(timer);session=null;last=null;retries=0;cache();
+ }
+ function apply(state){
+  if(!state||!Array.isArray(state.players)||!Number.isInteger(state.revision))throw Error('The server returned an invalid lobby response.');
+  if(last&&state.revision<last.revision)return;
+  const changed=!last||last.revision!==state.revision;
+  last=state;
+  if(changed)onState(state,session.playerId);
+ }
+ async function request(path,body,credentials,useLegacy=credentials?.legacy){
+  const res=await fetcher((useLegacy&&legacyBase?legacyBase:base)+path,{
+   method:body?'POST':'GET',cache:'no-store',credentials:'omit',
+   headers:{...(body?{'Content-Type':'application/json'}:{}),...(credentials?{Authorization:'Bearer '+credentials.token}:{})},
+   body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(6500)
+  });
+  const reply=await res.json().catch(()=>({}));
+  if(!res.ok){
+   const err=Error(typeof reply.message==='string'?reply.message:typeof reply.error==='string'?reply.error:'Multiplayer request failed.');
+   err.status=res.status;err.code=reply.errorCode;throw err;
+  }
+  if(res.headers.get('X-AGM-Protocol')!==protocol)throw Error('Multiplayer version mismatch. Reload the game and try again.');
+  return reply;
+ }
+ async function poll(epoch){
+  if(!session||epoch!==generation)return;
+  try{
+   const r=await request('/api/state?code='+encodeURIComponent(session.code),null,session);
+   if(epoch!==generation)return;
+   retries=0;onStatus('',true);apply(r.state);
+  }catch(e){
+   if(epoch!==generation)return;
+   if([401,403,404,410].includes(e.status)){
+    signedOut();onState(null,null);onStatus('That lobby has ended or your slot expired.',false);return;
+   }
+   retries++;onStatus('Connection interrupted. Reconnecting…',false);
+  }finally{
+   if(epoch===generation&&session)timer=setTimeout(()=>poll(epoch),Math.min(5000,1050*(retries+1)));
+  }
+ }
+ async function open(path,body){
+  if(session)throw Error('Leave the current lobby first.');
+  let result,legacy=false;
+  try{result=await request(path,body);}
+  catch(err){
+   if(!legacyBase||path!=='/api/join'||err.status!==404||err.code!=='room_not_found')throw err;
+   result=await request(path,body,undefined,true);legacy=true;
+  }
+  session={code:result.code,token:result.token,playerId:result.playerId,legacy};
+  if(!session.code||!session.token||!session.playerId){session=null;throw Error('The server did not create a player slot.');}
+  const epoch=++generation;cache();onStatus('',true);apply(result.state);
+  timer=setTimeout(()=>poll(epoch),900);
+  return result.state;
+ }
+ async function send(action,details={}){
+  if(!session)throw Error('You are not in a lobby.');
+  const epoch=generation;
+  const r=await request('/api/command',{...details,action,code:session.code},session);
+  if(epoch!==generation)return;
+  if(r.state)apply(r.state);
+ }
+ return {
+  create:(player,length,courseId)=>open('/api/create',{player,length,courseId}),
+  join:(code,player)=>open('/api/join',{code,player,supportsCourses:true}),
+  send,
+  resume(){
+   if(session)return true;
+   session=stored();if(!session)return false;
+   void poll(++generation);return true;
+  },
+  async leave(){
+   try{if(session)await send('leave');}
+   finally{signedOut();onState(null,null);}
+  },
+  get connected(){return Boolean(session);},
+  get legacy(){return Boolean(session?.legacy);},
+  get seat(){return session?.playerId??null;},
+ };
+}

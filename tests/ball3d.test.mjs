@@ -21,10 +21,14 @@ test('golf ball is a closed outward-facing sphere with multiple latitude bands',
  assert([...edges.values()].every(n=>n===2));
 });
 
-test('readability scale is bounded and does not change the shot data',()=>{
- assert.equal(visibleBallRadius(100,'plan'),.048);
- assert(visibleBallRadius(6,'flight')<visibleBallRadius(10,'flight'));
- assert.equal(visibleBallRadius(100,'flight'),.075);
+test('legacy renderer calls keep the same regulation radius in every phase and lie',()=>{
+ for(const phase of ['plan','swing','flight','waiting']){
+  for(const distance of [.5,6,40,Infinity]){
+   for(const toCup of [.03,1.3,2.4,8,340]){
+    assert.equal(visibleBallRadius(distance,phase,toCup)*2,.0427);
+   }
+  }
+ }
 });
 
 test('putt paint rolls forward, stays unit length and freezes at rest',()=>{

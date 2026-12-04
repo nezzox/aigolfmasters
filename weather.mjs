@@ -18,8 +18,10 @@ export function weatherAt(seed,seconds){
 export function windRead({side,tail}){
  const speed=Math.hypot(side,tail);
  const angle=(Math.atan2(side,tail)+TAU)%TAU;
- const arrow=['↑','↗','→','↘','↓','↙','←','↖'][Math.round(angle/TAU*8)%8];
- return {speed,arrow};
+ const sector=Math.round(angle/TAU*8)%8;
+ const arrow=['↑','↗','→','↘','↓','↙','←','↖'][sector];
+ const direction=['top','top right','right','bottom right','bottom','bottom left','left','top left'][sector];
+ return {speed,arrow,direction,angle:angle*180/Math.PI};
 }
 
 // Rotate geographic east/north into a hole's local right/forward axes.

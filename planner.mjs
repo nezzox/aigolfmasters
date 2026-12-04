@@ -1,6 +1,8 @@
-import {surface,height,burnZ,tee,pin,bounds,currentHole} from './course.mjs';
+import {surface,height,burnZ,tee,pin,bounds,currentHole,OLD_COURSE_ID} from './course.mjs';
 import {dykeBunkers,dryStoneEdge} from './hole-two.mjs';
 import {pathPoint} from './golf.mjs';
+import {greenElevationRange,greenShade,greenPalette,drawGreenContours} from './green-relief.mjs';
+const isGreen=(x,z)=>surface(x,z)==='green';
 const ink={out:'#e0d9bd',heavy:'#c5c6a4',rough:'#cfceb0',fairway:'#daddb9',green:'#c6d3a8',tee:'#c0caa1',water:'#92b0aa',sand:'#c09f72',gravel:'#afa891'};
 const random=n=>{const x=Math.sin(n*12.9898)*43758.5453;return x-Math.floor(x);};
 export function cupMarkerPosition(x,y,w,h){
@@ -9,19 +11,43 @@ export function cupMarkerPosition(x,y,w,h){
  const t=Math.min((cx-inset)/Math.abs(dx),(cy-inset)/Math.abs(dy));
  return {x:cx+dx*t,y:cy+dy*t,off:true,angle:Math.atan2(dy,dx)};
 }
+// A drag keeps the same world point under the pointer. The map's screen Y
+// axis is the inverse of its course-forward Z axis at every zoom level.
+export function panMapCentre(centre,dx,dy,scale,limits){
+ const [x0,x1,z0,z1]=limits;
+ return [Math.max(x0,Math.min(x1,centre[0]-dx/scale)),
+         Math.max(z0,Math.min(z1,centre[1]+dy/scale))];
+}
+export function zoomMapCentre(centre,focus,oldZoom,newZoom){
+ const ratio=oldZoom/newZoom;
+ return focus.map((v,i)=>v+(centre[i]-v)*ratio);
+}
+function offMapMarker(ctx,m,w,h,label){
+ ctx.save();
+ ctx.translate(m.x,m.y);
+ ctx.save();ctx.rotate(m.angle);
+ ctx.fillStyle='#192e36';ctx.strokeStyle='#fbf6df';ctx.lineWidth=1.5;
+ ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-2,-5.7);ctx.lineTo(-2,5.7);ctx.closePath();ctx.fill();ctx.stroke();
+ ctx.restore();
+ ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ const tw=Math.ceil(ctx.measureText(label).width)+10;
+ const bx=Math.min(w-m.x-tw-3,Math.max(3-m.x,-tw/2)),by=m.y<33?12:-22;
+ ctx.fillStyle='#192e36';ctx.fillRect(bx,by,tw,13);
+ ctx.fillStyle='#fff9e8';ctx.fillText(label,bx+tw/2,by+6.7);ctx.restore();
+}
 export function planner(canvas){
  const ctx=canvas.getContext('2d'),base=document.createElement('canvas'),paper=base.getContext('2d');
- let tx=p=>p,inverse=p=>p,key='',scale=1;
+ let tx=p=>p,inverse=p=>p,key='',scale=1,reliefKey='',relief;
  const screen=e=>{
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
- function draw({from,target,max,curve,shot,actual,enabled,hasAim=true,green=false,putting=false,zoomLevel=1,centre=null}){
-   const w=canvas.width,h=canvas.height,dyke=currentHole.number===2,burn=currentHole.number===1;
+ function draw({from,target,max,curve,shot,actual,enabled,hasAim=true,green=false,putting=false,zoomLevel=1,centre=null,panning=false}){
+   const w=canvas.width,h=canvas.height,old=currentHole.courseId===OLD_COURSE_ID,dyke=old&&currentHole.number===2,burn=old&&currentHole.number===1;
    const [x0,x1,z0,z1]=bounds;
    const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||green;
    const zoom=green?Math.max(.92,dist*1.08+.55):near?Math.max(14,dist*1.15):0;
    const xMid=centre?.[0]??(near?(from[0]+pin[0])/2:burn||dyke?6:(x0+x1)/2),zMid=centre?.[1]??(near?(from[1]+pin[1])/2:dyke?219:burn?181:(z0+z1)/2);
-   const zoomKey=[currentHole.number,w,h,zoom,zoomLevel,xMid,zMid,green].join(',');
+   const zoomKey=[currentHole.courseId,currentHole.number,w,h,zoom,zoomLevel,xMid,zMid,green,panning].join(',');
    if(zoomKey!==key){
     key=zoomKey;
     scale=zoomLevel*(green?Math.min(h-40,w-34)/(zoom*2):zoom?(h-54)/(zoom*2):Math.min((h-45)/(dyke?465:burn?377:z1-z0),(w-32)/(burn||dyke?195:x1-x0)));
@@ -29,13 +55,20 @@ export function planner(canvas){
     inverse=([x,y])=>[xMid+(x-w/2)/scale,zMid-(y-h/2)/scale];
     base.width=w;base.height=h;
     paper.fillStyle='#eee8cf';paper.fillRect(0,0,w,h);
-    const step=2;
+    const step=panning?4:2;
+    const reliefID=green?[currentHole.courseId,currentHole.number,...from].join(','):'';
+    if(reliefKey!==reliefID){
+      reliefKey=reliefID;
+      const centre=pin.map((v,i)=>(v+from[i])*.5),radius=Math.max(1.05,Math.min(45,dist*1.10+.55));
+      relief=green?greenElevationRange(pin,height,isGreen,{centre,radius}):null;
+    }
     for(let j=0;j<h;j+=step)for(let i=0;i<w;i+=step){
       const [x,z]=inverse([i,j]),s=surface(x,z);
       if(!zoom&&(burn||dyke?(z<-13||z>(dyke?452:382)||Math.abs(x)>95):(z<z0||z>z1||x<x0||x>x1)))continue;
-      paper.globalAlpha=.72+.23*random(i*231+j);
-      paper.fillStyle=ink[s];paper.fillRect(i,j,step,step);
-      if(j%8===0&&i%10===0){
+      const shaded=relief&&s==='green';
+      paper.globalAlpha=shaded?1:.72+.23*random(i*231+j);
+      paper.fillStyle=shaded?greenPalette[greenShade(height(x,z),relief)]:ink[s];paper.fillRect(i,j,step,step);
+      if(!shaded&&!panning&&j%8===0&&i%10===0){
         paper.strokeStyle=s==='water'?'#557f7d':'#5f714c';paper.globalAlpha=.08+.21*random(i+j*w);
         const slope=height(x+.5,z)-height(x,z+.5);
         paper.beginPath();paper.moveTo(i,j);paper.lineTo(i+3+random(j)*(s==='fairway'?4:2),j-2+slope*14);paper.stroke();
@@ -56,22 +89,7 @@ export function planner(canvas){
       paper.globalAlpha=n%7===0?.12:.04;paper.fillStyle=n%2?'#77755c':'#fdf7df';paper.fillRect(i,j,n%4+1,1);
     }
     paper.globalAlpha=1;
-    if(green){
-     // The arrows show the local downhill vector, not a predicted putt line.
-     for(let j=25;j<h-23;j+=36)for(let i=24;i<w-19;i+=36){
-      const [x,z]=inverse([i,j]),g=.45;
-      if(surface(x,z)!=='green')continue;
-      const dx=height(x-g,z)-height(x+g,z),dy=height(x,z+g)-height(x,z-g);
-      const slope=Math.hypot(dx,dy)/(2*g);
-      if(slope<.002)continue;
-      const ang=Math.atan2(dy,dx),len=Math.min(19,7+slope*190);
-      paper.save();paper.translate(i,j);paper.rotate(ang);
-      paper.strokeStyle='#435d46';paper.globalAlpha=.5+Math.min(.3,slope*3);paper.lineWidth=1.1;
-      paper.beginPath();paper.moveTo(-len*.48,0);paper.lineTo(len*.52,0);
-      paper.lineTo(len*.52-4,2.7);paper.moveTo(len*.52,0);paper.lineTo(len*.52-4,-2.7);paper.stroke();
-      paper.restore();
-     }
-    }
+    if(relief)drawGreenContours(paper,w,h,inverse,height,isGreen,relief,panning);
     const label=(s,p,dX=0,dY=0,col='#4c6052')=>{let [x,y]=tx(p);paper.fillStyle=col;paper.font='italic 13px Georgia';paper.textAlign='left';paper.fillText(s,x+dX,y+dY);};
     if(dyke){
      if(!zoom){
@@ -82,6 +100,12 @@ export function planner(canvas){
     }else if(burn){
      label('Swilcan Burn',[16,burnZ(16)],8,-8,'#315d61');
      if(!zoom){label('Burn',[23,353],9,-9);label('Shared fairway',[-2,175],-3,3);label('First tee',tee,11,0);label('Rough',[-46,232],-8,0);}
+    }
+    if(!old&&!zoom&&currentHole.route?.length){
+     paper.strokeStyle='#4f685040';paper.lineWidth=1.1;paper.setLineDash([6,5]);
+     paper.beginPath();
+     currentHole.route.forEach((point,i)=>i===0?paper.moveTo(...tx(point)):paper.lineTo(...tx(point)));
+     paper.stroke();paper.setLineDash([]);
     }
     if(!burn&&!dyke&&!zoom){
      for(const [name,x,z] of currentHole.landmarks??[]){
@@ -102,8 +126,11 @@ export function planner(canvas){
    const flag=tx(pin);
    if(!green){
      const m=cupMarkerPosition(...flag,w,h);
-     ctx.strokeStyle='#722f29';ctx.fillStyle='#a04f34';ctx.lineWidth=1.1;ctx.beginPath();ctx.moveTo(m.x,m.y+3);ctx.lineTo(m.x,m.y-11);ctx.lineTo(m.x+9,m.y-8);ctx.lineTo(m.x,m.y-5);ctx.stroke();ctx.fill();
-     if(m.off){ctx.fillStyle='#192e36';ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText('PIN',m.x,m.y+5);}
+     if(m.off)offMapMarker(ctx,m,w,h,'PIN OFF MAP');
+     else{
+       ctx.strokeStyle='#722f29';ctx.fillStyle='#a04f34';ctx.lineWidth=1.1;
+       ctx.beginPath();ctx.moveTo(m.x,m.y+3);ctx.lineTo(m.x,m.y-11);ctx.lineTo(m.x+9,m.y-8);ctx.lineTo(m.x,m.y-5);ctx.stroke();ctx.fill();
+     }
    }
    if(enabled){
      if(!green){ctx.beginPath();ctx.arc(...tx(from),max*scale,0,Math.PI*2);ctx.strokeStyle='#778669';ctx.lineWidth=1;ctx.setLineDash([3,5]);ctx.stroke();ctx.setLineDash([]);}
@@ -132,21 +159,17 @@ export function planner(canvas){
    }
    if(green){
      const m=cupMarkerPosition(...flag,w,h);
-     ctx.save();ctx.translate(m.x,m.y);
-     if(m.off){
-       ctx.save();ctx.rotate(m.angle);
-       ctx.fillStyle='#192e36';ctx.strokeStyle='#fbf6df';ctx.lineWidth=1.5;
-       ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-2,-5.7);ctx.lineTo(-2,5.7);ctx.closePath();ctx.fill();ctx.stroke();
-       ctx.restore();
-     }else{
+     if(m.off)offMapMarker(ctx,m,w,h,'CUP OFF MAP');
+     else{
+       ctx.save();ctx.translate(m.x,m.y);
        ctx.beginPath();ctx.arc(0,0,6.8,0,Math.PI*2);ctx.strokeStyle='#fbf6df';ctx.lineWidth=3.5;ctx.stroke();
        ctx.strokeStyle='#192e36';ctx.lineWidth=1.6;ctx.stroke();
+       const hoverY=m.y<33?12:-22;
+       const bx=Math.min(w-m.x-34,Math.max(3-m.x,-14)),by=hoverY;
+       ctx.fillStyle='#192e36';ctx.fillRect(bx,by,31,13);
+       ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+       ctx.fillStyle='#fff9e8';ctx.fillText('CUP',bx+15.5,by+6.7);ctx.restore();
      }
-     const hoverY=m.y<33?12:-22;
-     const bx=Math.min(w-m.x-34,Math.max(3-m.x,-14)),by=hoverY;
-     ctx.fillStyle='#192e36';ctx.fillRect(bx,by,31,13);
-     ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
-     ctx.fillStyle='#fff9e8';ctx.fillText('CUP',bx+15.5,by+6.7);ctx.restore();
    }
    dot(actual||from,4.8,'#fdf1da','#243e2e');
  }

@@ -1,5 +1,25 @@
 import {recordings} from './audio-samples.mjs';
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+// These timings are normalized to the corresponding robot rig phase, not
+// wall-clock audio timers, so skipped/background frames cannot stack cues.
+const motionCues={
+ pickup:[[.10,'step',-.38,.76],[.24,'step',.36,.70],[.37,'reach',-.26,.92],
+         [.47,'grip',-.27,.93],[.57,'lift',-.18,1],[.71,'step',.28,.72],
+         [.81,'step',-.23,.62],[.90,'settle',.20,.69]],
+ full:[[.09,'reach',.22,.74],[.37,'lift',-.19,.90],[.54,'drive',.13,1],
+       [.74,'settle',-.20,.74]],
+ putt:[[.16,'reach',-.13,.34],[.51,'drive',.12,.34],[.79,'settle',-.08,.30]],
+};
+export function robotMotionCues(phase,previous,current){
+ if(!Object.hasOwn(motionCues,phase)||!Number.isFinite(previous)||!Number.isFinite(current)||current<=previous)return [];
+ return motionCues[phase].filter(([at])=>at>previous&&at<=current&&current-at<.16)
+   .map(([,kind,pan,strength])=>({kind,pan,strength}));
+}
+const servoVoice={
+ step:[.105,147,223,171,.050],reach:[.222,240,433,206,.055],
+ grip:[.080,381,280,150,.052],lift:[.245,196,490,300,.058],
+ drive:[.227,274,613,242,.063],settle:[.170,276,371,125,.051],
+};
 export function createGolfAudio(){
  let ctx,master,fx,amb,wetLoop,windSource,windGain,muted=false,loading;
  let weatherState={side:0,tail:0,wet:0};
@@ -101,19 +121,41 @@ export function createGolfAudio(){
    if(!sample('cup',.71)) for(let i=0;i<3;i++)tone({freq:790-i*105,end:200,vol:.15/(i+1),delay:i*.051});
   }else if(s==='water'){
    if(!sample('splash',.62*(.45+.55*v)))burst({vol:.33,time:.56,freq:1700,q:.43,attack:.032});
+  }else if(s==='tree'){
+   burst({vol:.36*v,time:.070,freq:680,q:1.55,attack:.004});
+   tone({vol:.12*v,time:.085,freq:258,end:91,type:'triangle'});
   }else{
    const soft=s==='rough'||s==='heavy'||s==='sand',green=s==='green';
    burst({vol:(soft?.28:green?.13:.24)*v,time:soft?.22:.11,freq:soft?440:green?1080:810,q:.82});
    if(!soft)tone({vol:.065*v,time:.073,freq:185,end:62});
   }
  }
+ function robotMotion({kind,pan=0,strength=1}={}){
+  if(!ctx||ctx.state!=='running'||muted||!Object.hasOwn(servoVoice,kind))return;
+  const [time,startFreq,peakFreq,endFreq,level]=servoVoice[kind],start=ctx.currentTime;
+  const q=clamp(strength,.15,1),release=start+time,turn=start+time*.38;
+  const stereo=ctx.createStereoPanner?.();
+  if(stereo){stereo.pan.value=clamp(pan,-.48,.48);stereo.connect(fx);}
+  const g=gainBus(.001,stereo??fx);
+  const primary=ctx.createOscillator(),gear=ctx.createOscillator(),gearLevel=gainBus(.20,g);
+  primary.type='triangle';gear.type='sine';
+  for(const [osc,multiple,dest] of [[primary,1,g],[gear,2.38,gearLevel]]){
+   osc.frequency.setValueAtTime(startFreq*multiple,start);
+   osc.frequency.exponentialRampToValueAtTime(peakFreq*multiple,turn);
+   osc.frequency.exponentialRampToValueAtTime(endFreq*multiple,release);
+   osc.connect(dest);osc.start(start);osc.stop(release+.015);
+  }
+  g.gain.setValueAtTime(.001,start);
+  g.gain.exponentialRampToValueAtTime(Math.max(.002,level*q),start+.014);
+  g.gain.exponentialRampToValueAtTime(.001,release);
+  gear.onended=()=>{primary.disconnect();gear.disconnect();gearLevel.disconnect();g.disconnect();stereo?.disconnect();};
+  if(kind==='grip'||kind==='step')burst({vol:.023*q,time:.046,freq:kind==='grip'?1450:490,q:kind==='grip'?1.4:.82});
+ }
  function cue(name){
-  if(name==='servo'){
-   tone({vol:.027,time:.32,freq:191,end:115,type:'triangle'});
-   burst({vol:.042,time:.45,freq:830,q:.55,attack:.05});
-  }else if(name==='whoosh'){
+  if(name==='whoosh'){
    if(!sample('swoosh',.27))burst({vol:.31,time:.24,freq:1030,q:.5,attack:.08});
   }
  }
- return {unlock,mute,weather,shot,impact,cue};
+
+ return {unlock,mute,weather,shot,impact,cue,robotMotion};
 }

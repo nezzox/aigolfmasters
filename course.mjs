@@ -1,20 +1,39 @@
 import {measuredHeight} from './course-elevation.mjs';
 import {dykeTee,dykePin,dykeBounds,dykeSurface,dykeHeight,dykeBunkers,dykeFairway} from './hole-two.mjs';
 import {extraHoles} from './old-course-holes.mjs';
+import {OLD_COURSE_ID,courseEntry,fetchSurveyCourse} from './course-registry.mjs';
+export {OLD_COURSE_ID,COURSE_CATALOG,courseEntry} from './course-registry.mjs';
 export {dykeFairway} from './hole-two.mjs';
-export const holes=[
+export const holes=Object.freeze([
  {number:1,name:'Burn',par:4,length:343,hasBurn:true,bearing:274.2,tee:[0,10],pin:[7,353],bounds:[-96,113,-32,404]},
  {number:2,name:'Dyke',par:4,length:413,hasBurn:false,bearing:312,bunkers:dykeBunkers,fairway:dykeFairway,tee:dykeTee,pin:dykePin,bounds:dykeBounds},
  ...extraHoles,
-];
-export let tee,pin,bounds,currentHole;
+]);
+const oldCourse=Object.freeze({...courseEntry(OLD_COURSE_ID),holes,
+ credits:Object.freeze(['Scottish LiDAR terrain','© OpenStreetMap contributors'])});
+const loadedCourses=new Map([[OLD_COURSE_ID,oldCourse]]), loadingCourses=new Map();
+export let tee,pin,bounds,currentHole,currentCourse;
 let active;
-export function selectHole(number){
- const hole=holes[number-1];
+export const getCourse=(id=OLD_COURSE_ID)=>loadedCourses.get(id)??null;
+export async function loadCourse(id,options){
+ const cached=getCourse(id);
+ if(cached)return cached;
+ if(!loadingCourses.has(id)){
+  const request=fetchSurveyCourse(id,options).then(course=>{
+   loadedCourses.set(id,course);return course;
+  }).finally(()=>loadingCourses.delete(id));
+  loadingCourses.set(id,request);
+ }
+ return loadingCourses.get(id);
+}
+export function selectHole(number,courseId=OLD_COURSE_ID){
+ const course=getCourse(courseId);
+ if(!course)throw new RangeError('Course is not loaded: '+courseId);
+ const hole=Number.isInteger(number)&&number>0?course.holes[number-1]:null;
  if(!hole)throw new RangeError('Unknown hole: '+number);
- active=hole;
  const {tee:t,pin:p,bounds:b,surface:_,height:__,...details}=hole;
- tee=t;pin=p;bounds=b;currentHole=details;
+ active=hole;currentCourse=course;
+ tee=t;pin=p;bounds=b;currentHole={...details,courseId};
  return currentHole;
 }
 selectHole(1);

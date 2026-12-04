@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="update-control-1">
+  <meta name="agm-build" content="true-courses-1">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=update-control1">
+  <link rel="stylesheet" href="./style.css?v=true-courses-1">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./app.mjs?v=update-control1"></script>
+  <script type="module" src="./releases/true-courses-1/app.mjs"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -30,7 +30,7 @@
     </header>
     <div class="course-head" aria-labelledby="course-title">
       <div>
-        <p class="eyebrow"><span class="live-dot"></span> SOLO ROUND · SCOTLAND</p>
+        <p class="eyebrow"><span class="live-dot"></span> <span id="scene-round-status">SOLO ROUND · SCOTLAND</span></p>
         <h1 id="course-title">Old Course <em>St Andrews</em></h1>
       </div>
       <div class="course-info">
@@ -67,7 +67,16 @@
     <aside id="shot-planner" class="planner" aria-labelledby="planner-title" hidden>
       <header><div><p id="hole-sketch" class="eyebrow">01 / COURSE SKETCH</p><h2 id="planner-title">Plan your shot</h2></div><div class="compass" aria-hidden="true"><span id="map-north">N<br>↑</span></div></header>
         <div id="map-weather" class="map-weather" aria-label="Wind and ground conditions"></div>
-        <div class="paper-map"><canvas id="map" width="424" height="398" tabindex="0" aria-label="Course sketch: click or tap to set a landing point. Use the arrow keys to move it."></canvas></div>
+        <div class="paper-map">
+          <canvas id="map" width="424" height="398" tabindex="0" aria-label="Course sketch: click or tap to set a landing point. Use the arrow keys to move it."></canvas>
+          <div class="map-wind" id="map-wind" role="img" aria-label="Wind direction and speed">
+            <svg id="map-wind-arrow" width="25" height="25" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="10.5" stroke="currentColor" opacity=".34"></circle>
+              <path d="M12 19V5m-4.5 5.2L12 5l4.5 5.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+            <span aria-hidden="true"><b>WIND</b><span id="map-wind-speed"></span></span>
+          </div>
+        </div>
         <div class="legend"><span><i class="legend-ball"></i>Ball</span><span><i class="legend-carry"></i><span id="aim-legend">Aim point</span></span><span id="rest-legend"><i class="legend-stop"></i>Estimated rest</span></div>
         <div id="aim-hint" class="aim-hint"></div>
         <div id="green-tools" class="green-tools" role="group" aria-label="Shot map zoom" hidden>
@@ -77,11 +86,12 @@
         </div>
         <div class="plan-controls">
           <label class="club-label" for="club"><span>CLUB</span><select id="club"></select></label>
+          <p id="club-lie-note" class="club-lie-note" hidden></p>
           <label class="range-label" for="curve"><span>CURVE <output id="curve-value">Straight</output></span><input id="curve" type="range" min="-55" max="55" value="0"></label>
           <label class="range-label" for="spin"><span>SPIN <output id="spin-value">Neutral</output></span><input id="spin" type="range" min="-100" max="100" value="0"></label>
           <div id="putt-tools" class="putt-tools" hidden>
             <label class="range-label" for="pace"><span>PUTT PACE <output id="pace-value">100%</output></span><input id="pace" type="range" min="65" max="135" value="100" aria-describedby="green-read"></label>
-            <small id="green-read">Arrows point downhill. Adjust your aim and pace for the break.</small>
+            <small id="green-read">Darker turf is higher. Closer contours mean a steeper slope.</small>
           </div>
         </div>
         <output id="shot-forecast" class="shot-forecast" hidden></output>
@@ -114,7 +124,7 @@
           <path d="M570 91V54l24 7-24 10" fill="none" stroke="#d8e769" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/>
         </svg>
         <div class="menu-hero-copy">
-          <p>ST ANDREWS, SCOTLAND</p>
+          <p id="menu-hero-course">ST ANDREWS, SCOTLAND</p>
           <h2 id="menu-title">AI Golf <em>Masters</em></h2>
           <p class="menu-tagline">You plan the shot. Your robot swings.</p>
         </div>
@@ -122,11 +132,14 @@
       <section id="menu-home" class="menu-page" aria-label="Game modes">
         <button id="menu-player-name" class="menu-player-name" type="button" aria-haspopup="dialog" aria-controls="player-name"><span>PLAYER <strong id="menu-player-value" dir="auto">Set your name</strong></span><span class="menu-player-edit">Edit name</span></button>
         <div class="round-setup" id="round-setup">
-          <div><strong>THE OLD COURSE</strong><small>ST ANDREWS · SCOTLAND</small></div>
+          <div><strong id="round-course-name">THE OLD COURSE</strong><small id="round-course-place">ST ANDREWS · SCOTLAND</small></div>
           <label for="round-length">Round length <select id="round-length">
             <option value="6">6 holes</option><option value="9">9 holes</option><option value="12">12 holes</option><option value="18" selected>18 holes</option>
           </select></label>
         </div>
+        <button id="menu-courses" class="menu-courses" type="button" aria-controls="menu-panel-courses">
+          <span><strong>Courses</strong><small>True Courses &amp; Creative Courses</small></span><span aria-hidden="true">↗</span>
+        </button>
         <div class="menu-choices">
           <button id="menu-single" class="menu-choice menu-choice-primary" type="button" autofocus>
             <span class="menu-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 20V4l11 3.5L7 12m-4 8h10" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -138,7 +151,7 @@
           </button>
           <button id="menu-shop" class="menu-choice" type="button">
             <span class="menu-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 8h14l2 12H3L5 8Zm4 1V6a3 3 0 0 1 6 0v3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-            <span><strong>Shop</strong><small>Club purchases · Coming soon</small></span><span class="menu-arrow" aria-hidden="true">↗</span>
+            <span><strong>Shop</strong><small>Buy and equip clubs</small></span><span class="menu-arrow" aria-hidden="true">↗</span>
           </button>
           <button id="menu-skills" class="menu-choice" type="button">
             <span class="menu-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 20v-6m7 6V9m7 11V4" stroke-linecap="round"/><circle cx="5" cy="11" r="1"/><circle cx="12" cy="6" r="1"/><circle cx="19" cy="3" r="1"/></svg></span>
@@ -147,15 +160,35 @@
         </div>
         <button class="menu-back" type="button" id="new-round" hidden>Start a new round</button>
       </section>
+      <section id="menu-panel-courses" class="menu-page menu-detail" aria-labelledby="course-library-title" hidden>
+        <button class="menu-back" type="button" data-menu-back>← Main menu</button>
+        <p class="menu-status">THE LINKS COLLECTION</p>
+        <h3 id="course-library-title">Courses</h3>
+        <div class="course-tabs" role="tablist" aria-label="Course categories">
+          <button type="button" id="course-tab-true" role="tab" aria-selected="true" aria-controls="course-panel-true">True Courses</button>
+          <button type="button" id="course-tab-creative" role="tab" aria-selected="false" aria-controls="course-panel-creative" tabindex="-1">Creative Courses</button>
+        </div>
+        <div id="course-panel-true" class="course-list" role="tabpanel" aria-labelledby="course-tab-true">
+          <p>Real courses, recreated from maps, terrain and on-course references.</p>
+          <div id="course-list-status" class="course-list-status" role="status"></div>
+          <div id="true-course-cards" class="true-course-cards"></div>
+        </div>
+        <div id="course-panel-creative" class="course-list" role="tabpanel" aria-labelledby="course-tab-creative" tabindex="0" hidden>
+          <p>Original courses with imaginary settings and their own ways to play.</p>
+          <aside class="course-tile course-empty" aria-label="No released creative courses"><div><small>IN DEVELOPMENT</small><h4>No Creative Courses yet</h4><p>The first original layout will appear here when it is ready to play.</p></div></aside>
+        </div>
+      </section>
       <section id="menu-panel-multiplayer" class="menu-page menu-detail" aria-labelledby="menu-multiplayer-title" hidden>
         <button class="menu-back" type="button" data-menu-back>← Main menu</button>
-        <p class="menu-status">THE OLD COURSE · ST ANDREWS</p>
+        <p id="mp-course-status" class="menu-status">THE OLD COURSE · ST ANDREWS</p>
         <h3 id="menu-multiplayer-title">Multiplayer</h3>
         <div id="mp-entry">
           <p>Plan your shots together, then watch each robot play its turn.</p>
           <div class="mp-actions">
             <section class="mp-entry-card" aria-labelledby="mp-create-title">
               <h4 id="mp-create-title">Host a round</h4>
+              <label for="mp-course">Course</label>
+              <select id="mp-course"></select>
               <label for="mp-length">Round length</label>
               <select id="mp-length">
                 <option value="6">6 holes</option><option value="9">9 holes</option><option value="12">12 holes</option><option value="18">18 holes</option>
@@ -189,7 +222,7 @@
         <div class="shop-filters">
           <label>Brand <select id="shop-brand"></select></label>
           <label>Club <select id="shop-slot"></select></label>
-          <span class="menu-balance">Balance: <output id="menu-balance">0 SEK</output></span>
+          <span class="menu-balance">Balance: <output id="menu-balance">0 Crypt</output></span>
         </div>
         <div id="shop-status" role="status" class="shop-status"></div>
         <div id="shop-list" class="shop-list" aria-label="Available clubs"></div>
@@ -199,12 +232,23 @@
         <p class="menu-status">ROBOT WORKSHOP</p>
         <h3 id="menu-skills-title">Skills</h3>
         <p>Set your 50 starting points in the workshop. Spend prize money on 0.5% upgrades for single-player rounds.</p>
-        <p>Balance: <output id="training-balance">0 SEK</output></p>
+        <p>Balance: <output id="training-balance">0 Crypt</output></p>
         <div id="training-list" class="shop-list" aria-label="Robot training"></div>
         <button id="menu-workshop" class="primary" type="button">Open workshop <span aria-hidden="true">↗</span></button>
       </section>
-      <footer class="menu-footer"><span>THE OLD COURSE</span><span><i aria-hidden="true"></i> LINKS GOLF</span></footer>
+      <footer class="menu-footer"><span id="menu-footer-course">THE OLD COURSE</span><span><i aria-hidden="true"></i> LINKS GOLF</span></footer>
     </div>
+  </dialog>
+
+  <dialog id="confirm-update" aria-labelledby="confirm-update-title">
+    <form method="dialog" class="player-name-form">
+      <h2 id="confirm-update-title">Reload the game?</h2>
+      <p>If the update changes multiplayer rules, you may need to join a new lobby.</p>
+      <div class="player-name-actions">
+        <button class="text-btn" value="cancel">Keep playing</button>
+        <button class="primary" value="reload">Reload</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="player-name" aria-labelledby="player-name-title" aria-describedby="player-name-intro">

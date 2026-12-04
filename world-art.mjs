@@ -1,7 +1,9 @@
 import {height,surface,burnZ,tee,pin,bounds,currentHole} from './course.mjs';
 import {dykeFairway,dryStoneEdge} from './hole-two.mjs';
+import {buildPacificWorld} from './pebble-world.mjs';
+import {buildSurveyWorld} from './course-landscape.mjs';
 
-export const MAT={ground:1,rough:2,water:3,foliage:4,stone:5,roof:6,glass:7,paint:8,metal:9,flag:10,ball:11,leafCard:13,grassBlade:14,treeLeaves:16,grassCard:17,asphalt:18,pine:25,bark:26,fescue:27,heather:28,gorse:29};
+export const MAT={ground:1,rough:2,water:3,foliage:4,stone:5,roof:6,glass:7,paint:8,metal:9,flag:10,ball:11,leafCard:13,grassBlade:14,treeLeaves:16,grassCard:17,asphalt:18,pine:25,bark:26,fescue:27,heather:28,gorse:29,coastalRock:30,pacificOcean:31,pond:32};
 // Two continuous habitat fields, also used by the ground shader. Their long
 // axes and smaller pockets make the rough follow wind and drainage, not rows.
 export function roughPattern(x,z){
@@ -19,10 +21,10 @@ function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;retur
 // triangles in the course mesh. Each patch has a stable world-coordinate seed
 // so camera moves and repeated shots see the same blades.
 export const roughTileSize=12;
-export function roughTile(col,row,lieAt=surface,groundHeight=height){
+export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30){
   const cell=roughTileSize, seed=Math.imul(col+137,79811)+Math.imul(row+431,13873)+192517;
   const r=rng(seed), rootX=col*cell,rootZ=row*cell,instances=[];
-  const span=30;
+  const span=density;
   for(let j=0;j<span;j++)for(let i=0;i<span;i++){
     const x=rootX+(i+.07+.86*r())*cell/span;
     const z=rootZ+(j+.07+.86*r())*cell/span;
@@ -49,7 +51,9 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height){
   return new Float32Array(instances);
 }
 
-export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height}) {
+export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes}) {
+  if(currentHole.theme==='pacific-coast')return buildPacificWorld({tri,quad,box,bar,groundHeight,h:{...currentHole,bounds,tee,pin},MAT});
+  if(typeof currentHole.scenery==='function')return buildSurveyWorld({tri,quad,box,bar,groundHeight,h:{...currentHole,bounds,tee,pin},MAT,lakes});
   const built=[], foliage=[], water=[], flexData=[];
   const classicBurn=currentHole.number===1;
   const dyke=currentHole.number===2;

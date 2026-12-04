@@ -19,10 +19,7 @@ test('panned or zoomed view keeps a visible directional pointer to the cup',()=>
  }
 });
 
-test('visible ball uses its actual physical radius at the 108 mm cup',()=>{
- for(const phase of ['plan','swing','flight']){
-  assert.equal(visibleBallRadius(6,phase,.055),PHYSICAL_BALL_RADIUS);
-  assert(visibleBallRadius(6,phase,1.3)>PHYSICAL_BALL_RADIUS);
-  assert(PHYSICAL_BALL_RADIUS<CUP_RADIUS);
- }
+test('constant world-size ball fits the 108 mm cup using the actual physical radius',()=>{
+ assert.equal(visibleBallRadius(6,'flight',.055),PHYSICAL_BALL_RADIUS);
+ assert(PHYSICAL_BALL_RADIUS<CUP_RADIUS);
 });

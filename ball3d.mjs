@@ -23,14 +23,9 @@ export function ballSphere(segments=40,rings=20){
  return vertices;
 }
 
-// Keep the small ball readable in the follow camera, without changing simulation.
-export function visibleBallRadius(distance,phase,distanceToCup=Infinity){
- const readable=phase==='flight'?Math.min(.075,Math.max(.049,distance*.0073)):.048;
- const t=Math.max(0,Math.min(1,(distanceToCup-.65)/2.0)),mix=t*t*(3-2*t);
- // At the lip, the picture must show exactly the same ball/cup proportions
- // as capture physics. Only distant shots get the readability boost.
- return PHYSICAL_BALL_RADIUS+(readable-PHYSICAL_BALL_RADIUS)*mix;
-}
+// Retained for older renderer modules loaded during a Pages update. The
+// camera alone affects apparent size; the ball uses its real world radius.
+export function visibleBallRadius(){return PHYSICAL_BALL_RADIUS;}
 
 export const STILL_BALL=Object.freeze([0,0,0,1]);
 const normalize=q=>{const n=Math.hypot(...q)||1;return q.map(v=>v/n);};

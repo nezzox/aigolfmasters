@@ -1,0 +1,729 @@
+{
+  "id": "emirates-majlis",
+  "status": "modeled",
+  "sources": [
+    {
+      "url": "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+      "title": "Dubai Golf: official Majlis hole-by-hole guide and photo gallery"
+    },
+    {
+      "url": "https://www.europeantour.com/dpworld-tour/rolex/news/articles/detail/hero-dubai-desert-classic-an-insight-into-the-iconic-eighth-hole-at-the-majlis-c/",
+      "title": "DP World Tour: signature eighth hole of the Majlis Course"
+    },
+    {
+      "url": "https://www.europeantour.com/dpworld-tour/news/articles/detail/inside-emirates-golf-club/",
+      "title": "DP World Tour: inside Emirates Golf Club and the closing hole"
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=Xy1gaeRt-es",
+      "title": "Dubai Golf: original Majlis Course 18-hole flyover (visual reference, older layout)"
+    },
+    {
+      "url": "https://doi.org/10.5270/esa-c5d3d65",
+      "title": "ESA: Copernicus GLO-30 product and resolution notes"
+    },
+    {
+      "url": "https://registry.opendata.aws/copernicus-dem/",
+      "title": "Sinergise / Open Data on AWS: public GLO-30 tile distribution"
+    }
+  ],
+  "holes": [
+    {
+      "number": 1,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.18,
+          "y": 0.5
+        },
+        {
+          "t": 0.4,
+          "y": -0.8
+        },
+        {
+          "t": 0.61,
+          "y": 0
+        },
+        {
+          "t": 0.79,
+          "y": 1.3
+        },
+        {
+          "t": 0.91,
+          "y": 2.4
+        },
+        {
+          "t": 1,
+          "y": 3.8
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Modest rise toward an elevated green; preserve the final upslope and keep the early dip gentle. The first-shot elevation before the turn is approximate.",
+      "confidence": "high"
+    },
+    {
+      "number": 2,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.18,
+          "y": -1
+        },
+        {
+          "t": 0.43,
+          "y": -3.9
+        },
+        {
+          "t": 0.68,
+          "y": -4.2
+        },
+        {
+          "t": 0.84,
+          "y": -3.8
+        },
+        {
+          "t": 1,
+          "y": -2.8
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Low drive corridor with a restrained lift into the green. Keep the lake to the right of the play line, not in the centre. Broad relief is a surface-model inference, not specified by the club.",
+      "confidence": "medium"
+    },
+    {
+      "number": 3,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.25,
+          "y": 0.2
+        },
+        {
+          "t": 0.45,
+          "y": -0.5
+        },
+        {
+          "t": 0.58,
+          "y": 0.8
+        },
+        {
+          "t": 0.69,
+          "y": 3
+        },
+        {
+          "t": 0.79,
+          "y": 1.0
+        },
+        {
+          "t": 0.88,
+          "y": 0.7
+        },
+        {
+          "t": 1,
+          "y": 2.3
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "A crest beyond the drive hides the second-shot landing. Soften into a lower lay-up zone before the greenside bunker. Crest height, station and green pitch are not measured.",
+      "confidence": "high"
+    },
+    {
+      "number": 4,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.18,
+          "y": -0.4
+        },
+        {
+          "t": 0.45,
+          "y": -2.2
+        },
+        {
+          "t": 0.65,
+          "y": -3.6
+        },
+        {
+          "t": 0.84,
+          "y": -3.4
+        },
+        {
+          "t": 1,
+          "y": -2.8
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Conservative descent from the tee and short rise onto the green. The guide confirms a left shoulder feeding toward the centre and water right; the shoulder is lateral, not measured by this profile.",
+      "confidence": "medium"
+    },
+    {
+      "number": 5,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.18,
+          "y": -1.7
+        },
+        {
+          "t": 0.41,
+          "y": -4.7
+        },
+        {
+          "t": 0.62,
+          "y": -4.5
+        },
+        {
+          "t": 0.74,
+          "y": -5.2
+        },
+        {
+          "t": 0.88,
+          "y": -5.6
+        },
+        {
+          "t": 0.94,
+          "y": -5.2
+        },
+        {
+          "t": 1,
+          "y": -4.5
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Drop through the drive corridor and return up the steep green face. The mapped play line passes over water late; the flow of the green is supported, its exact contours are not.",
+      "confidence": "medium"
+    },
+    {
+      "number": 6,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.26,
+          "y": -0.5
+        },
+        {
+          "t": 0.45,
+          "y": 0
+        },
+        {
+          "t": 0.64,
+          "y": 0.4
+        },
+        {
+          "t": 0.82,
+          "y": 0.6
+        },
+        {
+          "t": 1,
+          "y": 2.2
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Long hole with a narrow target. Only a modest broad rise toward the green is modeled; the club does not give a longitudinal grade and the mixed canopy/water radar cells are noisy.",
+      "confidence": "low"
+    },
+    {
+      "number": 7,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.06,
+          "y": -2.2
+        },
+        {
+          "t": 0.24,
+          "y": -4.8
+        },
+        {
+          "t": 0.62,
+          "y": -4.8
+        },
+        {
+          "t": 0.82,
+          "y": -4.5
+        },
+        {
+          "t": 0.9,
+          "y": -3.1
+        },
+        {
+          "t": 1,
+          "y": -3
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Forced carry over a lake into one of the flatter greens. The shallow shelf at the end is deliberate. The middle control points are a generalized depression, not measured lake depth or water level.",
+      "confidence": "medium"
+    },
+    {
+      "number": 8,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.22,
+          "y": -3.7
+        },
+        {
+          "t": 0.4,
+          "y": -5.2
+        },
+        {
+          "t": 0.54,
+          "y": -5.3
+        },
+        {
+          "t": 0.7,
+          "y": -3.8
+        },
+        {
+          "t": 0.84,
+          "y": -1.6
+        },
+        {
+          "t": 0.94,
+          "y": 0.3
+        },
+        {
+          "t": 1,
+          "y": 0.9
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://www.europeantour.com/dpworld-tour/rolex/news/articles/detail/hero-dubai-desert-classic-an-insight-into-the-iconic-eighth-hole-at-the-majlis-c/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Cape-style desert carry with the fairway rising to the right; the approach climbs steeply off the landing zone, and the rear of the green is higher than the front. Landmark skyline is visible from the tee.",
+      "confidence": "high"
+    },
+    {
+      "number": 9,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.24,
+          "y": -1.7
+        },
+        {
+          "t": 0.46,
+          "y": -3.6
+        },
+        {
+          "t": 0.68,
+          "y": -4.1
+        },
+        {
+          "t": 0.82,
+          "y": -2.7
+        },
+        {
+          "t": 0.95,
+          "y": -1
+        },
+        {
+          "t": 1,
+          "y": -0.8
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Lower drive and recovery into the putting shelf. Ball-collecting slope toward the lake is on the left of the green and should be built laterally, not as a dip across the play line.",
+      "confidence": "medium"
+    },
+    {
+      "number": 10,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.22,
+          "y": -0.8
+        },
+        {
+          "t": 0.47,
+          "y": -3.0
+        },
+        {
+          "t": 0.68,
+          "y": -3.1
+        },
+        {
+          "t": 0.86,
+          "y": -2.6
+        },
+        {
+          "t": 1,
+          "y": -2.5
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Keep the broad landing area and approach playable without a large named ridge. Slight changes on the putting surface are known; no measured green slope is available.",
+      "confidence": "low"
+    },
+    {
+      "number": 11,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.3,
+          "y": -0.3
+        },
+        {
+          "t": 0.58,
+          "y": -0.8
+        },
+        {
+          "t": 0.82,
+          "y": -1.6
+        },
+        {
+          "t": 1,
+          "y": -1.5
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Deep green that rewards accurate distance control. No reliable directional green grade is stated; the coarse surface is too variable to justify a steep ramp or sharply banked green.",
+      "confidence": "low"
+    },
+    {
+      "number": 12,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.25,
+          "y": -1.7
+        },
+        {
+          "t": 0.46,
+          "y": -3.6
+        },
+        {
+          "t": 0.65,
+          "y": -2.7
+        },
+        {
+          "t": 0.82,
+          "y": -2.4
+        },
+        {
+          "t": 0.94,
+          "y": -1.5
+        },
+        {
+          "t": 1,
+          "y": -0.8
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "A slightly uphill second shot from the lower fairway to a raised green. The end may still sit below the back tee. Preserve the final rise, not an arbitrary tee-to-green climb.",
+      "confidence": "high"
+    },
+    {
+      "number": 13,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.24,
+          "y": -0.7
+        },
+        {
+          "t": 0.5,
+          "y": -0.45
+        },
+        {
+          "t": 0.72,
+          "y": -1.4
+        },
+        {
+          "t": 0.9,
+          "y": -2.5
+        },
+        {
+          "t": 1,
+          "y": -2.1
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://www.europeantour.com/dpworld-tour/news/articles/detail/inside-emirates-golf-club/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Left dogleg and two-tier green are confirmed. The tiers need separate localized modeling: ordering and exact break direction cannot be inferred from this centreline model.",
+      "confidence": "medium"
+    },
+    {
+      "number": 14,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.32,
+          "y": -0.4
+        },
+        {
+          "t": 0.48,
+          "y": 0.1
+        },
+        {
+          "t": 0.55,
+          "y": -0.4
+        },
+        {
+          "t": 0.64,
+          "y": -2.8
+        },
+        {
+          "t": 0.73,
+          "y": -3.5
+        },
+        {
+          "t": 0.88,
+          "y": -3.55
+        },
+        {
+          "t": 1,
+          "y": -3.55
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Drop away from the mapped dogleg corner into a flatter drive landing; level out before the green. Relative shapes are corroborated; no surveyed tee-to-green drop is claimed.",
+      "confidence": "high"
+    },
+    {
+      "number": 15,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.22,
+          "y": -1.7
+        },
+        {
+          "t": 0.55,
+          "y": -3.3
+        },
+        {
+          "t": 0.78,
+          "y": -3.0
+        },
+        {
+          "t": 0.88,
+          "y": -2.6
+        },
+        {
+          "t": 1,
+          "y": -2.5
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Desert waste extends close to the target, with the waste left of the green below the putting surface. Keep a low approach saddle, not an invented ravine.",
+      "confidence": "medium"
+    },
+    {
+      "number": 16,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.21,
+          "y": -1
+        },
+        {
+          "t": 0.44,
+          "y": -3.1
+        },
+        {
+          "t": 0.61,
+          "y": -2.1
+        },
+        {
+          "t": 0.83,
+          "y": -0.75
+        },
+        {
+          "t": 0.94,
+          "y": -0.55
+        },
+        {
+          "t": 1,
+          "y": -0.45
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Broad tee line with modest relief before the approach. Several interior green breaks are documented; their directions and sizes are left to separate green tuning.",
+      "confidence": "medium"
+    },
+    {
+      "number": 17,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.22,
+          "y": 0.85
+        },
+        {
+          "t": 0.53,
+          "y": 0.45
+        },
+        {
+          "t": 0.72,
+          "y": 0.65
+        },
+        {
+          "t": 0.9,
+          "y": 1.5
+        },
+        {
+          "t": 1,
+          "y": 1.7
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Short optional attack hole. Retain the playable fairway and adverse sandy-waste lie; broad rise is only a conservative interpretation of the coarse surface.",
+      "confidence": "low"
+    },
+    {
+      "number": 18,
+      "grade": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.24,
+          "y": -2.8
+        },
+        {
+          "t": 0.38,
+          "y": -2.2
+        },
+        {
+          "t": 0.5,
+          "y": -1.5
+        },
+        {
+          "t": 0.68,
+          "y": -2.0
+        },
+        {
+          "t": 0.85,
+          "y": -2.7
+        },
+        {
+          "t": 0.9,
+          "y": -3.9
+        },
+        {
+          "t": 0.95,
+          "y": -3.9
+        },
+        {
+          "t": 0.975,
+          "y": -1.3
+        },
+        {
+          "t": 1,
+          "y": -0.6
+        }
+      ],
+      "evidence": [
+        "https://www.dubaigolf.com/egc/golf/courses-and-academy/the-majlis-course/",
+        "https://www.europeantour.com/dpworld-tour/news/articles/detail/inside-emirates-golf-club/",
+        "https://doi.org/10.5270/esa-c5d3d65"
+      ],
+      "notes": "Turn hard left at the dogleg, then cross the mapped pond shortly before a rising green bank and collar. The pond depression models separation from its banks, not measured level/depth.",
+      "confidence": "high"
+    }
+  ]
+}

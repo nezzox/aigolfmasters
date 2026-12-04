@@ -273,3 +273,19 @@ test('factory armor options are curved shells rather than broad flat plates',()=
   assert.ok(flat/counted<.04,`variant ${id} still has ${flat} large flat armor triangles out of ${counted}`);
  }
 });
+
+test('both idle forearms fold forward at the elbow with mirrored gameplay and studio',()=>{
+ const minus=(a,b)=>a.map((v,i)=>v-b[i]);
+ const unit=v=>v.map(q=>q/Math.hypot(...v));
+ const club={name:'Driver',loft:10.5,carry:212,accuracy:.65};
+ for(const props of [{studio:true},{phase:'plan',selectedClub:club},{pickupProgress:0,selectedClub:club}]){
+  const p=robotPose({...scene,...props});
+  for(const a of p.arms){
+   const upper=minus(a.elbow,a.shoulder),fore=minus(a.wrist,a.elbow);
+   assert(dot(fore,p.torsoFront)>.055,'wrist lies forward of elbow');
+   assert(dot(fore,p.torsoFront)>dot(upper,p.torsoFront)+.08,'forearm folds forward, not back');
+   assert(dot(unit(upper),unit(fore))>.66,'relaxed elbow is not sharply crooked');
+   near(Math.hypot(...upper),.350);near(Math.hypot(...fore),.346);
+  }
+ }
+});

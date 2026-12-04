@@ -10,10 +10,10 @@ const RATE={all:540,write:150,create:7,join:32};
 const exactOrigin=s=>{
  try{const u=new URL(s);return (u.protocol==='https:'||u.protocol==='http:')&&u.origin===s;}catch{return false;}
 };
-export function createServer({origins=[],trustProxy=false,clock=Date.now,maxRooms=80,sweepInterval=5000}={}){
+export function createServer({origins=[],trustProxy=false,clock=Date.now,maxRooms=80,sweepInterval=5000,allowDraft=false}={}){
  const allow=new Set([DEFAULT_ORIGIN,...origins]);
  if(![...allow].every(exactOrigin))throw new Error('All origins must be exact http(s) origins without a trailing slash.');
- const game=createGame({clock,maxRooms});
+ const game=createGame({clock,maxRooms,allowDraft});
  const rates=new Map();
  function prune(){
    const now=clock();
@@ -75,7 +75,7 @@ export function createServer({origins=[],trustProxy=false,clock=Date.now,maxRoom
      }
      if(url.search)throw new GameError(400,'invalid_request','Unexpected query parameters.');
      const body=await readJson(req);
-     if(path==='/api/create'){reply(201,game.create(body));return;}
+     if(path==='/api/create'){reply(201,await game.create(body));return;}
      if(path==='/api/join'){reply(200,game.join(body));return;}
      const token=bearer(req);
      if(token!==undefined){

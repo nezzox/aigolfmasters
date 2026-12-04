@@ -37,10 +37,10 @@ export function mountBuildUpdate({button,status,current,canReload,askReload}){
  button.addEventListener('click',async()=>{
   if(!candidate||opening)return;
   if(!canReload()){announce('Wait for the shot or replay to finish, then update.');return;}
-  if(!askReload())return;
   opening=true;paint();
   const build=candidate;
   try{
+   if(!await askReload())return;
    const url=new URL('./index.html',location.href);
    url.searchParams.set('build',build);url.searchParams.set('check',String(Date.now()));
    const response=await fetch(url,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(7000)});

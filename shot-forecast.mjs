@@ -37,8 +37,8 @@ export async function forecastShot(spec,{hole=currentHole.number,signal,samples=
  check();
  if(!Number.isFinite(samples)||!Number.isFinite(budgetMs))throw new RangeError('Forecast budget and sample count must be finite.');
  const count=Math.max(16,Math.min(seeds.length,Math.floor(samples)));
- const {from,target,club,spin,curve,skills,weather,pace,rimCapture}=spec;
- const inputs={from:[...from],target:[...target],club:{...club},spin,curve,skills:{...skills},weather:{...weather},pace,rimCapture};
+ const {from,target,club,spin,curve,skills,weather,pace,rimCapture,liePenalty}=spec;
+ const inputs={from:[...from],target:[...target],club:{...club},spin,curve,skills:{...skills},weather:{...weather},pace,rimCapture,liePenalty};
  const cup=[...pin],reach=distance(inputs.from,inputs.target);
  if(!reach||!Number.isFinite(reach))throw new RangeError('Set a valid aim point before forecasting.');
  const air=inputs.club.loft>0;

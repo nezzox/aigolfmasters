@@ -1,5 +1,6 @@
 const SESSION_KEY='agm.multiplayer.v2';
-export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v2';
+const LEGACY_API='https://85.121.124.60/ai-golf-v2';
+export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v3';
 const protocol='2';
 
 export function multiplayerEndpoint(location){
@@ -10,12 +11,15 @@ export function multiplayerEndpoint(location){
   ?'http://'+location.hostname+':'+Number(port):GOLF_MULTIPLAYER_API;
 }
 
-export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,fetcher=globalThis.fetch,onState=()=>{},onStatus=()=>{}}={}){
+export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,legacyBase=base===GOLF_MULTIPLAYER_API&&base!==LEGACY_API?LEGACY_API:null,fetcher=globalThis.fetch,onState=()=>{},onStatus=()=>{}}={}){
  let session=null,timer=null,last=null,generation=0,retries=0;
  function stored(){
   try{
    const s=JSON.parse(storage?.getItem(SESSION_KEY));
-   return s&&typeof s.code==='string'&&typeof s.token==='string'&&typeof s.playerId==='string'?s:null;
+   if(!s||typeof s.code!=='string'||typeof s.token!=='string'||typeof s.playerId!=='string')return null;
+   // Initial builds saved the seat without a service marker. A refreshed
+   // client can still send that seat only to its original service.
+   return {...s,legacy:!!legacyBase&&s.legacy!==false};
   }catch{return null;}
  }
  function cache(){
@@ -31,8 +35,8 @@ export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,fetcher=glo
   last=state;
   if(changed)onState(state,session.playerId);
  }
- async function request(path,body,credentials){
-  const res=await fetcher(base+path,{
+ async function request(path,body,credentials,useLegacy=credentials?.legacy){
+  const res=await fetcher((useLegacy&&legacyBase?legacyBase:base)+path,{
    method:body?'POST':'GET',cache:'no-store',credentials:'omit',
    headers:{...(body?{'Content-Type':'application/json'}:{}),...(credentials?{Authorization:'Bearer '+credentials.token}:{})},
    body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(6500)
@@ -40,7 +44,7 @@ export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,fetcher=glo
   const reply=await res.json().catch(()=>({}));
   if(!res.ok){
    const err=Error(typeof reply.message==='string'?reply.message:typeof reply.error==='string'?reply.error:'Multiplayer request failed.');
-   err.status=res.status;throw err;
+   err.status=res.status;err.code=reply.errorCode;throw err;
   }
   if(res.headers.get('X-AGM-Protocol')!==protocol)throw Error('Multiplayer version mismatch. Reload the game and try again.');
   return reply;
@@ -63,8 +67,13 @@ export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,fetcher=glo
  }
  async function open(path,body){
   if(session)throw Error('Leave the current lobby first.');
-  const result=await request(path,body);
-  session={code:result.code,token:result.token,playerId:result.playerId};
+  let result,legacy=false;
+  try{result=await request(path,body);}
+  catch(err){
+   if(!legacyBase||path!=='/api/join'||err.status!==404||err.code!=='room_not_found')throw err;
+   result=await request(path,body,undefined,true);legacy=true;
+  }
+  session={code:result.code,token:result.token,playerId:result.playerId,legacy};
   if(!session.code||!session.token||!session.playerId){session=null;throw Error('The server did not create a player slot.');}
   const epoch=++generation;cache();onStatus('',true);apply(result.state);
   timer=setTimeout(()=>poll(epoch),900);
@@ -78,8 +87,8 @@ export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,fetcher=glo
   if(r.state)apply(r.state);
  }
  return {
-  create:(player,length)=>open('/api/create',{player,length}),
-  join:(code,player)=>open('/api/join',{code,player}),
+  create:(player,length,courseId)=>open('/api/create',{player,length,courseId}),
+  join:(code,player)=>open('/api/join',{code,player,supportsCourses:true}),
   send,
   resume(){
    if(session)return true;
@@ -91,6 +100,7 @@ export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,fetcher=glo
    finally{signedOut();onState(null,null);}
   },
   get connected(){return Boolean(session);},
+  get legacy(){return Boolean(session?.legacy);},
   get seat(){return session?.playerId??null;},
  };
 }

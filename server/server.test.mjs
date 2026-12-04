@@ -1,9 +1,10 @@
+import {TRUE_COURSES_RELEASED} from '../course-registry.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from './index.mjs';
 import {clubs,simulate,maxCarry} from '../golf.mjs';
 import {clubById,starterBag} from '../equipment.mjs';
-import {holes,selectHole} from '../course.mjs';
+import {OLD_COURSE_ID,currentCourse,currentHole,getCourse,holes,selectHole} from '../course.mjs';
 
 const origin='https://nezzox.github.io';
 const skills={power:13,control:13,curve:12,spin:12};
@@ -22,8 +23,8 @@ async function harness(t,options={}){
  async function checked(path,opts,expect){
    const r=await request(path,opts);assert.equal(r.status,expect,JSON.stringify(r.data));return r.data;
  }
- const create=(name='Alice',length=6)=>checked('/api/create',{body:{player:player(name),length}},201);
- const join=(code,name='Bob')=>checked('/api/join',{body:{code,player:player(name)}},200);
+ const create=(name='Alice',length=6,details={})=>checked('/api/create',{body:{player:player(name),length,...details}},201);
+ const join=(code,name='Bob',details={})=>checked('/api/join',{body:{code,player:player(name),...details}},200);
  const read=(who,expect=200)=>checked('/api/state?code='+who.code,{token:who.token},expect);
  const command=(who,action,details={},expect=200)=>checked('/api/command',{token:who.token,body:{code:who.code,action,...details}},expect);
  return {request,checked,create,join,read,command};
@@ -224,4 +225,92 @@ test('each multiplayer seat plays its own frozen known 14-club bag and both repl
    assert.equal(result.frames.length,event.frameCount);
  }
  assert(replay.shots[0].target[1]>replay.shots[1].target[1]);
+});
+
+
+test('stock v2 course defaults and catalog release gate work without changing protocol',async t=>{
+ const h=await harness(t),a=await h.create('Stock host'),b=await h.join(a.code,'Stock guest');
+ assert.equal(a.state.courseId,OLD_COURSE_ID);assert.equal(b.state.courseId,OLD_COURSE_ID);
+ const explicit=await h.create('Explicit host',18,{courseId:OLD_COURSE_ID});
+ assert.equal(explicit.state.courseId,OLD_COURSE_ID);
+ for(const id of ['pebble-beach','bethpage-black']){
+  const r=await h.request('/api/create',{body:{player:player('No staging'),length:6,courseId:id,allowDraft:true}});
+  if(TRUE_COURSES_RELEASED){assert.equal(r.status,201);assert.equal(r.data.state.courseId,id);}
+  else{assert.equal(r.status,409);assert.equal(r.data.errorCode,'course_unavailable');}
+ }
+ for(const id of [null,'old-course','../courses/pebble.geo.json']){
+  const r=await h.request('/api/create',{body:{player:player('Bad venue'),length:6,courseId:id}});
+  assert.equal(r.status,400);assert.equal(r.data.errorCode,'invalid_request');
+ }
+});
+
+test('course pilot routes simultaneous lobbies, replays and next tees without leaking selection',async t=>{
+ const h=await harness(t,{allowDraft:true});
+ const A='pebble-beach',B='bethpage-black';
+ const field=await Promise.all([
+  h.create('First host',6,{courseId:A}),h.create('Second host',9,{courseId:B}),
+ ]);
+ const [a,c]=field;
+ const unsupported=await h.request('/api/join',{body:{code:a.code,player:player('Stock client'),supportsCourses:'true'}});
+ assert.equal(unsupported.status,409);assert.equal(unsupported.data.errorCode,'course_client_required');
+ const [b,d]=await Promise.all([
+  h.join(a.code,'First guest',{supportsCourses:true,courseId:B}),
+  h.join(c.code,'Second guest',{supportsCourses:true,courseId:A}),
+ ]);
+ assert.equal(b.state.courseId,A);assert.equal(d.state.courseId,B);
+ const [first,second]=await Promise.all([h.command(a,'start'),h.command(c,'start')]);
+ let ra=first.state,rc=second.state;
+ assert.notEqual(ra.meters,rc.meters);
+ assert.deepEqual(ra.players.map(x=>x.ball),[getCourse(A).holes[0].tee,getCourse(A).holes[0].tee]);
+ assert.deepEqual(rc.players.map(x=>x.ball),[getCourse(B).holes[0].tee,getCourse(B).holes[0].tee]);
+ function assertReplay(room){
+   assert.equal(room.phase,'replay');
+   selectHole(room.hole,room.courseId);
+   for(const event of room.shots){
+    const player=room.players.find(x=>x.id===event.playerId);
+    const expected=simulate({...event,club:clubById(event.clubId),skills:player.skills});
+    assert.deepEqual(expected.end,event.end);
+    assert.deepEqual(expected.landing,event.landing);
+    assert.equal(expected.result,event.result);
+    assert.equal(expected.frames.length,event.frameCount);
+    assert.deepEqual(event.weather,room.weather);
+   }
+ }
+ const advance=async (host,guest,s)=>Promise.all([
+  h.command(host,'ready',{turn:s.turn}),
+  h.command(guest,'ready',{turn:s.turn}),
+ ]).then(()=>h.read(host)).then(x=>x.state);
+ const lock=async (host,guest,s)=>Promise.all([
+  h.command(host,'shot',{...shot(host,s),courseId:s.courseId===A?B:A}),
+  h.command(guest,'shot',shot(guest,s)),
+ ]).then(()=>h.read(host)).then(x=>x.state);
+ const sentinel=selectHole(2,OLD_COURSE_ID);
+ [ra,rc]=await Promise.all([lock(a,b,ra),lock(c,d,rc)]);
+ assert.equal(currentCourse.id,OLD_COURSE_ID);
+ assert.equal(currentHole.number,sentinel.number);
+ assertReplay(ra);assertReplay(rc);
+ ra=await advance(a,b,ra);
+ // One lobby advances to a later hole while the other remains in replay on 1.
+ for(let i=1;i<=16&&ra.hole===1;i++){
+  const toWatch=await lock(a,b,ra);assertReplay(toWatch);ra=await advance(a,b,toWatch);
+ }
+ const next=getCourse(A).holes[1];
+ assert.equal(ra.courseId,A);assert.equal(ra.hole,2);
+ assert.equal(ra.meters,next.length);assert.equal(ra.par,next.par);
+ assert.deepEqual(ra.players.map(x=>x.ball),[next.tee,next.tee]);
+ assert.deepEqual((await h.read(c)).state,rc);
+ assert.equal((await h.read(d)).state.courseId,B);
+ selectHole(1,OLD_COURSE_ID);
+});
+
+test('room capacity is enforced and a cache hit cannot override course publication',async t=>{
+ const [pilot,normal]=await Promise.all([harness(t,{allowDraft:true,maxRooms:1}),harness(t)]);
+ const req=(h,courseId)=>h.request('/api/create',{body:{player:player('Parallel course host'),length:18,courseId}});
+ const results=await Promise.all([req(pilot,'augusta-national'),req(pilot,'carnoustie-championship')]);
+ assert.deepEqual(results.map(x=>x.status).sort((a,b)=>a-b),[201,503]);
+ const admitted=results.find(x=>x.status===201).data.state.courseId;
+ const denied=await req(normal,admitted);
+ assert(getCourse(admitted));
+ if(TRUE_COURSES_RELEASED){assert.equal(denied.status,201);assert.equal(denied.data.state.courseId,admitted);}
+ else{assert.equal(denied.status,409);assert.equal(denied.data.errorCode,'course_unavailable');}
 });

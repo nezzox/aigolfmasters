@@ -34,7 +34,8 @@ test('headwinds shorten carry, tailwinds extend it and crosswind actually bends 
  const left=hit({weather:{...calm,side:-7}}),right=hit({weather:{...calm,side:7}});
  assert(left.landing[0]<neutral.landing[0]-4&&right.landing[0]>neutral.landing[0]+4);
  assert(right.frames[Math.floor(right.frames.length*.3)].x>1.3);
- const reversed=hit({from:[0,180],target:[0,100],weather:{...calm,tail:7}});
+ // Test reversed wind with a normal club choice from the fairway.
+ const reversed=hit({from:[0,180],target:[0,100],club:clubs[1],weather:{...calm,tail:7}});
  assert(reversed.landing[1]>104,'the same northbound wind is now a headwind');
 });
 
@@ -63,4 +64,15 @@ test('a single geographic wind follows course orientation between holes',async (
  assert(Math.abs(south.side)<1e-10);assert.equal(south.tail,-8);
  assert(Math.abs(west.tail)<1e-10);assert.equal(west.side,8);
  assert.equal(east.wet,.2);
+});
+
+test('wind arrow angles use map x right and z up regardless of hole rotation',async()=>{
+ const {windOnHole}=await import('../weather.mjs');
+ const north={side:0,tail:5};
+ assert.equal(windRead(north).angle,0);
+ assert.equal(windRead({side:5,tail:0}).angle,90);
+ assert.equal(windRead({side:0,tail:-5}).angle,180);
+ assert.equal(windRead(windOnHole(north,90)).angle,270);
+ assert.equal(windRead({side:3,tail:-3}).direction,'bottom right');
+ assert.equal(windRead({side:0,tail:0}).speed,0);
 });

@@ -112,7 +112,7 @@ sessions are intentionally in memory and disappear on service restart.
 
 `state` contains:
 
-- `code,phase,hostId,length,hole,turn,revision,par,meters,weather,deadline,
+- `code,courseId,phase,hostId,length,hole,turn,revision,par,meters,weather,deadline,
   canStart,finishedReason`. Phases are `lobby | planning | replay | finished`;
   `hole` is 1-based, `turn` is 0 in the lobby and 1+ during play. `deadline`
   is epoch milliseconds in the current planning/replay window, otherwise null.
@@ -124,7 +124,7 @@ sessions are intentionally in memory and disappear on service restart.
 - `shots[]` is empty outside replay. Descriptors are
   `{playerId,from,target,club,clubId,curve,spin,pace,seed,weather,end,result,landing,
   strokes,done,penalty,frameCount}`. Simulate with that player's snapshotted
-  skills and the snapshot's hole; the same module and seed reproduce the
+  skills and the snapshot's course/hole; the same module and seed reproduce the
   exact path. Use the authoritative `end` and result state rather than
   advancing off a speculative local simulation.
 
@@ -142,3 +142,37 @@ for an existing lobby, leave, equip the club, and join before play begins.
 
 Production v2 is isolated at `/ai-golf-v2/` so existing v1 matches are not
 interrupted. A v1 lobby code cannot be joined through the v2 entry point.
+
+### Course-aware release and compatibility
+
+The course-aware service keeps protocol 2 but runs separately at
+`/ai-golf-v3/`; earlier services and their in-memory lobbies are not
+restarted. A refreshed client routes an existing v2 seat to its original
+service, and retries looking up a code on v2 only after an explicit v3
+`room_not_found` response. New lobbies are created on the new service.
+As with earlier cutovers, v1 codes are only available from the v1 client.
+
+Omitting `courseId` when creating a room still selects St Andrews. Every
+snapshot carries the immutable room `courseId`. A client loads that course
+before planning or replay. It sends `"supportsCourses":true` when joining
+any other layout. Neither a join nor a command can change the course.
+
+The default HTTP service only serves layouts marked published in the
+bundled registry. No request parameter, header, or CLI environment variable
+unlocks drafts. For private development, instantiate
+`createServer({allowDraft:true})`. Even that mode can only load bundled
+catalogued data. Unavailable layouts return `409 course_unavailable`;
+invalid/unknown IDs are bad requests. A client without course support
+receives `409 course_client_required` rather than joining a layout it
+cannot reproduce.
+
+Use matching release bytes on Pages and the backend. Run the new service
+on its own loopback port and add its own Nginx route only after health
+and an authenticated smoke test pass. Keep earlier upstream processes
+running; verify their health and process IDs across the cutover. Monitor
+memory under a full catalog workload before selecting a resource limit.
+
+The server uses each room's immutable hole descriptors for tee resets,
+stroke limits and wind direction. Physics selects the correct room/course
+in a synchronous scope and restores the previous terrain selection before
+returning. That scope never crosses an asynchronous asset-load boundary.
