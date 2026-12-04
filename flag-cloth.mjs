@@ -3,6 +3,38 @@ const tau=2*Math.PI;
 export const FLAG_COLUMNS=22,FLAG_ROWS=6;
 const width=.85,drop=.43,stride=FLAG_ROWS+1;
 
+// A replay knows where the ball will go. Start lifting just before it
+// enters the low space around the cup, even for a fast approach.
+const approachRadius=.85,approachHeight=.40;
+export function flagApproachTime(frames,[cx,cz],cupY){
+ const limit=cupY+approachHeight;
+ for(let i=0;i<frames.length;i++){
+  const a=frames[i],b=frames[i+1]??a;
+  const x=a.x-cx,z=a.z-cz,dx=b.x-a.x,dz=b.z-a.z,dy=b.y-a.y;
+  let start=0,end=1;
+  if(dy>0)end=Math.min(end,(limit-a.y)/dy);
+  else if(dy<0)start=Math.max(start,(limit-a.y)/dy);
+  else if(a.y>limit)continue;
+  if(start>end)continue;
+  const A=dx*dx+dz*dz,B=x*dx+z*dz,C=x*x+z*z-approachRadius*approachRadius;
+  if(A>0){
+   const discriminant=B*B-A*C;
+   if(discriminant<0)continue;
+   const root=Math.sqrt(discriminant);
+   start=Math.max(start,(-B-root)/A);end=Math.min(end,(-B+root)/A);
+   if(start>end)continue;
+  }else if(C>0)continue;
+  const t=a.time??i,u=b.time??Math.min(i+1,frames.length-1);
+  return t+(u-t)*start;
+ }
+ return Infinity;
+}
+export function flagLiftProgress(time,approach,lead){
+ if(!Number.isFinite(approach))return 0;
+ const t=clamp(1+(time-approach)/lead,0,1);
+ return t*t*(3-2*t);
+}
+
 // Gusts change the phase rate, not the timestamp. A changing wind cannot
 // jump the flag hundreds of cycles midway through a frame.
 export function stepFlagWind(state,windX,windZ,clock){

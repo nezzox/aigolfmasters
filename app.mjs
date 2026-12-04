@@ -4,6 +4,7 @@ import {localMultiplayerPrizeTotal,multiplayerPrizePool,recordMultiplayerPrize} 
 import {tee,pin,bounds,height,surface,currentHole,currentCourse,selectHole,holes,loadCourse,getCourse,OLD_COURSE_ID,COURSE_CATALOG} from './course.mjs';
 import {addressCamera,planningCamera,cinematicFrameDelta,ballChasePose} from './course-camera.mjs';
 import {startGameLoop} from './game-loop.mjs';
+import {flagApproachTime,flagLiftProgress} from './flag-cloth.mjs';
 import {greenPaletteRamp} from './green-relief.mjs';
 import {skillNames,validBuild,maxCarry,clubLieProfile,limitTarget,pathPoint,simulate,shotTimelineIndex,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
 import {view3d} from './view3d.mjs?v=bag2';
@@ -1137,7 +1138,13 @@ function update(now,{hidden,catchUp,staleCues}){
    const peerBalls=fly?[]:multiplayerSceneBalls(mpState,renderedGolfer?.id,shownShots);
    const appearance=appearanceWeather.sample(now);
    const planningIdle=phase==='plan'||phase==='waiting'&&mpState?.phase==='planning';
-   render({pickupProgress,sandTrail:offscreenSandTrails.shift()??sandTrail,peerBalls,planningIdle,idleTime:now/1000,hideBag:!fly&&surface(...robot)==='green',swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:waitingClub??club(),bagClubs:waitingBag??(inMatch()?playerBag(renderedGolfer):soloBag),turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
+   let flagLift=holedAtRest?1:0;
+   if(swingActive&&activeSwing){
+    activeSwing.flagApproach??=flagApproachTime(shot.frames,pin,height(...pin));
+    const impact=activeSwing.start+SWING_IMPACT*activeSwing.duration;
+    flagLift=flagLiftProgress((playbackTime-impact)*MOTION_FPS/1000,activeSwing.flagApproach,.27*MOTION_FPS);
+   }
+   render({pickupProgress,flagLift,sandTrail:offscreenSandTrails.shift()??sandTrail,peerBalls,planningIdle,idleTime:now/1000,hideBag:!fly&&surface(...robot)==='green',swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:waitingClub??club(),bagClubs:waitingBag??(inMatch()?playerBag(renderedGolfer):soloBag),turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
      wet:appearance.wet,rain:appearance.rain,wind:appearance.side,windX:appearance.side,windZ:appearance.tail,clock:now,parts:renderedGolfer?.parts??profile?.parts??defaultParts,fly});
    lastFrame=now;
  }

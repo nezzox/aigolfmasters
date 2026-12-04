@@ -1242,7 +1242,6 @@ export function view3d(canvas){
    quad(aesthetics.built,[.57,.58,.52],MAT.paint,a,b,innerB,innerA);
    quad(aesthetics.built,[.23,.25,.21],MAT.paint,innerA,innerB,[b[0],floorY,b[2]],[a[0],floorY,a[2]]);
  }
- box(aesthetics.built,pin[0],hy+1.07,pin[1],.020,2.14,.020,[.79,.766,.628],MAT.paint);
  const centre=[(tee[0]+pin[0])*.5,3,(tee[1]+pin[1])*.5];
  const sm=sunMatrix(centre,Math.max(164,(pin[1]-tee[1])*.54+42),24,1120);
  const tm=sunMatrix([tee[0],renderedGround(...tee),tee[1]],3.5,2,16);
@@ -1262,9 +1261,10 @@ export function view3d(canvas){
  },renderedGround,guardShot:gameplayCameraGuard(makeShotOccluders(aesthetics.foliage,aesthetics.built),renderedGround),flyover,ranges:plantTiles.ranges,hy,sm,tm,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
  }
  let hole=makeHoleGeometry();
- const flagMesh=makeFlagClothMesh(MAT.flag),flagWind={};
+ const flagMesh=makeFlagClothMesh(MAT.flag),flagWind={},pole=[];
+ let previousFlagLift=-1;
  const geometry={
-   flag:mesh(flagMesh.pos,gl.DYNAMIC_DRAW,flagMesh.normal),
+   flag:mesh(flagMesh.pos,gl.DYNAMIC_DRAW,flagMesh.normal),pole:mesh([],gl.DYNAMIC_DRAW),
    ...Object.fromEntries(Object.entries(hole.staticMeshes).map(([name,[positions,normals]])=>[name,mesh(positions,gl.STATIC_DRAW,normals)])),
    robot:mesh([],gl.DYNAMIC_DRAW,[]),actors:mesh([],gl.DYNAMIC_DRAW),sandTrace:mesh([],gl.DYNAMIC_DRAW),
    backdrop:mesh([-1,-1,0,0,0,0,0,3,-1,0,0,0,0,0,-1,3,0,0,0,0,0]),
@@ -1433,9 +1433,9 @@ export function view3d(canvas){
    delete next.staticMeshes;
    clearCover();uploadSurvey(next.paint);
    sandTraces.reset();geometry.sandTrace.count=0;
-   hole=next;resetRoughQueue();bakeStaticShadow=true;lastShadowRobot=null;
+   hole=next;resetRoughQueue();bakeStaticShadow=true;lastShadowRobot=null;previousFlagLift=-1;
  }
- function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,rain=Math.max(0,(wet-.58)/.42),wind=0,windX=wind,windZ=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',swingAnimation,selectedClub,bagClubs,pickupProgress=null,hideBag=false,sandTrail=null,peerBalls=[],phase='plan',planningIdle=false,idleTime=0}){
+ function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,rain=Math.max(0,(wet-.58)/.42),wind=0,windX=wind,windZ=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',swingAnimation,selectedClub,bagClubs,pickupProgress=null,hideBag=false,sandTrail=null,peerBalls=[],phase='plan',planningIdle=false,idleTime=0,flagLift=0}){
    const [w,h]=sceneResolution(canvas.clientWidth,canvas.clientHeight,devicePixelRatio,clock,phase);
    if(w<1||h<1)return;
    if(!fly&&ball&&robot){
@@ -1451,13 +1451,22 @@ export function view3d(canvas){
      bakeStaticShadow=false;
    }
    agent.length=0;misc.length=0;
-   // Only the cloth moves. The pole and its shadow stay in the static mesh.
-   stepFlagWind(flagWind,windX,windZ,clock);
-   flagMesh.update({...flagWind,x:pin[0],y:hy+2.10,z:pin[1]},currentHole.hasBurn?[.64,.225,.155]:[.91,.88,.79]);
-   gl.bindBuffer(gl.ARRAY_BUFFER,geometry.flag.buffer);
-   gl.bufferSubData(gl.ARRAY_BUFFER,0,flagMesh.pos);
-   gl.bindBuffer(gl.ARRAY_BUFFER,geometry.flag.normalBuffer);
-   gl.bufferSubData(gl.ARRAY_BUFFER,0,flagMesh.normal);
+   // Cloth and pole share the lift, so the cup is clear before the ball
+   // gets there. The cup and its physics remain completely independent.
+   if(flagLift<1){
+     const x=pin[0]+.28*flagLift*flagLift,y=hy+1.4*flagLift,z=pin[1];
+     if(previousFlagLift!==flagLift){
+       pole.length=0;
+       box(pole,x,y+1.07,z,.020,2.14,.020,[.79,.766,.628],MAT.paint);
+       upload(geometry.pole,pole);previousFlagLift=flagLift;
+     }
+     stepFlagWind(flagWind,windX,windZ,clock);
+     flagMesh.update({...flagWind,x,y:y+2.10,z},currentHole.hasBurn?[.64,.225,.155]:[.91,.88,.79]);
+     gl.bindBuffer(gl.ARRAY_BUFFER,geometry.flag.buffer);
+     gl.bufferSubData(gl.ARRAY_BUFFER,0,flagMesh.pos);
+     gl.bindBuffer(gl.ARRAY_BUFFER,geometry.flag.normalBuffer);
+     gl.bufferSubData(gl.ARRAY_BUFFER,0,flagMesh.normal);
+   }
 
    if(!fly){
      // The robot and club cast a real moving silhouette during the swing.
@@ -1563,7 +1572,8 @@ export function view3d(canvas){
      }
    }
 
-   upload(geometry.actors,misc);draw(geometry.actors);draw(geometry.flag);
+   upload(geometry.actors,misc);draw(geometry.actors);
+   if(flagLift<1){draw(geometry.pole);draw(geometry.flag);}
    gl.frontFace(gl.CCW);
    resolveEdges(w,h);
    drawRain({width:w,height:h,rain,clock,crosswind:windX*r[0]+windZ*r[2]});

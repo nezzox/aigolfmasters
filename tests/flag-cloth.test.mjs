@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FLAG_COLUMNS,FLAG_ROWS,flagCloth,makeFlagClothMesh,stepFlagWind} from '../flag-cloth.mjs';
+import {FLAG_COLUMNS,FLAG_ROWS,flagCloth,makeFlagClothMesh,stepFlagWind,flagApproachTime,flagLiftProgress} from '../flag-cloth.mjs';
 
 const origin={x:7,y:2.1,z:-15};
 const mesh=(amount,direction,phase)=>flagCloth({...origin,amount,direction,phase});
@@ -41,4 +41,26 @@ test('the drawn cloth reuses a complete mesh with matching shared-edge lighting'
  for(let k=6;k<p.length;k+=7)assert.equal(p[k],10);
  m.update({...origin,amount:.5,direction:.3,phase:3},[1,.9,.8]);
  assert.equal(m.pos,p);assert.equal(m.normal,n);
+});
+
+test('the flag clears the cup before a fast ball reaches it between replay frames',()=>{
+ const path=[{x:-3,z:.35,y:6.04,time:24},{x:3,z:.35,y:6.04,time:36}];
+ const t=flagApproachTime(path,[0,0],6);
+ assert.ok(t>28&&t<29);
+ assert.equal(flagLiftProgress(t-13,t,13),0);
+ assert.equal(flagLiftProgress(t-6.5,t,13),.5);
+ assert.equal(flagLiftProgress(t,t,13),1);
+ assert.equal(flagLiftProgress(t+15,t,13),1);
+ assert.equal(flagLiftProgress(-1,0,13)>.97,true,'a tap-in can lift the flag before contact');
+});
+
+test('far misses and high flyovers leave the flag alone; a low drop lifts it',()=>{
+ const cup=[3,8];
+ const a={x:2,z:9,y:0,time:0},b={x:4,z:9,y:0,time:12};
+ assert.equal(flagApproachTime([a,b],cup,0),Infinity);
+ const c={...a,z:8,y:4},d={...b,z:8,y:4};
+ assert.equal(flagApproachTime([c,d],cup,0),Infinity);
+ assert.equal(flagLiftProgress(20,Infinity,13),0);
+ const start={x:3,z:8,y:1,time:40},end={x:3,z:8,y:0,time:50};
+ assert.equal(flagApproachTime([start,end],cup,0),46);
 });
