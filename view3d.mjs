@@ -1,5 +1,6 @@
 import {height,surface,bounds,pin,tee,currentHole} from './course.mjs';
 import {clearFlyoverEye} from './course-flight.mjs';
+import {gameplayCameraGuard,makeShotOccluders,shotProtectionTargets} from './shot-camera-clearance.mjs';
 import {lookAxes} from './course-camera.mjs';
 import {MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS,CUP_RADIUS} from './golf.mjs';
 import {drawRobot} from './robot3d.mjs?v=caddie1';
@@ -1164,7 +1165,7 @@ export function view3d(canvas){
  const sand=(currentHole.bunkers??[]).slice(0,20).flatMap(a=>a.slice(0,4));
  return {staticMeshes:{
    terrain:[land,landNormal],structures:[aesthetics.built],plants:[plantTiles.packed,plantTiles.normals],water:[aesthetics.water],sea:[sea]
- },renderedGround,flightTrees:aesthetics.flightTrees,ranges:plantTiles.ranges,hy,sm,sand,coastalProfile,env,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
+ },renderedGround,guardShot:gameplayCameraGuard(makeShotOccluders(aesthetics.foliage,aesthetics.built),renderedGround),flightTrees:aesthetics.flightTrees,ranges:plantTiles.ranges,hy,sm,sand,coastalProfile,env,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
  }
  let hole=makeHoleGeometry();
  const geometry={
@@ -1312,6 +1313,11 @@ export function view3d(canvas){
    const [w,h]=sceneResolution(canvas.clientWidth,canvas.clientHeight,devicePixelRatio,clock,phase);
    if(w<1||h<1)return;
    if(fly&&hole.flightTrees?.length)eye=clearFlyoverEye(eye,look,hole.flightTrees);
+   if(!fly&&ball&&robot){
+     const y=hole.renderedGround(ball.x,ball.z)+PHYSICAL_BALL_RADIUS+ball.y-height(ball.x,ball.z)-MOTION_BALL_RADIUS;
+     const subjects=shotProtectionTargets([ball.x,y,ball.z],robot,aim,hole.renderedGround,phase,pickupProgress);
+     eye=hole.guardShot(eye,subjects,clock);
+   }
    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
    const {renderedGround,hy,sm,ranges,sand,coastalProfile,surveyedSand,env}=hole;
    if(bakeStaticShadow){shadowPass(stat,sm,[geometry.structures,geometry.plants]);bakeStaticShadow=false;}

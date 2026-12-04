@@ -411,11 +411,74 @@ export function robotPose(state){
  for(const leg of p.legs)for(const k of ['hip','knee','ankle','heel','toe'])leg[k]=point(leg[k]);
  return p;
 }
-function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation,selectedClub,studio=false,groundHeight=height},mirror){
+// A rotation-minimizing elbow frame travels with each shoulder-to-wrist
+// line. Pick a continuous swivel through the whole authored swing, rather
+// than projecting today's shoulder pole independently each frame. At a pole
+// crossing that old projection could flip through nearly 180 degrees.
+const elbowTracks=new Map();
+function armSwivelTrack(animation,selectedClub,reach){
+ const key=animation+':'+reach;
+ if(elbowTracks.has(key))return elbowTracks.get(key);
+ const count=82,bins=48,step=2*Math.PI/bins;
+ const samples=Array.from({length:count+1},(_,i)=>
+  authoredPose({robot:[0,0],aim:[0,1],swingAnimation:animation,selectedClub,swingProgress:i/count},null,true));
+ const angles=Array.from({length:bins},(_,i)=>[Math.cos(step*i),Math.sin(step*i)]);
+ const tracks=[0,1].map(side=>{
+  const frames=[],backtrace=[],previous=new Float64Array(bins);
+  for(const [index,p] of samples.entries()){
+   const arm=p.arms[side],span=unit(sub(arm.wrist,arm.shoulder)),previousFrame=frames.at(-1);
+   const pole=unit(reject(arm.bend,span),p.torsoSide);
+   const u=previousFrame?transport(previousFrame.u,previousFrame.span,span):pole;
+   const v=cross(span,u),preferred=unit(reject(unit(sub(arm.wrist,arm.glove.palmBase)),span),pole);
+   const demand=smooth(.008,.22,index/count)*(1-smooth(.610,.667,index/count))+.86*smooth(.682,.775,index/count);
+   frames.push({u,span});
+   const trace=new Uint8Array(bins),current=new Float64Array(bins);
+   const distanceToChest=q=>{
+    const d=sub(q,p.chest);
+    return Math.hypot(dot(d,p.torsoSide)/.215,(dot(d,p.torsoUp)+.025)/.231,dot(d,p.torsoFront)/.162);
+   };
+   for(let j=0;j<bins;j++){
+    const [x,y]=angles[j],option=add(mul(u,x),mul(v,y));
+    const elbow=joint(arm.shoulder,arm.wrist,option,.350,.346);
+    const danger=Math.max(0,1-distanceToChest(elbow));
+    const upperInside=Math.max(0,1-distanceToChest(lerp(arm.shoulder,elbow,.67)));
+    const foreInside=Math.max(0,1-distanceToChest(lerp(elbow,arm.wrist,.44)));
+    const fit=(1-.64*demand)*(.65-.65*dot(option,pole))+
+      1.77*demand*(1-dot(option,preferred))+16*danger**2+12*foreInside**2+4*upperInside**2;
+    let best=Infinity,from=j;
+    for(let d=-3;d<=3;d++){
+     const k=(j+d+bins)%bins,cost=previous[k]+.165*d*d;
+     if(cost<best){best=cost;from=k;}
+    }
+    current[j]=fit+best;trace[j]=from;
+   }
+   previous.set(current);backtrace.push(trace);
+  }
+  let best=0;
+  for(let i=1;i<bins;i++)if(previous[i]<previous[best])best=i;
+  const path=[];
+  for(let i=count;i>=0;i--){path[i]=best;best=backtrace[i][best];}
+  const unwrapped=[path[0]*step];
+  for(let i=1;i<=count;i++){
+   const delta=(path[i]-path[i-1]+bins+bins/2)%bins-bins/2;
+   unwrapped[i]=unwrapped[i-1]+step*delta;
+  }
+  const weights=[1,4,6,4,1];
+  const keys=unwrapped.map((_,i)=>[i/count,weights.reduce((sum,w,k)=>sum+w*unwrapped[Math.min(count,Math.max(0,i+k-2))],0)/16]);
+  const roll=motionCurve(keys,k=>[k[1]]);
+  return (t,to)=>{
+   const from=frames[Math.round(t*count)];
+   return twist(transport(from.u,from.span,to),to,roll(t)[0]);
+  };
+ });
+ if(elbowTracks.size<90)elbowTracks.set(key,tracks);
+ return tracks;
+}
+function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation,selectedClub,studio=false,groundHeight=height},mirror,guideOnly=false){
  const t=sat(swingProgress),isPutt=swingClub==='putt';
  // Display distances in local metres without flattening the slope under the feet.
  const f=unit([aim[0]-robot[0],0,aim[1]-robot[1]],[0,0,1]),xAxis=[f[2],0,-f[0]];
- const y0=height(...robot),base=[robot[0],y0,robot[1]];
+ const y0=guideOnly?0:height(...robot),base=[robot[0],y0,robot[1]];
  const at=(x,y,z)=>add(base,add(mul(xAxis,x),add(mul(up,y),mul(f,z))));
  const vec=v=>add(mul(xAxis,v[0]),add(mul(up,v[1]),mul(f,v[2])));
  const track=isPutt?putterTrack:shapedTracks[swingAnimation]??driverTrack;
@@ -467,19 +530,31 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
    // Shoulder blades slide independently as the lead arm crosses the chest,
    // then trade places after release instead of moving as a rigid crossbar.
    const glide=sign===1?.021*carry-.014*crossOver:-.012*carry+.027*crossOver;
-   const sb=add(chest,add(mul(torsoSide,sign*(.205-.007*carry)),add(mul(torsoUp,.019+.009*carry),mul(torsoFront,glide))));
+   let sb=add(chest,add(mul(torsoSide,sign*(.205-.007*carry)),add(mul(torsoUp,.019+.009*carry),mul(torsoFront,glide))));
    const hand=studio?at(-.661,.735,sign*.268):add(grip,mul(handleAxis,sign===1?-.043:.020));
    const palm=studio?xAxis:twist(handleSide,handleAxis,sign===1?(isPutt?1.45:1.15):(isPutt?-1.57:-1.36));
    const glove=studio?null:golfGlove(sign,isPutt,hand,handleAxis,palm,clubFace);
    const wrist=glove?.wrist??hand;
+   const nearShoulder=sub(wrist,sb);
+   // A compact wedge backswing can bring the grip up to the trail shoulder.
+   // That blade retracts slightly so the joint does not close to a hairpin.
+   if(!isPutt&&!studio){
+    const retraction=.094*(1-smooth(.075,.235,length(nearShoulder)))*
+      smooth(.010,.060,dot(nearShoulder,torsoFront));
+    sb=sub(sb,mul(torsoFront,retraction));
+   }
    const addressAmount=studio?0:isPutt?1:1-.95*smooth(.068,.27,t)*(1-smooth(.60,.662,t))-.85*smooth(.680,.80,t);
-   // At address let the elbows hang in front of the ribs instead of flaring
-   // sideways. Blend to a more open elbow pole only as the torso is turning.
-   const swingPole=add(mul(torsoSide,sign*(sign===1?.34-.13*carry:.72-.17*carry)),
-     mul(torsoFront,sign===1?.14+.08*carry-.18*crossOver:-.20-.21*carry+.21*crossOver));
-   const quietPole=add(mul(torsoSide,sign*(sign===1?.10:.16)),mul(torsoFront,.63));
+   const swingPole=add(mul(torsoSide,sign*(sign===1?.44-.13*carry:.72-.17*carry)),
+     mul(torsoFront,sign===1?-.58-.10*carry+.16*crossOver:-.68-.14*carry+.23*crossOver));
+   const quietPole=add(mul(torsoSide,sign*(sign===1?.25:.45)),mul(torsoFront,-.78));
    const pole=studio?add(mul(torsoFront,-.88),mul(torsoSide,sign*.18)):lerp(swingPole,quietPole,addressAmount);
-   const elbow=joint(sb,wrist,add(pole,mul(up,sign===1?-.66+.16*crossOver:-.55-.18*carry)),.350,.346);
+   const downHint=add(pole,mul(up,sign===1?-.66+.16*crossOver:-.55-.18*carry));
+   if(guideOnly){arms.push({shoulder:sb,wrist,glove,bend:downHint});continue;}
+   const swingName=Object.hasOwn(shapedTracks,swingAnimation)?swingAnimation:'full';
+   const span=unit(sub(wrist,sb),torsoUp);
+   const local=[dot(span,xAxis),span[1],dot(span,f)];
+   const bend=isPutt||studio?downHint:vec(armSwivelTrack(swingName,selectedClub,shaftLength)[sign===1?0:1](t,local));
+   const elbow=joint(sb,wrist,bend,.350,.346);
    arms.push({shoulder:sb,elbow,hand,wrist,palm,glove});
    const toe=at(studio?-.688:-.674,0,(studio?.189:stance)*sign);
    toe[1]=footGround(toe[0],toe[2])+.055;
@@ -947,9 +1022,12 @@ export function drawRobot(arr,state,{tri,triSurface}){
  const legShell=ls.hue,lightBoot=mix(ls.hue,alloy,.21);
  for(let i=0;i<2;i++){
    const a=p.arms[i], sign=i===0?1:-1;
-   const u=bone(a.shoulder,a.elbow,unit(add(p.torsoFront,mul(p.torsoSide,sign*1.35))));
-   const elbowAxis=unit(cross(sub(a.elbow,a.shoulder),sub(a.wrist,a.elbow)),p.torsoSide);
-   const v=bone(a.elbow,a.wrist,unit(add(mul(p.torsoSide,sign),mul(p.torsoFront,.43))));
+   const upper=unit(sub(a.elbow,a.shoulder)),fore=unit(sub(a.wrist,a.elbow));
+   const elbowAxis=unit(cross(upper,fore),p.torsoSide);
+   // Both sleeves roll with the same hinge axis. Their shell backs face
+   // away from the flex crease, not toward a changing camera/body axis.
+   const u=bone(a.shoulder,a.elbow,cross(upper,elbowAxis));
+   const v=bone(a.elbow,a.wrist,cross(fore,elbowAxis));
    pivot(a.shoulder,p.torsoSide,.060,.038);
    const shoulderF=[a.shoulder,p.torsoSide,p.torsoUp,p.torsoFront];
    bubble(shoulderF,[sign*.018,.021,.009],[.074,.070,.066],as.hue,12,22,.80,'ceramic');

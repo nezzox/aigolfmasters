@@ -303,3 +303,35 @@ test('both idle forearms fold forward at the elbow in gameplay and studio',()=>{
   }
  }
 });
+
+test('both putting elbows flex forward throughout the stroke without changing wrist contact',()=>{
+ const delta=(a,b)=>a.map((v,i)=>v-b[i]),unit=a=>a.map(v=>v/Math.hypot(...a));
+ for(const aim of [[-20,110],[90,-4],[-25,-9]])for(let i=0;i<=300;i++){
+  const p=robotPose({...scene,aim,swingClub:'putt',swingProgress:i/300});
+  for(const a of p.arms){
+   const fore=delta(a.wrist,a.elbow),upper=delta(a.elbow,a.shoulder);
+   assert.ok(dot(fore,p.torsoFront)>.18,'the putter forearm runs forward instead of folding behind its elbow');
+   assert.ok(dot(fore,p.torsoFront)>dot(upper,p.torsoFront)+.13);
+   assert.ok(dot(unit(fore),unit(delta(a.glove.palmBase,a.wrist)))>.80);
+  }
+ }
+});
+
+test('full and specialty swings keep the trail elbow continuous through wrist release',()=>{
+ const delta=(a,b)=>a.map((v,i)=>v-b[i]),unit=a=>a.map(v=>v/Math.hypot(...a));
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ for(const [kind,name,loft] of [['driver','Driver',10],['iron','7 Iron',31],['wedge','Sand Wedge',56]]){
+  for(const swingAnimation of ['full','draw','hook','fade','slice','pitch','chip','lob','bunker','punch']){
+   let previous=null;
+   for(let i=0;i<=1000;i++){
+    const t=i/1000,p=robotPose({...scene,swingAnimation,selectedClub:{kind,name,loft},swingProgress:t});
+    const hinges=p.arms.map(a=>unit(cross(delta(a.elbow,a.shoulder),delta(a.wrist,a.elbow))));
+    if(previous)for(let j=0;j<2;j++){
+     assert.ok(len(p.arms[j].elbow,previous.elbows[j])<.025,`${kind} ${swingAnimation} elbow jumps at ${t}`);
+     assert.ok(dot(hinges[j],previous.hinges[j])>.975,`${kind} ${swingAnimation} hinge reverses at ${t}`);
+    }
+    previous={elbows:p.arms.map(a=>a.elbow),hinges};
+   }
+  }
+ }
+});

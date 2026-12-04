@@ -2,7 +2,7 @@ import {headModelLabel} from './robot-face.mjs';
 import {mountBuildUpdate} from './build-update.mjs';
 import {tee,pin,bounds,height,surface,currentHole,currentCourse,selectHole,holes,loadCourse,getCourse,OLD_COURSE_ID,COURSE_CATALOG} from './course.mjs';
 import {makeSurveyFlyover} from './course-flight.mjs';
-import {planningCamera} from './course-camera.mjs';
+import {addressCamera,planningCamera} from './course-camera.mjs';
 import {greenPaletteRamp} from './green-relief.mjs';
 import {skillNames,validBuild,maxCarry,clubLieProfile,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
 import {view3d} from './view3d.mjs?v=bag2';
@@ -855,25 +855,6 @@ function finish(t){
 const smooth=t=>{t=cl(t,0,1);return t*t*(3-2*t);};
 const mix3=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const grounded=p=>p==='roll'||p==='contact'||p==='rest';
-function addressCamera(robot,aim,ballY,t=0){
- const dx=aim[0]-robot[0],dz=aim[1]-robot[1],d=Math.hypot(dx,dz)||1;
- const along=[dx/d,dz/d],across=[SWING_SIDE*dz/d,-SWING_SIDE*dx/d];
- const wide=innerWidth>700;
- const orbit=smooth(t)*.38;
- const top=smooth((t-.12)/.28)*(1-smooth((t-.46)/.33));
- // Keep the rear camera aligned with the map through impact. An orbit
- // aligned to the aim can make an inward shot appear to go outward.
- const forwardShot=along[1]>.33;
- const cameraAlong=forwardShot?[0,1]:along,cameraAcross=forwardShot?[1,0]:across;
- const outside=forwardShot?0:(wide?1.38:1.55)+orbit*.55+top*.24;
- const behind=(wide?4.6:5.8)-orbit+top*.28;
- const focusX=forwardShot?0:-.34,focusY=ballY+.72+top*.18,focusZ=forwardShot?8.8:1.35;
- return {
-  eye:[robot[0]+cameraAcross[0]*outside-cameraAlong[0]*behind,ballY+1.65+top*.20,robot[1]+cameraAcross[1]*outside-cameraAlong[1]*behind],
-  look:[robot[0]+cameraAlong[0]*focusZ+cameraAcross[0]*focusX,focusY,robot[1]+cameraAlong[1]*focusZ+cameraAcross[1]*focusX],
-  along,across
- };
-}
 let lastCameraTime;
 function update(now){
  if(startingCareer){requestAnimationFrame(update);return;}
@@ -928,7 +909,7 @@ function update(now){
   if(grounded(first.phase)&&grounded(next.phase))b.y=height(b.x,b.z)+MOTION_BALL_RADIUS;
   robot=shotStart;a=aim;
   rotation=interpolatedBallRotation(activeSwing.rotation,i,k);
-  const side=addressCamera(robot,a,shot.frames[0].y,progress);
+  const side=addressCamera(robot,a,shot.frames[0].y,progress,innerWidth<=700,SWING_SIDE);
   const isPutt=swingClub==='putt',remaining=shot.frames.length-i;
   const before=shot.frames[Math.max(0,i-3)],ahead=shot.frames[Math.min(shot.frames.length-1,i+5)];
   const vx=ahead.x-before.x,vz=ahead.z-before.z,speed=Math.hypot(vx,vz);
@@ -983,11 +964,11 @@ function update(now){
     if(phase==='swing'){
       a=aim;robot=shotStart;b=shot.frames[0];
     }
-    const pose=phase==='plan'?planningCamera(robot,b.y,height,innerWidth<=700):addressCamera(robot,a,b.y,phase==='swing'?progress:0);
+    const pose=phase==='plan'?planningCamera(robot,b.y,height,innerWidth<=700):addressCamera(robot,a,b.y,phase==='swing'?progress:0,innerWidth<=700,SWING_SIDE);
     eye=pose.eye;look=pose.look;
     if(pickupProgress!==null){
      const [x,z]=bagCameraFocus(robot,pickupProgress),dx=x-robot[0],dz=z-robot[1];
-     const caddie=addressCamera(robot,bagFacing(robot),b.y,0),settle=smooth(cl((pickupProgress-.69)/.31,0,1));
+     const caddie=addressCamera(robot,bagFacing(robot),b.y,0,innerWidth<=700,SWING_SIDE),settle=smooth(cl((pickupProgress-.69)/.31,0,1));
      eye=mix3([caddie.eye[0]+dx,caddie.eye[1],caddie.eye[2]+dz],eye,settle);
      look=mix3([caddie.look[0]+dx,caddie.look[1],caddie.look[2]+dz],look,settle);
     }

@@ -21,3 +21,24 @@ export function planningCamera([x,z],ballY,ground,mobile=false){
  const focus=mobile?12.4:10.4;
  return {eye:[x,y,z-back],look:[x,ballY+.35,z+focus]};
 }
+
+const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+export function addressCamera(robot,aim,ballY,t=0,compact=false,side=1){
+ const dx=aim[0]-robot[0],dz=aim[1]-robot[1],d=Math.hypot(dx,dz)||1;
+ const along=[dx/d,dz/d],across=[side*dz/d,-side*dx/d];
+ const wide=!compact;
+ const orbit=smooth(t)*.38;
+ const top=smooth((t-.12)/.28)*(1-smooth((t-.46)/.33));
+ // Keep the rear camera aligned with the map through impact. An orbit
+ // aligned to the aim can make an inward shot appear to go outward.
+ const forwardShot=along[1]>.33;
+ const cameraAlong=forwardShot?[0,1]:along,cameraAcross=forwardShot?[1,0]:across;
+ const outside=forwardShot?0:(wide?1.38:1.55)+orbit*.55+top*.24;
+ const behind=(wide?4.6:5.8)-orbit+top*.28;
+ const focusX=forwardShot?0:-.34,focusY=ballY+.72+top*.18,focusZ=forwardShot?8.8:1.35;
+ return {
+  eye:[robot[0]+cameraAcross[0]*outside-cameraAlong[0]*behind,ballY+1.65+top*.20,robot[1]+cameraAcross[1]*outside-cameraAlong[1]*behind],
+  look:[robot[0]+cameraAlong[0]*focusZ+cameraAcross[0]*focusX,focusY,robot[1]+cameraAlong[1]*focusZ+cameraAcross[1]*focusX],
+  along,across
+ };
+}
