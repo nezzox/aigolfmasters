@@ -1,3 +1,4 @@
+import {crownUV,treeFinish} from './vegetation.mjs';
 import {height,surface,burnZ,tee,pin,bounds,currentHole} from './course.mjs';
 import {dykeFairway,dryStoneEdge} from './hole-two.mjs';
 import {buildPacificWorld} from './pebble-world.mjs';
@@ -5,7 +6,7 @@ import {buildSurveyWorld} from './course-landscape.mjs';
 import {flightTreeEnvelope} from './course-flight.mjs';
 import {oldCourseTrees,oldTreeRig,oldTreeGround} from './old-course-trees.mjs';
 
-export const MAT={ground:1,rough:2,water:3,foliage:4,stone:5,roof:6,glass:7,paint:8,metal:9,flag:10,ball:11,leafCard:13,grassBlade:14,treeLeaves:16,grassCard:17,asphalt:18,pine:25,bark:26,fescue:27,heather:28,gorse:29,coastalRock:30,pacificOcean:31,pond:32};
+export const MAT={ground:1,rough:2,water:3,foliage:4,stone:5,roof:6,glass:7,paint:8,metal:9,flag:10,ball:11,leafCard:13,grassBlade:14,treeLeaves:16,grassCard:17,asphalt:18,pine:25,bark:26,fescue:27,heather:28,gorse:29,coastalRock:30,pacificOcean:31,pond:32,robotMatte:34};
 // Two continuous habitat fields, also used by the ground shader. Their long
 // axes and smaller pockets make the rough follow wind and drainage, not rows.
 export function roughPattern(x,z){
@@ -371,16 +372,18 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
 
   // Multiple crossed peel silhouettes approximate airy shrub foliage from every side, with darker geometric branches anchored below.
   const leaves=[[.25,.31,.16],[.27,.34,.15],[.31,.37,.155],[.31,.36,.17],[.36,.40,.19],[.38,.40,.20]];
-  function sprig(x,y,z,half,h,ang,tone,mat=MAT.leafCard){
+  function sprig(x,y,z,half,h,ang,tone,mat=MAT.leafCard,variant=null){
     const c=Math.cos(ang)*half,d=Math.sin(ang)*half;
     const windward=mat===MAT.fescue?.33:mat===MAT.grassCard?.20:mat===MAT.heather?.10:0;
     const slant=h*(r()-.47)*.41,ox=Math.cos(ang-.7)*slant+h*windward*.94,oz=Math.sin(ang-.7)*slant+h*windward*.37;
     const a=[x-c,y,z-d],b=[x+c,y,z+d],p=[x+c+ox,y+h,z+d+oz],q=[x-c+ox,y+h,z-d+oz];
-    const u0=[0,1,tone],u1=[1,1,tone],v0=[0,0,tone],v1=[1,0,tone];
+    const flip=variant!==null&&Math.sin(ang*23)>.05;
+    const u=variant===null?0:crownUV(variant,Number(flip)),v=variant===null?1:crownUV(variant,Number(!flip));
+    const u0=[u,1,tone],u1=[v,1,tone],v0=[u,0,tone],v1=[v,0,tone];
     foliage.push(...a,...u0,mat,...b,...u1,mat,...p,...v1,mat,
                  ...a,...u0,mat,...p,...v1,mat,...q,...v0,mat);
   }
-  function gorse(x,z,size){
+  function gorse(x,z,size,leafMix=MAT.gorse){
     const y=height(x,z);
     for(let i=0;i<27;i++){
       const a=i*2.39996+r()*.33,d=(.16+.63*r())*size;
@@ -393,9 +396,9 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
       const A=a+r()*.62;
       const s=.45+r()*.28, up=size*(.04+r()*.26);
       const tint=.29+r()*.44;
-      sprig(X,height(X,Z)+up*.57,Z,size*s*.51,size*(.45+r()*.33),A,tint,MAT.gorse);
-      if(i%3!==0)sprig(X,height(X,Z)+up*.29,Z,size*s*.42,size*(.45+r()*.32),A+1.54,tint*.95,MAT.gorse);
-      if(i%3===0)sprig(X,height(X,Z)-.09,Z,size*s*.42,size*(.28+r()*.16),A+.76,tint*.68,MAT.gorse);
+      sprig(X,height(X,Z)+up*.57,Z,size*s*.51,size*(.45+r()*.33),A,tint,leafMix);
+      if(i%3!==0)sprig(X,height(X,Z)+up*.29,Z,size*s*.42,size*(.45+r()*.32),A+1.54,tint*.95,leafMix);
+      if(i%3===0)sprig(X,height(X,Z)-.09,Z,size*s*.42,size*(.28+r()*.16),A+.76,tint*.68,leafMix);
     }
   }
   const gorseRng=rng(44173+currentHole.number*375);
@@ -405,7 +408,9 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
       dyke?(i%4===0?-49-gorseRng()*28:dykeFairway(z)+37+gorseRng()*29):(i%2?-44-gorseRng()*34:72+gorseRng()*18);
     if(!['heavy','out','rough'].includes(surface(x,z)))continue;
     if(Math.hypot(x-pin[0],z-pin[1])<29)continue;
-    gorse(x,z,.64+gorseRng()*1.60);
+    const h=.64+gorseRng()*1.60;
+    const accent=Math.sin(x*.29+z*.088)*.61+Math.cos(z*.067)*.39;
+    gorse(x,z,h*(accent>.60?.65:accent<-.71?.77:1),accent>.60?MAT.heather:accent<-.71?MAT.leafCard:MAT.gorse);
   }
   if(dyke){
     for(const [x,z,r] of [[36,26,1.35],[40,39,1.90],[43,45,2.1],[48,41,1.60],[49,55,1.72],[51,60,1.3],[56,67,1.8],[54,78,1.8],[60,84,1.5],[58,101,2.2],[64,117,1.83],[61,133,2.42],[55,172,1.60],[62,192,1.9]])
@@ -432,7 +437,8 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
   function tree(model){
     const {x,z,H:h,kind:species}=model;
     const start=foliage.length,{r:R,R:radius,at:track}=oldTreeRig(model,oldTreeGround(treeLayout,height,x,z));
-    const colour=species===2?[.35,.265,.185]:species===1?[.38,.36,.28]:[.30,.277,.206];
+    const finish=treeFinish(species===2?'pine':species===1?'sycamore':'hawthorn',model.seed);
+    const colour=scaled(species===2?[.35,.265,.185]:species===1?[.38,.36,.28]:[.30,.277,.206],finish.bark);
     const treeMat=species===2?MAT.pine:MAT.treeLeaves;
     let last=track(-.04),lr=radius*1.53;
     for(let k=1;k<=8;k++){
@@ -460,9 +466,9 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
         const X=elbow[0]+(end[0]-elbow[0])*along+Math.cos(turn)*s*.63;
         const Y=elbow[1]+(end[1]-elbow[1])*along+R()*s*.61;
         const Z=elbow[2]+(end[2]-elbow[2])*along+Math.sin(turn)*s*.63;
-        const shade=(species===0?.38:species===1?.46:.28)+t*.19+R()*.18;
-        sprig(X,Y-s*.45,Z,s*1.13,s*(species===2?.85:1.30),turn,shade,treeMat);
-        if(k%2===0)sprig(X,Y-s*.44,Z,s*.92,s*(species===2?.72:1.24),turn+1.57,shade*.88,treeMat);
+        const shade=((species===0?.38:species===1?.46:.28)+t*.19+R()*.18)*finish.tint;
+        sprig(X,Y-s*.45,Z,s*1.13*finish.width,s*(species===2?.85:1.30),turn,shade,treeMat,finish.crown);
+        if(k%2===0)sprig(X,Y-s*.44,Z,s*.92*finish.width,s*(species===2?.72:1.24),turn+1.57,shade*.88,treeMat,finish.crown);
       }
     }
     flightTrees.push(flightTreeEnvelope(foliage,start,x,z));

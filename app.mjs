@@ -17,6 +17,7 @@ import {ballRotationTrack,interpolatedBallRotation,STILL_BALL,peerBallInk} from 
 
 import {holeResult,roundTotal,scoreLabel,ROUND_OPTIONS,validCheckpoint} from './round.mjs';
 import {weatherForHole,windRead} from './weather.mjs';
+import {makeWeatherPresentation} from './weather-visuals.mjs';
 import {playerNameSetup} from './player-name.mjs';
 import {playCareerIntro} from './career-intro.mjs';
 import {createMultiplayer,multiplayerEndpoint,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,joinPreviousGolfRoom,previousGolfPage,GOLF_MULTIPLAYER_API} from './multiplayer-client.mjs?v=purse1';
@@ -50,6 +51,7 @@ let profile=read('player',null);
 if(profile&&(!validBuild(profile.skills??{})||!Array.isArray(profile.parts)||profile.parts.length!==4||profile.parts.some(x=>!Number.isInteger(x?.model)||x.model<0||x.model>49||!/^#[0-9a-f]{6}$/i.test(x.color))))profile=null;
 let parts,skills,from=[...tee],target=[...tee],aim=[...pin],strokes=0;
 let season=0,weatherStart=0,weather=weatherForHole(0,0,currentHole.bearing);
+const appearanceWeather=makeWeatherPresentation(weather);
 const elapsedWeatherTime=()=>Math.max(0,performance.now()-weatherStart);
 let phase='setup',phaseTime=performance.now(),shot,shotStart,render,snapshot=null,drag=null,lastFrame=0;
 let roundLength=18;
@@ -302,11 +304,12 @@ const spin=()=>club().loft?Number(ui.spin.value):0;
 const pace=()=>club().loft?1:Number(ui.pace.value)/100;
 const minStroke=()=>club().loft?.38:.018;
 const greenMap=()=>surface(...from)==='green'||!club().loft&&distance(from,pin)<35;
+let viewportGreen=null;
 const newLieRules=()=>!inMatch()||!mp.legacy;
 function changeZoom(index,anchor=null,reset=false){
  index=cl(index,0,zoomLevels.length-1);
  if(phase!=='plan'||index===zoomIndex&&!reset)return;
- if(reset)zoomCentre=null;
+ if(reset){zoomCentre=null;viewportGreen=greenMap();}
  else{
   const c=plan.inverse([ui.map.width/2,ui.map.height/2]);
   const m=cupMarkerPosition(...plan.tx(pin),ui.map.width,ui.map.height);
@@ -462,7 +465,7 @@ function updateMap(){
  }
  if(otherBalls.length)ui.map.setAttribute('aria-describedby',key.id);
  else ui.map.removeAttribute('aria-describedby');
- const badges=plan.draw({from,target,max:max(),curve:curve(),shot:snapshot?.preview,hasAim:distance(from,target)>=minStroke(),enabled:true,green,putting,
+ const badges=plan.draw({from,target,max:max(),curve:curve(),shot:snapshot?.preview,hasAim:distance(from,target)>=minStroke(),enabled:true,green,putting,greenProjection:viewportGreen??green,
    zoomLevel:zoomLevels[zoomIndex],centre:zoomCentre,panning:Boolean(mapPan),moving:motionMap,otherBalls});
  const w=ui.map.width,h=ui.map.height;
  const [cx,cy]=plan.tx(pin),cup=green?cupMarkerPosition(cx,cy,w,h):{x:cx,y:cy};
@@ -517,7 +520,7 @@ function chooseAtBall(){
  ui.curve.value=0;ui.spin.value=0;
  if(lie==='sand')i=3;
  i=availableClubs().findIndex(c=>c.slot===['driver','iron-5','wedge-pw','wedge-sw','putter'][i]);
- ui.club.value=i;
+ ui.club.value=i;viewportGreen=greenMap();
  // A starter club saves clicks, but the game never supplies a landing target.
  adjust(from);
 }
@@ -545,11 +548,15 @@ function startFly(){
  ui['scene-detail'].textContent=courseLabel()+' · Hole '+currentHole.number+' of '+roundLength+' · Par '+currentHole.par;
  enter('fly');
 }
+function setHoleWeather(next,transition){
+ weather=next;
+ appearanceWeather.set(next,performance.now(),transition);
+ audio.weather(next);
+}
 function startHole(number,saved=null){
  offscreenSandTrails=[];
  if(number!==currentHole.number||currentCourse.id!==soloCourseId){selectHole(number,soloCourseId);render?.setCourse();}
- weather=weatherForHole(season,saved?.elapsed??elapsedWeatherTime(),currentHole.bearing,saved?.weather);
- audio.weather(weather);
+ setHoleWeather(weatherForHole(season,saved?.elapsed??elapsedWeatherTime(),currentHole.bearing,saved?.weather),!saved);
  from=[...(saved?.ball??tee)];strokes=saved?.count??0;shot=null;activeSwing=null;snapshot=null;
  target=from.slice();
  zoomIndex=fitZoom;zoomCentre=null;ui.club.value=0;ui.curve.value=0;ui.spin.value=0;ui.pace.value=100;
@@ -822,7 +829,7 @@ function multiplayerResult(){
  if(!ui.result.open)ui.result.showModal();
 }
 function syncMultiplayer(state,id){
- const wasMatch=inMatch();
+ const wasMatch=inMatch(),firstStart=mpState?.phase==='lobby'&&state?.phase==='planning'&&state.turn===1;
  mpState=state;mpSelf=state?.players.find(p=>p.id===id)??null;mpResuming=false;
  if(!state||!mpSelf){
   const leaveDialog=$('confirm-leave-multiplayer');
@@ -838,7 +845,7 @@ function syncMultiplayer(state,id){
  if(state.phase==='lobby'){if(!ui['main-menu'].open)showMenu('panel-multiplayer');drawMultiplayer();return;}
  roundStarted=false;roundLength=state.length;
  const holeChanged=!wasMatch||currentHole.number!==state.hole||currentCourse.id!==multiplayerCourseId();
- if(holeChanged&&state.weather){weather=state.weather;audio.weather(weather);}
+ if(holeChanged&&state.weather)setHoleWeather(state.weather,wasMatch||firstStart);
  if(holeChanged){switchMultiplayerHole(state.hole);startFly();}
  const score=totalMP(mpSelf);
  ui['round-score'].textContent=score.strokes?scoreLabel(score.strokes-score.par):'—';
@@ -1128,8 +1135,9 @@ function update(now,{hidden,catchUp,staleCues}){
    const swingActive=phase==='swing'||phase==='flight';
    const shownShots=mpReplay?.current?Math.max(0,mpReplay.index-1):mpReplay?.index??(mpSelf?.ready?Infinity:0);
    const peerBalls=fly?[]:multiplayerSceneBalls(mpState,renderedGolfer?.id,shownShots);
+   const appearance=appearanceWeather.sample(now);
    render({pickupProgress,sandTrail:offscreenSandTrails.shift()??sandTrail,peerBalls,planningIdle:phase==='plan',idleTime:Math.max(0,(now-phaseTime)/1000),hideBag:!fly&&surface(...robot)==='green',swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:waitingClub??club(),bagClubs:waitingBag??(inMatch()?playerBag(renderedGolfer):soloBag),turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
-     wet:weather.wet,rain:weather.rain,wind:weather.side,windX:weather.side,windZ:weather.tail,clock:now,parts:renderedGolfer?.parts??profile?.parts??defaultParts,fly});
+     wet:appearance.wet,rain:appearance.rain,wind:appearance.side,windX:appearance.side,windZ:appearance.tail,clock:now,parts:renderedGolfer?.parts??profile?.parts??defaultParts,fly});
    lastFrame=now;
  }
 }
@@ -1201,7 +1209,7 @@ ui.map.addEventListener('wheel',e=>{
  const now=performance.now();if(now-lastWheel<105)return;
  lastWheel=now;changeZoom(zoomIndex+(e.deltaY<0?1:-1),inputMap(e));
 },{passive:false});
-ui.club.onchange=()=>{zoomIndex=fitZoom;zoomCentre=null;adjust();};
+ui.club.onchange=()=>adjust();
 ui.curve.oninput=ui.spin.oninput=ui.pace.oninput=()=>adjust();
 ui['skip-fly'].onclick=()=>ready(performance.now());
 ui['replay-fly'].onclick=()=>startFly();

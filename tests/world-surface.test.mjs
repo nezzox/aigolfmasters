@@ -40,3 +40,10 @@ test('both greens exclude coarse grass blades; short and tall lies still have ge
   }finally{selectHole(1);}
  }
 });
+
+test('matte body paint has its own material, not the sand mark or turf shader',async()=>{
+ const {SAND_TRACE_MATERIAL}=await import('../sand-traces.mjs');
+ assert.equal(new Set(Object.values(MAT)).size,Object.keys(MAT).length);
+ assert.ok(!Object.values(MAT).includes(SAND_TRACE_MATERIAL));
+ assert.notEqual(MAT.robotMatte,SAND_TRACE_MATERIAL);
+});

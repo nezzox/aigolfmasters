@@ -118,17 +118,17 @@ export function planner(canvas){
  const screen=e=>{
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
- function draw({from,target,max,curve,shot,actual,enabled,hasAim=true,green=false,putting=false,zoomLevel=1,centre=null,panning=false,moving=false,otherBalls=[]}){
+ function draw({from,target,max,curve,shot,actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,panning=false,moving=false,otherBalls=[]}){
    const w=canvas.width,h=canvas.height,old=currentHole.courseId===OLD_COURSE_ID,dyke=old&&currentHole.number===2,burn=old&&currentHole.number===1;
    const [x0,x1,z0,z1]=bounds;
-   const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||green;
-   const zoom=green?Math.max(.92,dist*1.08+.55):near?Math.max(14,dist*1.15):0;
+   const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||greenProjection;
+   const zoom=greenProjection?Math.max(.92,dist*1.08+.55):near?Math.max(14,dist*1.15):0;
    const xMid=centre?.[0]??(near?(from[0]+pin[0])/2:burn||dyke?6:(x0+x1)/2),zMid=centre?.[1]??(near?(from[1]+pin[1])/2:dyke?219:burn?181:(z0+z1)/2);
-   const layer=[currentHole.courseId,currentHole.number,w,h,zoom,green].join(',');
+   const layer=[currentHole.courseId,currentHole.number,w,h,zoom,green,greenProjection].join(',');
    const zoomKey=[layer,zoomLevel,xMid,zMid].join(',');
    if(zoomKey!==key){
     key=zoomKey;
-    scale=zoomLevel*(green?Math.min(h-40,w-34)/(zoom*2):zoom?(h-54)/(zoom*2):Math.min((h-45)/(dyke?465:burn?377:z1-z0),(w-32)/(burn||dyke?195:x1-x0)));
+    scale=zoomLevel*(greenProjection?Math.min(h-40,w-34)/(zoom*2):zoom?(h-54)/(zoom*2):Math.min((h-45)/(dyke?465:burn?377:z1-z0),(w-32)/(burn||dyke?195:x1-x0)));
     tx=([x,z])=>[w/2+(x-xMid)*scale,h/2-(z-zMid)*scale];
     inverse=([x,y])=>[xMid+(x-w/2)/scale,zMid-(y-h/2)/scale];
    }

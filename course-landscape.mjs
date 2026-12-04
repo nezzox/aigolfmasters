@@ -10,6 +10,7 @@
 import {roofTriangles} from './pebble-world.mjs';
 import {flightTreeEnvelope} from './course-flight.mjs';
 import {TURNBERRY_LIGHT_GRID} from './course-registry.mjs';
+import {crownUV,treeFinish,regionalUnderstory} from './vegetation.mjs';
 
 const ids={
  'abu-dhabi-national':'desert','emirates-majlis':'desert','royal-melbourne-west':'sandbelt',
@@ -260,11 +261,13 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
    const p=(o,R,j)=>o.map((q,i)=>q+R*(Math.cos(j*TAU/sides)*u[i]+Math.sin(j*TAU/sides)*v[i]));
    for(let i=0;i<sides;i++)quad(arr,shade(color,.87+i%4*.075),material,p(a,ra,i),p(a,ra,i+1),p(b,rb,i+1),p(b,rb,i));
  }
- function sprig([x,y,z],width,height,a,tone,material,lean=0){
+ function sprig([x,y,z],width,height,a,tone,material,lean=0,variant=null){
    const dx=Math.cos(a)*width,dz=Math.sin(a)*width;
    const A=[x-dx,y,z-dz],B=[x+dx,y,z+dz],C=[x+dx+lean,y+height,z+dz+lean*.53],D=[x-dx+lean,y+height,z-dz+lean*.53];
-   foliage.push(...A,0,1,tone,material,...B,1,1,tone,material,...C,1,0,tone,material,
-                ...A,0,1,tone,material,...C,1,0,tone,material,...D,0,0,tone,material);
+   const flip=variant!==null&&Math.sin(a*23)>.05;
+   const lo=variant===null?0:crownUV(variant,Number(flip)),hi=variant===null?1:crownUV(variant,Number(!flip));
+   foliage.push(...A,lo,1,tone,material,...B,hi,1,tone,material,...C,hi,0,tone,material,
+                ...A,lo,1,tone,material,...C,hi,0,tone,material,...D,lo,0,tone,material);
  }
  function extraWater(){
    for(const lake of lakes.ponds){
@@ -472,28 +475,39 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
  }
  function palm(x,z,seed,H){
    const {r,at:p,R:rad}=treeRig(x,z,groundHeight(x,z),H,'palm',seed);
-   for(let j=0;j<10;j++)tube(foliage,p(j*.10-.02),p((j+1)*.10),rad*(1.15-j*.040),rad*(1.07-j*.040),[.399,.324,.245],MAT.bark,6);
+   const accent=treeFinish('palm',seed),bark=shade([.399,.324,.245],accent.bark);
+   for(let j=0;j<10;j++)tube(foliage,p(j*.10-.02),p((j+1)*.10),rad*(1.15-j*.040),rad*(1.07-j*.040),shade(bark,j%3===1?.87:1),MAT.bark,6);
    const top=p(1.005);
    for(let j=0;j<10;j++){
-    const a=j*2.39996+r()*.33,d=H*(.22+.12*r()),u=Math.cos(a),v=Math.sin(a),s=[-v,u],k=H*(.17+.12*r()),w=[.260,.444,.216];
+    const a=j*2.39996+r()*.33,d=H*(.22+.12*r()),u=Math.cos(a),v=Math.sin(a),s=[-v,u],k=H*(.17+.12*r());
+    const w=shade(j%4===0?[.393,.445,.229]:j%3===1?[.194,.380,.203]:[.254,.463,.236],accent.tint);
     const spine=t=>[top[0]+u*d*t,top[1]+k*Math.sin(Math.PI*t)*.72-k*t*t*.61,top[2]+v*d*t];
-    const start=spine(0),tip=spine(1);
-    tube(foliage,start,spine(.43),rad*.27,rad*.17,w,MAT.foliage,4);
-    tube(foliage,spine(.43),tip,rad*.15,rad*.025,w,MAT.foliage,4);
-    for(let i=1;i<8;i++){
-     const t=i/8,p0=spine(t),p1=spine(t+.107),W=d*.19*(1-t*.55);
+    // Flat rachis ribbons leave enough vertices for finer leaflets without
+    // growing the model or the shadow pass. Weathered tips keep their seed.
+    const rib=(t,f)=>{
+     const p=spine(t),w=rad*(.16*(1-t)+.014);
+     return [p[0]+s[0]*w*f,p[1],p[2]+s[1]*w*f];
+    };
+    for(const [a,b] of [[0,.44],[.44,1]])quad(foliage,shade(w,.76),MAT.foliage,rib(a,-1),rib(a,1),rib(b,1),rib(b,-1));
+    const tint=random(seed^Math.imul(j+22,117737));
+    for(let i=0;i<13;i++){
+     const t=(i+1)/15,p0=spine(t),p1=spine(t+.046),W=d*.187*(1-t*.59)*(.65+.35*Math.sin(Math.PI*t));
      for(const f of [-1,1]){
-       const end=[p0[0]+s[0]*W*f+u*d*.19,p0[1]-W*.32,p0[2]+s[1]*W*f+v*d*.19];
-       tri(foliage,shade(w,.83+r()*.30),MAT.foliage,p0,p1,end);
+       const width=W*(.89+.15*tint()),advance=d*(.115+.07*(1-t));
+       const end=[p0[0]+s[0]*width*f+u*advance,p0[1]-width*(.37+.20*t),p0[2]+s[1]*width*f+v*advance];
+       tri(foliage,shade(w,.84+tint()*.33),MAT.foliage,p0,p1,end);
      }
     }
+    for(let n=0;n<14;n++)r(); // Preserve the established seeded frond layout.
    }
  }
  function nativeTree(x,z,seed,H,species,detail){
    if(species==='palm'){palm(x,z,seed,H);return;}
    const {r,at:track,R}=treeRig(x,z,groundHeight(x,z),H,species,seed);
    const pine=species==='pine',gum=species==='gum',small=['hawthorn','cork-oak'].includes(species);
-   const bark=gum?[.583,.556,.452]:pine?[.365,.283,.213]:[.334,.313,.253];
+   const finish=treeFinish(species,seed);
+   const plain=gum?[.583,.556,.452]:species==='cypress'?[.34,.31,.253]:pine?[.365,.283,.213]:[.334,.313,.253];
+   const bark=shade(plain,finish.bark);
    const k=detail?6:3;
    for(let i=0;i<k;i++)tube(foliage,track(i/k-.018),track((i+1)/k),R*(1.10-.74*i/k),R*(1.06-.84*(i+1)/k),bark,MAT.bark,detail?7:5);
    const b=detail?9:5;
@@ -506,11 +520,11 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
     tube(foliage,start,elbow,R*(.43-t*.28),R*.14,bark,MAT.bark,5);
     if(detail)tube(foliage,elbow,end,R*.14,.009,bark,MAT.bark,5);
     for(let i=0;i<(detail?5:3);i++){
-     const ang=a+i*2.39996,scale=d*(pine?.48:.50)*(.70+.43*r()),P=lerp(elbow,end,.40+r()*.72),mat=pine?MAT.pine:MAT.treeLeaves;
+     const ang=a+i*2.39996,scale=d*(pine?.48:.50)*(.70+.43*r()),P=lerp(elbow,end,.40+r()*.72),mat=pine||species==='cypress'?MAT.pine:MAT.treeLeaves;
      P[0]+=Math.cos(ang)*scale*.72;P[2]+=Math.sin(ang)*scale*.72;P[1]-=scale*.36;
-     const w=scale*(small?1.31:1.04),height=scale*(gum?1.14:pine?.95:1.32),tint=(gum?.50:pine?.38:.47)+r()*.24;
-     sprig(P,w,height,ang,tint,mat);
-     sprig(P,w*.86,height*.94,ang+1.46,tint*.90,mat);
+     const w=scale*(small?1.31:1.04)*finish.width,height=scale*(gum?1.14:pine?.95:1.32),tint=((gum?.50:pine?.38:.47)+r()*.24)*finish.tint;
+     sprig(P,w,height,ang,tint,mat,0,finish.crown);
+     sprig(P,w*.86,height*.94,ang+1.46,tint*.90,mat,0,finish.crown);
     }
    }
  }
@@ -522,6 +536,9 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
  // Distinct near-ground ecosystems in mapped rough margins. Decorative
  // shrub beds never replace a tee, green, fairway, bunker, path lake or house.
  const scatter=random((h.number??1)*34177+env.code*131);
+ const understory={grass:MAT.grassCard,leaf:MAT.leafCard,fescue:MAT.fescue,heather:MAT.heather,gorse:MAT.gorse};
+ const localPlantRoll=(x,z)=>random(Math.imul(Math.floor(x*11),283703)^Math.imul(Math.floor(z*11),12553))();
+ const lowerPlant=(k,roll)=>understory[regionalUnderstory(env.code,bed==='wet'&&k!=='wood',k==='wood',roll)];
  const spread=bed==='arid'?950:1275;
  for(let j=0;j<spread;j++){
    const x=x0+(x1-x0)*scatter(),z=z0+(z1-z0)*scatter(),k=h.mappedAt(x,z);
@@ -530,7 +547,7 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
    const d=nearRoute(x,z);
    if(d>87)continue;
    const H=bed==='arid'?.10+scatter()*.31:bed==='heath'?.21+scatter()*.65:.14+scatter()*.57;
-   const a=scatter()*TAU,m=bed==='wet'?MAT.grassCard:bed==='wood'&&scatter()>.25?MAT.leafCard:MAT.fescue;
+   const a=scatter()*TAU,m=lowerPlant(k,bed==='wood'?scatter():localPlantRoll(x,z));
    const P=at(x,z,-.022);
    sprig(P,H*.34,H,a,.39+scatter()*.27,m,H*.17);
    sprig(P,H*.36,H*.85,a+1.48,.41+scatter()*.26,m,H*.12);
@@ -559,7 +576,7 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
      const a=grassSeed()*TAU,d=r*(.48+.65*grassSeed()),X=x+Math.cos(a)*d,Z=z+Math.sin(a)*d;
      const area=h.mappedAt(X,Z);
      if(!clear(X,Z,.61)||bed==='arid'&&!['rough','scrub'].includes(area))continue;
-     const kind=bed==='wet'?MAT.grassCard:bed==='wood'?MAT.leafCard:grassSeed()>.63?MAT.grassCard:MAT.fescue;
+     const kind=lowerPlant(area,bed==='wet'||bed==='wood'?localPlantRoll(X,Z):grassSeed());
      const H=.18+grassSeed()*(bed==='heath'?.52:.37),count=5+Math.floor(grassSeed()*4);
      for(let k=0;k<count;k++){
        const angle=grassSeed()*TAU,R=H*.78*Math.sqrt(grassSeed()),u=X+Math.cos(angle)*R,v=Z+Math.sin(angle)*R;

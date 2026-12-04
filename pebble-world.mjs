@@ -1,3 +1,4 @@
+import {crownUV,treeFinish,regionalUnderstory} from './vegetation.mjs';
 import {flightTreeEnvelope} from './course-flight.mjs';
 /** Pebble Beach artwork. OSM horizontal features + USGS 3DEP grade come from
  * the development survey. Trees' species, buildings' heights/facades, rock
@@ -173,11 +174,13 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
   const ring=(q,r,i)=>q.map((p,j)=>p+r*(u[j]*Math.cos(i*TAU/sides)+v[j]*Math.sin(i*TAU/sides)));
   for(let i=0;i<sides;i++)quad(arr,tint(color,.90+i%3*.081),material,ring(a,ra,i),ring(a,ra,i+1),ring(b,rb,i+1),ring(b,rb,i));
  }
- function card(x,y,z,half,height,a,tone,material,lean=0){
+ function card(x,y,z,half,height,a,tone,material,lean=0,variant=null){
   const dx=Math.cos(a)*half,dz=Math.sin(a)*half;
   const A=[x-dx,y,z-dz],B=[x+dx,y,z+dz],C=[x+dx+lean,y+height,z+dz+lean*.33],D=[x-dx+lean,y+height,z-dz+lean*.33];
-  foliage.push(...A,0,1,tone,material,...B,1,1,tone,material,...C,1,0,tone,material,
-               ...A,0,1,tone,material,...C,1,0,tone,material,...D,0,0,tone,material);
+  const flip=variant!==null&&Math.sin(a*23)>.05;
+  const u=variant===null?0:crownUV(variant,Number(flip)),v=variant===null?1:crownUV(variant,Number(!flip));
+  foliage.push(...A,u,1,tone,material,...B,v,1,tone,material,...C,v,0,tone,material,
+               ...A,u,1,tone,material,...C,v,0,tone,material,...D,u,0,tone,material);
  }
  function building({id,outline,holes}){
   const r=simplify(outline),area=signedArea(r);
@@ -277,7 +280,8 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
  function tree(x,z,H,kind,seed){
   const shore=h.coastDistance(x,z)??180;
   const {r,width,lx,lz,R,at:path}=treeRig(h,x,z,groundHeight(x,z),H,kind,seed);
-  const bark=kind==='cypress'?[.302,.269,.213]:kind==='pine'?[.361,.270,.187]:[.33,.291,.214];
+  const finish=treeFinish(kind,seed);
+  const bark=tint(kind==='cypress'?[.302,.269,.213]:kind==='pine'?[.361,.270,.187]:[.33,.291,.214],finish.bark);
   for(let j=0;j<5;j++)tube(foliage,path(j*.196-.027),path((j+1)*.196),R*(1.11-j*.20),R*(.91-j*.174),bark,MAT.bark,7);
   for(let j=0;j<4;j++){
    const a=j*TAU/4+r()*.9,L=R*(2.5+r()*1.25),X=x+Math.sin(a)*L,Z=z+Math.cos(a)*L;
@@ -298,10 +302,10 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
     const b=a+k*2.39996,w=kind==='cypress'?s*.78:kind==='pine'?s*.85:s*1.1;
     const P=mix(elbow,end,u);P[0]+=Math.cos(b)*s;P[2]+=Math.sin(b)*s;
     P[1]-=w*.32+r()*w*.18;
-    const clr=(kind==='cypress'?.43:.47)+r()*.22-(shore<18?.035:0);
-    card(P[0],P[1],P[2],s*1.17,w,b,clr,plantMat,lx*.19*w);
-    card(P[0],P[1]-.08*w,P[2],s*.97,w*.96,b+1.55,clr*.93,plantMat,lx*.15*w);
-    if(kind==='cypress'&&k%2===0)card(P[0],P[1]+w*.11,P[2],s*1.23,w*.88,b+.66,clr*1.055,plantMat,lx*.24*w);
+    const clr=((kind==='cypress'?.43:.47)+r()*.22-(shore<18?.035:0))*finish.tint;
+    card(P[0],P[1],P[2],s*1.17*finish.width,w,b,clr,plantMat,lx*.19*w,finish.crown);
+    card(P[0],P[1]-.08*w,P[2],s*.97*finish.width,w*.96,b+1.55,clr*.93,plantMat,lx*.15*w,finish.crown);
+    if(kind==='cypress'&&k%2===0)card(P[0],P[1]+w*.11,P[2],s*1.23*finish.width,w*.88,b+.66,clr*1.055,plantMat,lx*.24*w,finish.crown);
    }
   }
  }
@@ -345,6 +349,7 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
  }
  // Creeping low coastal scrub stays back from every playing surface.
  const brush=seeded(5484+h.number*93);
+ const scrubMaterial={grass:MAT.grassCard,leaf:MAT.leafCard,fescue:MAT.fescue,heather:MAT.heather,gorse:MAT.gorse};
  for(let i=0;i<2860;i++){
    const x=x0+(x1-x0)*brush(),z=z0+(z1-z0)*brush(),v=h.mappedAt(x,z);
    const land=h.coastDistance(x,z)??120;
@@ -357,7 +362,9 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
     const a=brush()*TAU,d=s*.43*brush();
     const [X,Z]=[x+Math.cos(a)*d,z+Math.sin(a)*d];
     const dry=substrate&&brush()>.26;
-    card(X,groundHeight(X,Z)-.027,Z,s*.63,s*(.54+brush()*.50),a,brush()*.26+.39,dry?MAT.fescue:MAT.leafCard,s*.13);
+    const speciesRoll=seeded(Math.imul(Math.floor(X*10),10337)^Math.imul(Math.floor(Z*10),41579))();
+    const material=dry?MAT.fescue:scrubMaterial[regionalUnderstory(11,false,v==='wood',speciesRoll)];
+    card(X,groundHeight(X,Z)-.027,Z,s*.63,s*(.54+brush()*.50),a,brush()*.26+.39,material,s*.13);
    }
  }
  return {built,foliage,water,flightTrees,flex:new Float32Array(foliage.length/7*4)};

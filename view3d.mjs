@@ -7,7 +7,7 @@ import {MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS,CUP_RADIUS} from './golf.mjs';
 import {drawRobot} from './robot3d.mjs?v=caddie1';
 import {ballSphere,STILL_BALL,peerBallTint} from './ball3d.mjs';
 import {createAntialias} from './antialias.mjs';
-import {createRainOverlay} from './weather-visuals.mjs';
+import {createRainOverlay,visualReveal} from './weather-visuals.mjs';
 import {makeResolutionController} from './render-resolution.mjs';
 import {MAT,buildWorld,roughTile,roughTileSize} from './world-art.mjs';
 import {worldMaterials} from './world-materials.mjs';
@@ -19,6 +19,7 @@ import {turfAtlasLayout,turfPaintColor,sampleTurfClasses,markGreenCollar} from '
 import {SURFACE_ORDER} from './courses/source-terrain.mjs';
 import {makeRoughTileQueue} from './rough-tile-queue.mjs';
 import {courseBotany,decorationLie} from './course-botany.mjs';
+import {makeTreeAtlas} from './vegetation.mjs';
 import {makeSandTraces,sandTraceMesh,SAND_TRACE_MATERIAL} from './sand-traces.mjs';
 const vertex=`#version 300 es
 layout(location=0) in vec3 p;
@@ -60,7 +61,7 @@ uniform vec4 golfBallShadow;
 uniform vec2 cupCentre;
 uniform vec4 golfBallRotation;
 uniform vec3 golfBallTint;
-uniform float wet, rain, elapsed, skyPass, robotShadowOn, legacyPath, plantAA;
+uniform float wet, rain, elapsed, skyPass, skyPhotoMix, robotShadowOn, legacyPath, plantAA;
 uniform int sandCount;
 uniform vec4 sandBeds[20];
 uniform vec3 roadProfile,waterProfile;
@@ -88,7 +89,7 @@ vec3 skyColor(vec3 ray,float sunHalo){
  float u=fract(.5+atan(ray.z,ray.x)/(2.*PI)+.81);
  float elevation=max(0.,ray.y);
  float v=acos(clamp(ray.y,-1.,1.))/PI;
- vec3 photo=texture(skyMap,vec2(u,clamp(.504+(v-.50)*1.32,.0,.501))).rgb;
+ vec3 photo=mix(vec3(128.,155.,182.)/255.,texture(skyMap,vec2(u,clamp(.504+(v-.50)*1.32,.0,.501))).rgb,skyPhotoMix);
  float luma=dot(photo,vec3(.21,.72,.07));
  vec3 cleanBlue=mix(vec3(.63,.77,.86),vec3(.18,.37,.61),pow(smoothstep(0.,.86,elevation),.44));
  float cloud=smoothstep(.35,.76,luma);
@@ -578,7 +579,7 @@ void main(){
    float chips=texture(stoneMap,p*.85).r;
    base*=.58+chips*.82+noise(p*.23)*.23;
    rough=mix(.94,.39,wet);
- }else if(material>=20&&material<=24){
+ }else if((material>=20&&material<=24)||material==${MAT.robotMatte}){
    if(dot(groundData.xyz,groundData.xyz)>.05)n=normalize(groundData.xyz);
    if(dot(n,view)<0.)n=-n;
    if(material==20){metal=.55;rough=.24;}
@@ -591,6 +592,13 @@ void main(){
    if(material==22){metal=.025;rough=.88;}
    if(material==23){metal=.72;rough=.32;}
    if(material==24){metal=.17;rough=.28;}
+   if(material==${MAT.robotMatte}){
+     metal=0.;rough=1.;
+     // Diffuse-only player finish. Even black keeps enough ambient value
+     // to see the form, but no reflection of the sky or light source.
+     float dark=1.-smoothstep(.035,.33,max(c.r,max(c.g,c.b)));
+     base+=vec3(.006,.007,.008)*dark;
+   }
  }else if(material==9){
    metal=.52;rough=.37;
  }else if(material==10){
@@ -639,7 +647,8 @@ void main(){
  if(lawn&&trueGround)diffuse+=base*vec3(.50,.62,.44)*grazing*sunAmt*(.34+.42*clamp(groundData.w,0.,1.));
  if(foliage>.1)diffuse+=base*vec3(.43,.61,.29)*foliage*max(.18,NoL)*sunAmt;
  vec3 emit=material==24 ? base*.69 : vec3(0.);
- vec3 lit=diffuse+sunAmt*directColor*F*min(3.,spec*NoL/fres)*.72+reflected+max(c-1.,0.)*.83+emit;
+ vec3 surfaceGloss=material==${MAT.robotMatte}?vec3(0.):sunAmt*directColor*F*min(3.,spec*NoL/fres)*.72+reflected;
+ vec3 lit=diffuse+surfaceGloss+max(c-1.,0.)*.83+emit;
  if(trueGround && golfBallShadow.w>0.){
    vec2 delta=(pos.xz-golfBallShadow.xy)/golfBallShadow.z;
    lit*=1.-golfBallShadow.w*(1.-smoothstep(.20,1.,dot(delta,delta)));
@@ -853,58 +862,6 @@ function makeReedTexture(){
  }
  return canvas;
 }
-function makeTreeAtlas(){
- const canvas=document.createElement('canvas');
- canvas.width=1024;canvas.height=512;
- const ctx=canvas.getContext('2d');
- let seed=625551;
- const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)/4294967296;};
- const paint=(x,y,n,pine)=>{
-   const tone=pine?[28+n*49,46+n*54,25+n*39]:[34+n*64,53+n*72,21+n*42];
-   ctx.fillStyle=`rgb(${tone.map(Math.round).join(',')})`;
- };
- for(const pine of [false,true]){
-   ctx.save();ctx.translate(pine?512:0,0);
-   ctx.beginPath();ctx.rect(13,10,488,493);ctx.clip();
-   const bark=pine?'#594b36':'#554d33';
-   ctx.lineCap='round';ctx.strokeStyle=bark;ctx.lineWidth=5.1;
-   ctx.beginPath();ctx.moveTo(251,502);ctx.bezierCurveTo(233,382,294,237,259,71);ctx.stroke();
-   for(let j=0;j<(pine?26:25);j++){
-     const a=j*2.39996+rnd()*.41,t=j/28;
-     const bx=254+17*Math.sin(j*.19),by=448-t*358;
-     const envelope=.39+.66*Math.sin((.12+t*.86)*Math.PI);
-     const L=(73+rnd()*134)*envelope,side=j%2===0?-1:1;
-     const ex=bx+side*L,ey=by-(24+rnd()*85)*(.6+t*.43);
-     ctx.lineWidth=1.05+(1.-t)*1.24;ctx.strokeStyle=bark;
-     ctx.beginPath();ctx.moveTo(bx,by);ctx.quadraticCurveTo(bx+side*L*.71,by-3,ex,ey);ctx.stroke();
-     for(let k=0;k<(pine?49:39);k++){
-       const u=(k+.6)/49,v=(k%3-1)*.86;
-       const x=bx+(ex-bx)*u+Math.sin(k*2.4+a)*L*.16, y=by+(ey-by)*u+(rnd()-.55)*59*envelope;
-       if(pine){
-         const ang=a+v+(rnd()-.52)*1.12,h=8+rnd()*23;
-         const dx=Math.cos(ang)*h,dy=Math.sin(ang)*h;
-         for(let q=0;q<5;q++){
-           paint(x,y,rnd(),true);
-           const X=x+(rnd()-.5)*14,Y=y+(rnd()-.5)*12;
-           ctx.beginPath();ctx.moveTo(X,Y);ctx.lineTo(X+dx,Y+dy);ctx.lineTo(X+2.25,Y+1.65);ctx.fill();
-         }
-       }else{
-         const r=.48+rnd()*.71,ang=a+u*5.7+(rnd()-.52)*1.43;
-         const n=(.46+rnd()*.54)*(j%3===0?.81:1);
-         paint(x,y,n,false);ctx.beginPath();
-         ctx.ellipse(x,y,(6+rnd()*8)*r,(3.7+rnd()*5.6)*r,ang,0,Math.PI*2);ctx.fill();
-         if(k%2===0){
-           ctx.strokeStyle='rgba(193,196,129,.21)';ctx.lineWidth=.85;
-           const X=Math.cos(ang)*7,Y=Math.sin(ang)*7;
-           ctx.beginPath();ctx.moveTo(x-X,y-Y);ctx.lineTo(x+X,y+Y);ctx.stroke();
-         }
-       }
-     }
-   }
-   ctx.restore();
- }
- return canvas;
-}
 function addImage(gl,src,unit,fallback,clampVertical=false,onReady=null){
  const tex=gl.createTexture();
  gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -944,7 +901,7 @@ export function view3d(canvas){
  const resolveEdges=createAntialias(gl,makeProgram),drawRain=createRainOverlay(gl,makeProgram);
  const plantAA=gl.getParameter(gl.SAMPLES)>1;
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','golfBallTint','cupCentre','eye','rightDir','upDir','forwardDir','sun','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','golfBallTint','cupCentre','eye','rightDir','upDir','forwardDir','sun','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024);
@@ -963,7 +920,7 @@ export function view3d(canvas){
    for(let i=0;i<4;i++){const j=(i+1)%4;quad(arr,c,M,f[i],f[j],g[j],g[i]);}
  }
  const robotSurfaceData=[];
- const finishes={lacquer:20,ceramic:21,rubber:22,metal:23,emissive:24};
+ const finishes={lacquer:20,ceramic:21,rubber:22,metal:23,emissive:24,matte:MAT.robotMatte};
  const characterArt={
    triSurface:(a,c,finish,points,normals)=>{
      let i=a.length/7*4;
@@ -1309,7 +1266,10 @@ export function view3d(canvas){
  addImage(gl,worldMaterials.turf,0,[110,110,110]);
  addImage(gl,worldMaterials.rough,1,[119,119,119]);
  addImage(gl,worldMaterials.stone,2,[155,151,143]);
- addImage(gl,worldMaterials.sky,3,[128,155,182],true);
+ // The panorama decodes asynchronously. Avoid swapping its luma,
+ // cloud shape and reflections into a running scene in one frame.
+ let skyDecodedAt=Infinity;
+ addImage(gl,worldMaterials.sky,3,[128,155,182],true,()=>{skyDecodedAt=performance.now();});
  addImage(gl,worldMaterials.leaf,6,[51,63,29,0],true,()=>{bakeStaticShadow=true;});
  addImage(gl,makeReedTexture(),8,[54,61,23,0],true);
  addImage(gl,makeTreeAtlas(),9,[54,61,23,0],true);
@@ -1509,6 +1469,7 @@ export function view3d(canvas){
    gl.uniform1i(loc.landscapeCode,env?.code??0);gl.uniform3fv(loc.surveyedSand,surveyedSand);gl.uniform3fv(loc.shortTurf,hole.shortTurf);
    gl.uniform3fv(loc.roughEarth,hole.botany.gravel);
    gl.uniform1f(loc.wet,wet);gl.uniform1f(loc.rain,rain);gl.uniform2f(loc.windWorld,windX,windZ);
+   gl.uniform1f(loc.skyPhotoMix,visualReveal(clock,skyDecodedAt,1200));
    const motion=sampleGrassMotion(clock,windX,windZ);
    gl.uniform2f(loc.plantWind,motion.windX,motion.windZ);gl.uniform4fv(loc.plantPhase,motion.phase);
    gl.uniform1f(loc.plantAA,Number(plantAA));gl.uniform1f(loc.elapsed,clock/1000);gl.uniform2f(loc.size,w,h);

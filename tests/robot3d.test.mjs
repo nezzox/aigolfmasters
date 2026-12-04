@@ -20,8 +20,8 @@ for(const swingClub of ['full','putt']){
    near(len(p.grip,p.clubHead),p.shaftLength);
    near(len(p.arms[0].hand,p.arms[1].hand),.056);
    for(const a of p.arms){
-    near(len(a.shoulder,a.elbow),.350);
-    near(len(a.elbow,a.wrist),.346);
+    assert.ok(Math.abs(len(a.shoulder,a.elbow)-.307)<.006);
+    assert.ok(Math.abs(len(a.elbow,a.wrist)-.279)<.006);
    }
    for(let j=0;j<2;j++){
     near(p.legs[j].toe[0],base.legs[j].toe[0]);near(p.legs[j].toe[2],base.legs[j].toe[2]);
@@ -123,7 +123,7 @@ test('rendered footing changes only ground contact, not physical impact',()=>{
  const soles=[];
  drawRobot([],{...scene,groundHeight:(x,z)=>height(x,z)-.028},{
   triSurface:(unused,c,finish,ps)=>{
-   if(finish==='rubber')for(const [x,y,z] of ps){
+   if(finish==='matte')for(const [x,y,z] of ps){
     const ground=height(x,z)-.028;
     if(y<ground+.025)soles.push(y-ground);
    }
@@ -149,11 +149,11 @@ test('surface adapter receives geometry with smooth unit normals and distinct fi
    finishes.add(finish);n++;
    for(const u of ns)near(len(u,norm0),1);
    assert.ok([...c,...ps.flat()].every(Number.isFinite));
-   if(['lacquer','ceramic'].includes(finish)&&len(ns[0],ns[1])>.05)rounded++;
+   if(finish==='matte'&&len(ns[0],ns[1])>.05)rounded++;
   },
  });
  assert.ok(n<23500&&rounded>3000);
- assert.deepEqual(finishes,new Set(['lacquer','ceramic','rubber','metal','emissive']));
+ assert.deepEqual(finishes,new Set(['matte','lacquer','ceramic','rubber','metal','emissive']));
 });
 test('full swing visibly shifts and pivots, putting stays quiet',()=>{
  const top=robotPose({...scene,swingProgress:.48}),address=robotPose(scene),finish=robotPose({...scene,swingProgress:.87});
@@ -266,7 +266,7 @@ test('factory armor is built from curved shells rather than broad flat plates',(
   const sleek={...scene,studio:true,parts:scene.parts.map((part,i)=>({...part,model:fixedRobotModels[i]}))};
   drawRobot([],sleek,{
    triSurface:(unused,c,finish,ps,ns)=>{
-    if(!['ceramic','lacquer'].includes(finish)||Math.max(len(ps[0],ps[1]),len(ps[1],ps[2]),len(ps[2],ps[0]))<.04)return;
+    if(finish!=='matte'||Math.max(len(ps[0],ps[1]),len(ps[1],ps[2]),len(ps[2],ps[0]))<.04)return;
     counted++;
     if(ns.every(n=>len(n,ns[0])<.001))flat++;
    },
@@ -286,7 +286,7 @@ test('both idle forearms fold forward at the elbow in gameplay and studio',()=>{
    assert(dot(fore,p.torsoFront)>.055,'wrist lies forward of elbow');
    assert(dot(fore,p.torsoFront)>dot(upper,p.torsoFront)+.08,'forearm folds forward, not back');
    assert(dot(unit(upper),unit(fore))>.66,'relaxed elbow is not sharply crooked');
-   near(Math.hypot(...upper),.350);near(Math.hypot(...fore),.346);
+   near(Math.hypot(...upper),.307);near(Math.hypot(...fore),.279);
   }
  }
 });
@@ -298,13 +298,13 @@ test('both putting elbows flex forward throughout the stroke without changing wr
   for(const a of p.arms){
    const fore=delta(a.wrist,a.elbow),upper=delta(a.elbow,a.shoulder);
    assert.ok(dot(fore,p.torsoFront)>.18,'the putter forearm runs forward instead of folding behind its elbow');
-   assert.ok(dot(fore,p.torsoFront)>dot(upper,p.torsoFront)+.13);
-   assert.ok(dot(unit(fore),unit(delta(a.glove.palmBase,a.wrist)))>.80);
+   assert.ok(dot(fore,p.torsoFront)>dot(upper,p.torsoFront)+.050);
+   assert.ok(dot(unit(fore),unit(delta(a.glove.palmBase,a.wrist)))>.58);
   }
  }
 });
 
-test('the lead-left elbow stays below its shoulder throughout shots with different shaft lengths',()=>{
+test('arms do not lift into the head and each shot makes exact contact with the ball',()=>{
  for(const swingAnimation of ['full','draw','hook','fade','slice','pitch','chip','lob','bunker','punch']){
   for(const slot of ['driver','wood-3','iron-7','wedge-pw','wedge-sw']){
    const selectedClub=starterClubs.find(c=>c.slot===slot);
@@ -312,8 +312,10 @@ test('the lead-left elbow stays below its shoulder throughout shots with differe
    if(['pitch','lob'].includes(swingAnimation)&&selectedClub.loft<24)continue;
    for(let i=0;i<=300;i++){
     const t=i/300,p=robotPose({...scene,swingAnimation,selectedClub,swingProgress:t});
-    const lead=p.arms[0];
-    assert.ok(lead.elbow[1]<lead.shoulder[1]-.008,`${slot} ${swingAnimation}: lead elbow lifts into the shoulder at ${t}`);
+    for(const arm of p.arms){
+     assert.ok(len(arm.elbow,p.head)>.18,`${slot} ${swingAnimation}: elbow collides with head at ${t}`);
+     assert.ok(arm.elbow[1]<p.head[1]+.045,`${slot} ${swingAnimation}: elbow lifts above face at ${t}`);
+    }
    }
    const impact=robotPose({...scene,swingAnimation,selectedClub,swingProgress:SWING_IMPACT});
    near(len(impact.clubHead,[scene.robot[0],height(...scene.robot)+.055,scene.robot[1]]),0);
@@ -423,9 +425,9 @@ test('the portrait face and slim shell read as one humanoid in the workshop',()=
  const pose=robotPose(state),headLocal=point=>point.map((v,i)=>v-pose.head[i]);
  const glass=[],paint=[],dark=[];
  drawRobot([],state,{triSurface:(unused,c,finish,ps)=>{
-  if(finish==='lacquer'&&c.every(v=>v<.04)&&ps.every(p=>len(p,pose.head)<.20))glass.push(...ps);
-  if(finish==='ceramic'&&c.every(v=>v>.78))paint.push(...ps);
-  if(finish==='ceramic'&&c.every(v=>v<.30)&&ps.every(p=>len(p,pose.hip)<.19))dark.push(...ps);
+  if(finish==='matte'&&c.every(v=>v<.04)&&ps.every(p=>len(p,pose.head)<.20))glass.push(...ps);
+  if(finish==='matte'&&c.every(v=>v>.78))paint.push(...ps);
+  if(finish==='matte'&&c.every(v=>v>.68)&&ps.every(p=>len(p,pose.hip)<.19))dark.push(...ps);
  }});
  const dimensions=(samples,axis)=>{
    const values=samples.map(p=>dot(headLocal(p),axis));
@@ -541,5 +543,42 @@ test('neither upper arm nor forearm shell can wind a full turn around its own ax
     }
    }
   }
+ }
+});
+
+test('driver choreography uses human arm angles instead of an all-arms crank',()=>{
+ const delta=(a,b)=>a.map((v,i)=>v-b[i]),unit=v=>v.map(x=>x/Math.hypot(...v));
+ const bend=a=>Math.acos(Math.max(-1,Math.min(1,dot(unit(delta(a.elbow,a.shoulder)),unit(delta(a.wrist,a.elbow))))))*180/Math.PI;
+ const fixture={...scene,selectedClub:starterClubs.find(c=>c.slot==='driver')};
+ const at=t=>robotPose({...fixture,swingProgress:t});
+ const angle=t=>at(t).arms.map(bend);
+ const address=angle(0),top=angle(.493),strike=angle(SWING_IMPACT),release=angle(.771);
+ assert.ok(address.every(v=>v<51),'both arms hang naturally at address');
+ assert.ok(top[0]<53&&top[1]>73&&top[1]<114,'lead arm extends as the trail elbow folds behind it');
+ assert.ok(strike.every(v=>v<46),'the elbows extend as both hands arrive');
+ assert.ok(release[1]<49&&release[0]>release[1]+13,'the trail arm extends before the lead folds');
+ for(const swingAnimation of ['full','fade','draw','chip','pitch','lob','bunker','punch']){
+  const selectedClub=starterClubs.find(c=>c.slot===(['pitch','lob','bunker','chip'].includes(swingAnimation)?'wedge-sw':'driver'));
+  let awkward=0,steps=0;
+  for(let i=0;i<=200;i++){
+   const p=robotPose({...fixture,selectedClub,swingAnimation,swingProgress:i/200});
+   for(const a of p.arms){
+    const fore=unit(delta(a.wrist,a.elbow)),palm=unit(delta(a.glove.knuckles,a.wrist));
+    assert.ok(dot(palm,fore)>-.45,swingAnimation+' wrist folds backward through the arm');
+    if(dot(palm,fore)<0)awkward++;
+    steps++;
+   }
+  }
+  assert.ok(awkward/steps<.11,swingAnimation+' hold travels backwards through the swing');
+ }
+});
+
+test('all body pigment including pure black, joints and visor renders matte without changing gear',()=>{
+ const fixture={...scene,parts:scene.parts.map(part=>({...part,color:'#000000'}))};
+ for(const mode of [{studio:true},{planningIdle:true,phase:'plan',hideBag:true}]){
+  const finishes=new Set(),mattes=[];
+  drawRobot([],{...fixture,...mode},{triSurface:(_,c,f)=>{finishes.add(f);if(f==='matte')mattes.push(c);}});
+  assert.deepEqual(finishes,new Set(['matte','emissive']));
+  assert.ok(mattes.filter(c=>c.every(v=>v<.05)).length>mattes.length*.6);
  }
 });

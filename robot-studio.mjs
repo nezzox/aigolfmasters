@@ -37,16 +37,16 @@ void main(){
  float strip=smoothstep(.35,.68,dot(reflected,key))*
    exp(-17.*pow(dot(reflected,normalize(rightDir*.89+eyeDir*.30))+.34,2.));
  float dark=1.-smoothstep(.055,.38,max(c.r,max(c.g,c.b)));
- float sheen=surfaceType==2?.09:surfaceType==1?mix(.13,.027,dark):.70;
+ float sheen=surfaceType==5?0.:surfaceType==2?.09:surfaceType==1?mix(.13,.027,dark):.70;
  vec3 base=pow(clamp(c,0.,1.),vec3(2.2));
- if(surfaceType==1)base+=vec3(.006,.007,.008)*dark;
+ if(surfaceType==1||surfaceType==5)base+=vec3(.006,.007,.008)*dark;
  vec3 lit=base*(vec3(.27,.32,.37)+vec3(1.34,1.26,1.18)*lambert+vec3(.18,.30,.42)*rim);
  lit+=sheen*(vec3(1.,.92,.81)*(.68*spec+.34*strip)+vec3(.40,.63,.89)*(.17*soft+.115*fresnel));
  if(surfaceType==4)lit+=base*.65;
  outColor=vec4(pow(lit/(1.+.18*lit),vec3(1./2.2)),1.);
 }`;
 
-const finishes={lacquer:0,ceramic:1,rubber:2,metal:3,emissive:4};
+const finishes={lacquer:0,ceramic:1,rubber:2,metal:3,emissive:4,matte:5};
 function triSurface(a,c,finish,points,normals){
  for(let i=0;i<points.length;i++)a.push(...points[i],...c,...(normals?.[i]??[0,0,0]),finishes[finish]??3);
 }

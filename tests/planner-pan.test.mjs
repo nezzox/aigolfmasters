@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {panMapCentre,zoomMapCentre,playerBallBadges,tacticalGridStep} from '../planner.mjs';
+import {panMapCentre,zoomMapCentre,playerBallBadges,tacticalGridStep,planner} from '../planner.mjs';
+import {pin} from '../course.mjs';
 
 test('map view follows the right drag in screen coordinates at different zoom levels',()=>{
  assert.deepEqual(panMapCentre([5,12],18,8,2,[-25,25,-20,90]),[-4,16]);
@@ -49,4 +50,27 @@ test('the world grid changes scale between an overview and a short putt and stay
   assert(interval*scale>=36&&interval*scale<=100);
  }
  assert(tacticalGridStep(.4)>tacticalGridStep(20));
+});
+
+
+test('switching club can change contour mode without moving a manually framed map',()=>{
+ const prior=globalThis.document, noop=()=>{};
+ const canvas=()=>{
+   const context=new Proxy({measureText:()=>({width:12})},{get:(target,key)=>target[key]??noop});
+   return {width:160,height:112,getContext:()=>context};
+ };
+ globalThis.document={createElement:canvas};
+ try{
+   const view=planner(canvas());
+   const from=[pin[0]+3,pin[1]-19],probe=[pin[0]-1,pin[1]+1];
+   const draw={from,target:pin,max:18,enabled:true,curve:0,zoomLevel:2.5,centre:[pin[0]-3,pin[1]-4],greenProjection:false};
+   view.draw({...draw,green:false,putting:false});
+   const before=[view.tx(pin),view.tx(probe),view.scale];
+   view.draw({...draw,green:true,putting:true});
+   assert.deepEqual([view.tx(pin),view.tx(probe),view.scale],before);
+   view.draw({...draw,green:true,putting:true,greenProjection:true});
+   assert.notEqual(view.scale,before[2],'the explicit fit mode is still allowed to reset the framing');
+ }finally{
+   if(prior===undefined)delete globalThis.document;else globalThis.document=prior;
+ }
 });

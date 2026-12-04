@@ -1,5 +1,30 @@
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 
+const visualKeys=['side','tail','rain','wet'];
+const ease=t=>t*t*(3-2*t);
+export function visualReveal(now,startedAt,duration){
+ return ease(clamp((now-startedAt)/duration,0,1));
+}
+
+// Only the appearance is interpolated as the new hole is introduced.
+// Shot physics and the wind readout always use the exact sampled snapshot.
+export function makeWeatherPresentation(initial,duration=1500){
+ let prior=initial,target=initial,startedAt=0;
+ function sample(now){
+   if(prior===target)return target;
+   const mix=visualReveal(now,startedAt,duration);
+   if(mix>=1){prior=target;return target;}
+   return Object.fromEntries(visualKeys.map(k=>[k,prior[k]+(target[k]-prior[k])*mix]));
+ }
+ return {
+   sample,
+   set(next,now,transition){
+     prior=transition?sample(now):next;target=next;startedAt=now;
+   },
+ };
+}
+
+
 // Cap geometry across screen ratios. Rain is purely a visual intensity from
 // the round; this does not alter weather timing, shot physics or the mixer.
 export function rainDrawPlan(rain,width,height){
