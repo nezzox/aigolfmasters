@@ -1,4 +1,5 @@
 import {terrainPath,teeMarker,localCourseProps,footprintRoof} from './course-scenics.mjs';
+import {architectureFacade,architecturePalette,footprintArea} from './course-architecture.mjs';
 import {joinedStreamQuads} from './shore-detail.mjs';
 /** Visual interpretation of survey-backed courses. Playing features are source
  * geometry. Habitat distribution, building heights/rooflines, materials and
@@ -436,41 +437,32 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
    return true;
  }
 
- function building(p){
+ let facadeBudget=8200;
+ function building(p,bounds,routeDist){
    if(clubLandmark(p))return;
-   const a=p.outline, box=extents(a),size=(box[1]-box[0])*(box[3]-box[2]);
+   const a=p.outline,size=footprintArea(a);
    if(size<12||a.length>105)return;
-   const centre=[(box[0]+box[1])/2,(box[2]+box[3])/2],r=random(p.id),past=centre[2]<z0-32||centre[2]>z1+43,routeDist=distanceToRoute(h,...centre);
+   const centre=[(bounds[0]+bounds[1])*.5,(bounds[2]+bounds[3])*.5],r=random(p.id),past=centre[2]<z0-32||centre[2]>z1+43;
    if(!inView(...centre,55)||routeDist>186||past&&routeDist>67&&r()<.63)return;
-   const levels=size>198&&r()>.29?2:1,desert=env.code===1;
-   const lowest=a.map(v=>groundHeight(...v)),roofY=lowest.slice().sort((a,b)=>a-b)[lowest.length>>1]+levels*(desert?2.68:2.49)+.31;
-   const winding=Math.sign(a.reduce((sum,p,i)=>sum+p[0]*a[(i+1)%a.length][1]-p[1]*a[(i+1)%a.length][0],0));
-   const wall=shade(desert?[.758,.699,.578]:env.code===3?[.817,.779,.677]:[.703,.669,.562],.84+r()*.19);
-   const roof=shade(desert?[.669,.621,.532]:env.code===3?[.434,.281,.206]:[.359,.323,.269],.91+r()*.20);
-   for(let i=0;i<a.length;i++){
-     const j=(i+1)%a.length,[p,q]=[a[i],a[j]],d=len(p,q);
-     if(d<.12)continue;
-     quad(built,wall,MAT.stone,xz(...p,lowest[i]-.16),xz(...q,lowest[j]-.16),xz(...q,roofY),xz(...p,roofY));
-     if(routeDist<115){
-       const mouth=.054*winding,dx=(p[1]-q[1])/d*mouth,dz=(q[0]-p[0])/d*mouth;
-       const band=(A,B,c)=>quad(built,c,MAT.paint,[p[0]+dx,A,p[1]+dz],[q[0]+dx,A,q[1]+dz],[q[0]+dx,B,q[1]+dz],[p[0]+dx,B,p[1]+dz]);
-       band(roofY-.20,roofY+.065,shade(wall,desert?1.06:.84));
-     }
-     const n=routeDist<82?Math.min(7,Math.floor(d/2.9)):0;
-     for(let k=0;k<n;k++){
-      const m=(k+.54)/n,w=Math.min(.57/d,.29/n),s=lerp(p,q,m-w),t=lerp(p,q,m+w);
-      const por=.045*winding;
-      const u=(p[1]-q[1])/d*por,v=(q[0]-p[0])/d*por;
-      for(let fi=0;fi<levels;fi++){
-       const y=roofY-.65-2.61*fi;
-       quad(built,[.196,.236,.245],MAT.glass,[s[0]+u,y-1.10,s[1]+v],[t[0]+u,y-1.10,t[1]+v],[t[0]+u,y,t[1]+v],[s[0]+u,y,s[1]+v]);
-      }
-     }
-   }
+   const levels=size>185&&r()>.29?2:1,desert=env.code===1;
+   const lowest=a.map(v=>groundHeight(...v)),roofY=Math.max(
+    lowest.slice().sort((a,b)=>a-b)[lowest.length>>1]+levels*(desert?2.68:2.49)+.31,Math.max(...lowest)+.47);
+   const pStyle=architecturePalette(env.code,h.courseId,p.id);
+   const detail=facadeBudget>380&&routeDist<54?2:facadeBudget>80&&routeDist<106?1:0;
+   const start=built.length;
+   architectureFacade({out:built,quad,MAT,outline:a,floor:lowest,eave:roofY,storeys:levels,profile:pStyle,detail,seed:p.id});
+   if(detail)facadeBudget-=Math.max(0,(built.length-start)/21-a.length*2);
    footprintRoof({out:built,outline:a,holes:p.holes,tri,quad,triangulate:roofTriangles,MAT,y:roofY,
-    code:env.code,color:roof,seed:p.id});
+    code:env.code,color:pStyle.roof,seed:p.id,finish:detail===2?pStyle.finish:null});
  }
- for(const p of shape.polygons)if(p.kind==='building')building(p);
+ const builtPolys=shape.polygons.filter(p=>p.kind==='building').map(p=>{
+   const b=extents(p.outline),dist=distanceToRoute(h,(b[0]+b[1])*.5,(b[2]+b[3])*.5);
+   return {p,b,dist};
+ });
+ // Nearby scenery receives the bounded detail budget before silhouettes
+ // beyond the fairway. Selection does not depend on camera or frame.
+ builtPolys.sort((a,b)=>a.dist-b.dist||a.p.id-b.p.id);
+ for(const {p,b,dist} of builtPolys)building(p,b,dist);
  // The Northern Lighthouse Board publishes the Turnberry light's
  // position and 29 m tower. The lantern and masonry are authored art.
  if(h.courseId==='turnberry-ailsa'){

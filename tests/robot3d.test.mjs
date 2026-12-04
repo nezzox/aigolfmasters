@@ -402,7 +402,7 @@ test('pickup finds the same divider for stock and purchased clubs, holding the s
      assert.ok(hold.pickup.grab[1]-hold.pickup.opening[1]>.06);
      near(Math.hypot(...cross(delta(hold.pickup.opening,hold.grip),hold.handleAxis)),0);
      near(Math.hypot(...cross(delta(lift.grip,hold.grip),hold.handleAxis)),0);
-     assert.ok(free.grip[1]-free.handleAxis[1]*.126>free.pickup.opening[1]+.06);
+     assert.ok(free.pickup.butt[1]>free.pickup.opening[1]+.06);
    }
  }
  assert.equal(anchors.size,bagSlots.length,'every divider opening is unique');

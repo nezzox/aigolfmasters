@@ -199,7 +199,7 @@ export function localCourseProps({out,tri,quad,MAT,code,number,route,ground,allo
 
 // A proper ridge for ordinary gabled buildings and a continuous roof sheet
 // over irregular footprints. Never give each triangulation cell its own peak.
-export function footprintRoof({out,outline,holes=[],tri,quad,triangulate,MAT,y,code,color,seed=0}){
+export function footprintRoof({out,outline,holes=[],tri,quad,triangulate,MAT,y,code,color,seed=0,finish=null}){
  if(outline.length<3)return;
  const at=(p,h)=>[p[0],h,p[1]],desert=code===1;
  const r=random(seed),outlineSides=outline.map((p,i)=>sub(outline[(i+1)%outline.length],p));
@@ -218,6 +218,11 @@ export function footprintRoof({out,outline,holes=[],tri,quad,triangulate,MAT,y,c
   quad(out,shade(color,.91),MAT.roof,U,V,at(c,y),at(d,y));
   tri(out,shade(color,.96),MAT.roof,at(a,y),U,at(d,y));
   tri(out,shade(color,1.04),MAT.roof,at(b,y),at(c,y),V);
+  // A low ridge cap and sparse geometry on the actual roof planes. They
+  // follow the baked surface, not a second plate fighting its depth.
+  if(finish){
+   roofFinish({out,quad,MAT,col:color,style:finish,faces:[[at(a,y),at(b,y),V,U],[at(d,y),at(c,y),V,U]]});
+  }
   return;
  }
  const edges=[outline,...holes].flatMap(ring=>ring.map((a,i)=>[a,ring[(i+1)%ring.length]]));
@@ -236,5 +241,32 @@ export function footprintRoof({out,outline,holes=[],tri,quad,triangulate,MAT,y,c
   const rim=[a,blend(a,b,.5),b,blend(b,c,.5),c,blend(c,a,.5)].map(place);
   const centre=place(a.map((v,i)=>(v+b[i]+c[i])/3));
   for(let k=0;k<rim.length;k++)tri(out,color,MAT.roof,rim[k],rim[(k+1)%rim.length],centre);
+ }
+}
+
+
+// Two opposing planes expressed as [left eave,right eave,right ridge,left ridge].
+// Both faces use identical caps at the ridge (no overlapping coplanar slabs).
+export function roofFinish({out,quad,MAT,col,style,faces}){
+ for(const [a,b,c,d] of faces){
+  const at=(u,v,h=0)=>{
+   const p=blend(blend(a,b,u),blend(d,c,u),v);p[1]+=h;return p;
+  };
+  const lip=shade(col,1.135),dark=shade(col,.77);
+  quad(out,lip,MAT.roof,at(0,.92,.026),at(1,.92,.026),at(1,1,.075),at(0,1,.075));
+  quad(out,dark,MAT.paint,at(0,.018,.018),at(1,.018,.018),at(1,.043,.041),at(0,.043,.041));
+  if(style==='tin'){
+   const n=Math.min(13,Math.floor(near(a,b)/1.2));
+   for(let i=1;i<n;i++){
+    const u=i/n,w=.026/near(a,b);
+    quad(out,lip,MAT.roof,at(u-w,.04,.031),at(u+w,.04,.031),at(u+w,.88,.031),at(u-w,.88,.031));
+   }
+  }else if(['tile','stone'].includes(style)){
+   const n=Math.min(8,Math.floor(near(a,d)/.48));
+   for(let i=1;i<n;i++){
+    const k=i/(n+.5);
+    quad(out,shade(col,i%2?1.07:.91),MAT.roof,at(.018,k,.020),at(.982,k,.020),at(.982,k+.012,.032),at(.018,k+.012,.032));
+   }
+  }
  }
 }

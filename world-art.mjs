@@ -1,4 +1,4 @@
-import {teeMarker,localCourseProps} from './course-scenics.mjs';
+import {teeMarker,localCourseProps,roofFinish} from './course-scenics.mjs';
 import {crownUV,crownHabit,roundedTimber,grownCrown} from './vegetation.mjs';
 import {height,surface,burnZ,tee,pin,bounds,currentHole} from './course.mjs';
 import {dykeFairway,dryStoneEdge} from './hole-two.mjs';
@@ -150,7 +150,20 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
     const lf=[L-.23,y+h,front+.28],rf=[R+.23,y+h,front+.28],lb=[L-.23,y+h,z-d/2-.28],rb=[R+.23,y+h,z-d/2-.28];
     q(roof,MAT.roof,lf,rf,ridgeR,ridgeL);q(roof,MAT.roof,ridgeL,ridgeR,rb,lb);
     t(wall,MAT.stone,lf,ridgeL,lb);t(wall,MAT.stone,rf,rb,ridgeR);
+    roofFinish({out:built,quad,MAT,col:roof,style:kind===1?'tile':'stone',faces:[[lf,rf,ridgeR,ridgeL],[lb,rb,ridgeR,ridgeL]]});
     b(x,y+h-.09,front+.12,w+.31,.24,.31,beige,MAT.stone);
+    // Fitted eaves, masonry quoins and rainwater pipes add depth to the
+    // old-town rows without moving or enlarging their main authored forms.
+    const iron=[.272,.284,.264];
+    b(x,y+h-.25,front+.20,w+.31,.105,.15,iron,MAT.metal);
+    for(const sign of [-1,1]){
+      const corner=x+sign*(w*.5-.17), pipe=corner-sign*.32;
+      b(pipe,y+h*.48,front+.17,.075,h*.86,.081,iron,MAT.metal);
+      for(let j=0;j<Math.min(11,Math.floor(h/.67));j++){
+        const span=j%2?.28:.49;
+        b(corner-sign*span*.22,y+.56+j*.66,front+.023,span,.22,.11,scaled(wall,j%3===0?1.17:1.07),MAT.stone);
+      }
+    }
     b(x,y+.32,front+.11,w+.17,.52,.33,scaled(wall,.79));
     const cols=bld?5:3, gap=w/(cols+.15);
     for(let floor=0;floor<floors;floor++){

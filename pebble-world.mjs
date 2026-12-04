@@ -1,6 +1,7 @@
 import {terrainPath,teeMarker,localCourseProps} from './course-scenics.mjs';
 import {crownUV,regionalUnderstory,roundedTimber,crownHabit,grownCrown} from './vegetation.mjs';
 import {flightTreeEnvelope} from './course-flight.mjs';
+import {hasPebble18Cypress,sculptPebble18Cypress,sculptPebble18Shore,sculptPebble18Architecture} from './pebble-18-art.mjs';
 /** Pebble Beach artwork. OSM horizontal features + USGS 3DEP grade come from
  * the development survey. Trees' species, buildings' heights/facades, rock
  * detail and wave action are illustrative, not additional surveyed records.
@@ -180,12 +181,15 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
  function building({id,outline,holes}){
   const r=simplify(outline),area=signedArea(r);
   if(area<7||r.length>112||r.every(p=>h.surveyHeight(...p)===null))return;
+  // The actual Lodge faces the 18th green, including when seen across the
+  // property from a different hole. Keep the same facade in world space.
+  if(sculptPebble18Architecture({id,r,holes:(holes??[]).map(simplify).filter(r=>r.length>=3),groundHeight,pin:fromWorld(84.9,1121.3),tri,quad,built,MAT,roofTriangles}))return;
   const t=seeded(id),base=r.map(p=>groundHeight(...p)-.30);
   const grade=base.slice().sort((a,b)=>a-b)[base.length>>1];
-  const civic=area>480,level=area<28?1:area<130?(t()<.48?1:2):area<420?2:2+Number(t()>.4);
+  const civic=area>480,approach=area>110,level=area<28?1:area<130?(t()<.48?1:2):area<420?2:2+Number(t()>.4);
   const stories=level*2.64+.24,top=Math.max(Math.max(...base)+.64,grade+stories);
-  const stucco=tint(civic?[.814,.791,.729]:t()<.76?[.792,.755,.662]:[.637,.602,.524],.90+t()*.16);
-  const roof=tint(civic?[.327,.292,.239]:t()<.52?[.337,.315,.285]:[.371,.265,.206],.86+t()*.20);
+  const stucco=approach?tint(civic?[.802,.764,.674]:[.753,.709,.621],.91+t()*.14):tint(civic?[.814,.791,.729]:t()<.76?[.792,.755,.662]:[.637,.602,.524],.90+t()*.16);
+  const roof=approach?tint(civic?[.236,.212,.176]:[.267,.232,.183],.90+t()*.18):tint(civic?[.327,.292,.239]:t()<.52?[.337,.315,.285]:[.371,.265,.206],.86+t()*.20);
   for(let i=0;i<r.length;i++){
    const j=(i+1)%r.length,[a,b]=[r[i],r[j]];
    const len=Math.hypot(...sub(b,a));
@@ -194,6 +198,19 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
    const p=(u,y,v=.028)=>[a[0]+(b[0]-a[0])*u+normal[0]*v,y,a[1]+(b[1]-a[1])*u+normal[1]*v];
    const face=(material,col,u,v,y,dy,depth)=>quad(built,col,material,p(u,y,depth),p(v,y,depth),p(v,y+dy,depth),p(u,y+dy,depth));
    face(MAT.paint,tint(stucco,.79),0,1,top-.24,.19,.042);
+   // Illustrative lodge-like articulation inside the source buildings’
+   // existing footprints and heights. Not a replica of the resort facade.
+   const timber=[.311,.271,.216],cream=[.86,.815,.698];
+   if(approach&&len>3.7){
+    const baseTop=Math.max(...[base[i],base[j]])+.57;
+    face(MAT.coastalRock,[.453,.418,.355],0,1,baseTop-.21,.64,.06);
+    face(MAT.paint,timber,0,1,top-.31,.26,.082);
+    face(MAT.paint,cream,0,1,top-.38,.07,.092);
+    if(civic)for(let f=1;f<level;f++){
+     const floor=top-stories+f*2.64+.35;
+     if(floor>baseTop+.3)face(MAT.paint,timber,0,1,floor,.107,.076);
+    }
+   }
    if(civic&&len>5.8){
      face(MAT.paint,tint(stucco,.92),0,1,top-.44,.085,.040);
      for(const u of [.025,.975])face(MAT.paint,tint(stucco,1.07),u-.08/len,u+.08/len,Math.max(...[base[i],base[j]])+.20,Math.max(.5,top-Math.max(base[i],base[j])-.38),.052);
@@ -204,9 +221,18 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
       const c=(q+.51)/panels, w=Math.min(len/panels*.64,civic?1.54:1.10)/len;
       const y=top-stories+s*2.64+.89;
       if(y<Math.max(base[i],base[j])+.28)continue;
-      face(MAT.paint,tint(stucco,1.18),c-w*.58,c+w*.58,y-.06,1.46,.050);
-      face(MAT.glass,[.19,.25,.25],c-w*.50,c+w*.50,y,1.29,.063);
+      const trim=approach?cream:tint(stucco,1.18),glass=approach?[.085+t()*.063,.132+t()*.072,.138+t()*.073]:[.19,.25,.25];
+      face(MAT.paint,trim,c-w*.58,c+w*.58,y-.06,1.46,.050);
+      face(MAT.glass,glass,c-w*.50,c+w*.50,y,1.29,.063);
       face(MAT.paint,[.77,.76,.66],c-.022/len,c+.022/len,y,.1+1.24,.073);
+      if(approach){
+       face(MAT.paint,trim,c-w*.64,c+w*.64,y-.12,.105,.110);
+       face(MAT.paint,trim,c-w*.55,c+w*.55,y+.74,.040,.082);
+       if(civic&&len/panels>2.65){
+        const pier=c-.49/panels;
+        face(MAT.paint,timber,pier-.071/len,pier+.071/len,y-.36,1.94,.075);
+       }
+      }
     }
    }
   }
@@ -261,9 +287,10 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
  for(const x of [h.tee[0]-1.6,h.tee[0]+1.6])
   teeMarker({arr:teeMarks,x,z:h.tee[1],ground:groundHeight,tri,quad,MAT,code:11});
  function tree(x,z,H,kind,seed){
-  const {r,R,at:path}=treeRig(h,x,z,groundHeight(x,z),H,kind,seed);
+  const {r,R,lx,lz,at:path}=treeRig(h,x,z,groundHeight(x,z),H,kind,seed);
   const bark=crownHabit(kind,seed).bark;
-  grownCrown(foliage,MAT.bark,kind==='oak'?MAT.treeLeaves:MAT.pine,path,H,R,kind,seed,1);
+  if(hasPebble18Cypress(seed))sculptPebble18Cypress(foliage,MAT,path,H,R,lx,lz,seed);
+  else grownCrown(foliage,MAT.bark,kind==='oak'?MAT.treeLeaves:MAT.pine,path,H,R,kind,seed,1);
   for(let j=0;j<4;j++){
    const a=j*TAU/4+r()*.9,L=R*(2.5+r()*1.25),X=x+Math.sin(a)*L,Z=z+Math.cos(a)*L;
    roundedTimber(foliage,MAT.bark,[[path(.035),R*.53],[at(X,Z,-.045),R*.082]],bark,7,{seed:seed+j});
@@ -307,6 +334,7 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
    const rockScale=.24+r()*1.13;
    rock(x,z,rockScale*(.72+r()*.74),rockScale*(.40+r()*.51),r);
  }
+ if(h.number===18)sculptPebble18Shore({h,built,tri,groundHeight,MAT,nearPlay});
  // Creeping low coastal scrub stays back from every playing surface.
  const brush=seeded(5484+h.number*93);
  const scrubMaterial={grass:MAT.grassCard,leaf:MAT.leafCard,fescue:MAT.fescue,heather:MAT.heather,gorse:MAT.gorse};
@@ -326,6 +354,25 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
     const material=dry?MAT.fescue:scrubMaterial[regionalUnderstory(11,false,v==='wood',speciesRoll)];
     card(X,groundHeight(X,Z)-.027,Z,s*.63,s*(.54+brush()*.50),a,brush()*.26+.39,material,s*.13);
    }
+ }
+ // Small decorative planted beds around the mapped lodge footprints;
+ // never add tall, unverified obstacles or a fictional forest backdrop.
+ if(h.number===18){
+  const blockedArea=new Set(['fairway','green','short-grass','sand','tee','building','water']);
+  const lay=seeded(1916811),scenic=(x,z,r)=>h.surveyHeight(x,z)!==null&&
+    [[x,z],[x-r,z-r],[x+r,z-r],[x-r,z+r],[x+r,z+r]].every(([X,Z])=>
+     !blockedArea.has(h.mappedAt(X,Z))&&(h.coastDistance(X,Z)??-1)>10);
+  for(let baseZ=370;baseZ<592;baseZ+=7.8)for(let baseX=71;baseX<173;baseX+=6.8){
+   const x=baseX+lay()*5,z=baseZ+lay()*5;
+   if(.6*Math.sin(x*.128-z*.067)+.4*Math.cos(x*.167+z*.035)<-.13||!scenic(x,z,2.1))continue;
+   const H=.55+lay()*1.08,R=.9+lay()*1.55,angle=lay()*TAU;
+   for(let j=0;j<13;j++){
+    const yaw=angle+j*2.399963,reach=R*Math.sqrt(lay()),X=x+Math.cos(yaw)*reach,Z=z+Math.sin(yaw)*reach;
+    if(!scenic(X,Z,.50))continue;
+    const s=H*(.51+.63*lay())*(1-.38*reach/R),material=lay()<.27?MAT.fescue:MAT.leafCard;
+    card(X,groundHeight(X,Z)-.042,Z,s*.46,s,lay()*TAU,.36+lay()*.21,material,s*.05);
+   }
+  }
  }
  const nativeGround=new Set(['rough','scrub','wood','heath','grassland']);
  localCourseProps({out:foliage,tri,quad,MAT,code:11,number:h.number,route:h.route??[h.tee,h.pin],ground:groundHeight,

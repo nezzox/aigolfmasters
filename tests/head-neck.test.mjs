@@ -44,13 +44,21 @@ test('the tapered neck ends inside the lower shell instead of flaring up to its 
  ]){
   const state={...base,...mode},p=robotPose(state),neckBase=p.chest.map((v,i)=>.08*v+.92*p.neck[i]);
   const axis=unit(sub(p.head,neckBase)),vertices=[];
+  // Track the torso palette response, not absolute brightness: the
+  // graphite collar still belongs to the neck even when its dye is dark.
+  const neutral=state.parts.map((part,i)=>i===2?{...part,color:'#111111'}:part);
+  const channel=[];
+  drawRobot([],{...state,parts:neutral},{triSurface:(_,rgb)=>channel.push(rgb[1])});
+  let cursor=0;
   drawRobot([],state,{triSurface:(_,rgb,finish,tri)=>{
-   if(finish!=='matte'||rgb[1]<.5||rgb[1]<rgb[0]*2||rgb[1]<rgb[2]*2)return;
+   const response=rgb[1]-channel[cursor++];
+   if(finish!=='matte'||!(response>.005))return;
    for(const v of tri){
     const rel=sub(v,p.head),along=dot(rel,axis);
     vertices.push({along,radial:Math.hypot(...rel.map((u,i)=>u-along*axis[i]))});
    }
   }});
+  assert.equal(cursor,channel.length,'changing torso pigment keeps the same surface topology');
   const top=Math.max(...vertices.map(v=>v.along));
   assert.ok(top>-.055&&top<-.025,'the neck must stop within the lower head');
   assert.ok(vertices.filter(v=>v.along>top-.02).every(v=>v.radial<.036),'the hidden end must not flare out');

@@ -83,7 +83,7 @@ test('all starter and purchased shafts stay inside the bag until fully clear of 
  for(const club of [...starterClubs,...shopClubs]){
   const swingClub=club.kind==='putter'?'putt':'full';
   const inspect=t=>play(t,{swingClub,selectedClub:club});
-  const buttOf=p=>p.grip.map((v,i)=>v-.126*p.handleAxis[i]);
+  const buttOf=p=>p.pickup.butt;
   const stored=inspect(0),grasp=inspect(.47);
   assert.ok(d(grasp.grip,stored.grip)<1e-5,club.id+' moves at grasp');
   assert.ok(d(grasp.shaftTip,stored.shaftTip)<1e-5,club.id+' head moves at grasp');
@@ -122,7 +122,7 @@ test('packed shafts lean in visibly different directions without crossing neighb
  assert.ok(new Set(tilts.map(t=>t.toFixed(1))).size>=10);
  const section=(p,y)=>{
   const t=(floor+y-p.grip[1])/p.handleAxis[1];
-  return t>=-.126?p.grip.map((v,k)=>v+p.handleAxis[k]*t):null;
+  return floor+y>=p.pickup.butt[1]?p.grip.map((v,k)=>v+p.handleAxis[k]*t):null;
  };
  for(let i=0;i<bag.length;i++)for(let j=i+1;j<bag.length;j++){
   for(let y=.050;y<=.900;y+=.003){

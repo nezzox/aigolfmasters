@@ -89,3 +89,39 @@ test('caddie no longer splits or stretches the planted legs and studio uses a ne
  const neutral=robotPose({...fixture,studio:true});
  for(const l of neutral.legs)assert(dot(unit(sub(l.knee,l.hip)),unit(sub(l.ankle,l.knee)))>.91);
 });
+
+test('driver loads the trail side and then rolls onto the fixed trail toe without lengthening the shoe',()=>{
+ const y=height(...fixture.robot),state={...fixture,selectedClub:slot('driver'),groundHeight:()=>y};
+ const at=t=>robotPose({...state,swingAnimation:'full',swingProgress:t});
+ const address=at(0),top=at(.475),strike=at(SWING_IMPACT),finish=at(1);
+ const position=p=>dot(sub(p.hip,address.hip),p.f);
+ assert.ok(position(top)<-.075,'load against the trail foot in the backswing');
+ assert.ok(position(strike)>.125&&position(finish)>.175,'lead leg receives the hips on release');
+ assert.ok(finish.legs[1].heel[1]>address.legs[1].heel[1]+.14,'trail heel visibly rolls off the turf');
+ for(let i=0;i<=160;i++){
+   const p=at(i/160);
+   assert.deepEqual(p.legs[0].toe,address.legs[0].toe);
+   assert.deepEqual(p.legs[0].heel,address.legs[0].heel);
+   const trail=p.legs[1];
+   assert.deepEqual(trail.toe,address.legs[1].toe);
+   const axis=sub(trail.heel,trail.toe);
+   // Remove the static 7 mm difference in anchor height; the radius is
+   // the actual limb's contact geometry, not a length stretched by lift.
+   assert.ok(Math.abs(mag([axis[0],axis[1]-.007,axis[2]])-.229)<1e-6);
+ }
+});
+
+test('the putt is driven by rocking shoulders over a quiet pelvis, not torso translation',()=>{
+ const at=t=>robotPose({...fixture,selectedClub:slot('putter'),swingClub:'putt',swingProgress:t});
+ const neutral=at(0),backswing=at(.52),finish=at(.93);
+ const roll=p=>p.arms[0].shoulder[1]-p.arms[1].shoulder[1];
+ assert.ok(dist(backswing.hip,finish.hip)<.003,'pelvis stays still');
+ assert.ok(dist(backswing.chest,finish.chest)<.075,'chest stays over the stance');
+ assert.ok(roll(backswing)>roll(neutral)+.027);
+ assert.ok(roll(finish)<roll(neutral)-.034);
+ assert.ok(dist(backswing.grip,finish.grip)>.37,'putter releases even with a quiet lower body');
+ for(const p of [backswing,finish])for(let i=0;i<2;i++){
+   assert.deepEqual(p.legs[i].toe,neutral.legs[i].toe);
+   assert.deepEqual(p.legs[i].heel,neutral.legs[i].heel);
+ }
+});
