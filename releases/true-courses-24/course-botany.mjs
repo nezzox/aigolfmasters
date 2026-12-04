@@ -1,0 +1,34 @@
+import {landscapeProfile} from './course-landscape.mjs';
+
+const habitat=(herb,seed,stone,gravel,leaf,bloom)=>{
+ const total=herb+seed+stone;
+ if(total>.85)throw new RangeError('Habitat requires ordinary grass between accent plants.');
+ return Object.freeze({herb,seed,stone,gravel:Object.freeze(gravel),leaf:Object.freeze(leaf),bloom:Object.freeze(bloom)});
+};
+// Relative prevalence and dry-weather colour of local, modelled species,
+// not a botanical inventory. This table only influences rendered cover.
+const region=Object.freeze({
+ 1:habitat(.05,.13,.29,[.58,.48,.34],[.39,.40,.22],[.72,.59,.32]), // Desert: stone, dry bunchgrass
+ 2:habitat(.24,.18,.13,[.52,.46,.32],[.27,.41,.29],[.72,.59,.38]), // Sandbelt heath
+ 3:habitat(.28,.29,.02,[.31,.30,.21],[.25,.44,.28],[.49,.47,.29]), // Wetlands
+ 4:habitat(.23,.18,.035,[.44,.36,.25],[.30,.46,.24],[.57,.45,.32]), // Georgia pine litter
+ 5:habitat(.29,.15,.06,[.42,.37,.31],[.30,.44,.23],[.59,.48,.31]), // Atlantic woodland
+ 6:habitat(.12,.30,.17,[.51,.44,.31],[.33,.42,.22],[.68,.56,.35]), // Sandhills wiregrass
+ 7:habitat(.17,.17,.03,[.42,.39,.31],[.31,.47,.23],[.59,.47,.29]), // Open maintained park
+ 8:habitat(.21,.25,.07,[.45,.41,.33],[.38,.42,.24],[.67,.53,.30]), // Scottish/Irish links
+ 9:habitat(.22,.22,.11,[.48,.43,.33],[.34,.46,.25],[.67,.54,.34]), // Windy cliffs
+ 10:habitat(.21,.26,.13,[.44,.36,.24],[.35,.44,.24],[.63,.48,.26]), // Iberian heath
+ 11:habitat(.22,.27,.11,[.48,.43,.36],[.36,.44,.30],[.66,.52,.33]), // Monterey coastal scrub
+});
+export function courseBotany(id){
+ const code=id==='st-andrews-old'?8:id==='pebble-beach'?11:landscapeProfile(id).code;
+ return region[code];
+}
+
+// Arid waste can have sparse native debris without inheriting the dense
+// irrigated rough. Keep existing gameplay classifications untouched.
+const desertGround=new Set([null,undefined,'scrub','heath','rock','bare_rock','grassland']);
+export function decorationLie(physical,mapped,arid){
+ if(!arid||!['rough','heavy'].includes(physical))return physical;
+ return desertGround.has(mapped)?'desert':physical;
+}

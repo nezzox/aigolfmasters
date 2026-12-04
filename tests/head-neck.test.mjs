@@ -24,7 +24,9 @@ test('a convex posterior helmet silhouette stays rounded while the visor faces d
    }
   }});
   const profile=[...rear].map(([y,z])=>[Number(y),z]).sort((a,b)=>a[0]-b[0]);
-  assert.ok(profile.length>=20,'sample the full helmet from lower pole to crown');
+  assert.ok(profile.length>=26,'sample the full helmet from lower pole to crown');
+  assert.ok(profile.at(-1)[0]-profile[0][0]<.208,'the crown and chin do not form a tall capsule');
+  assert.ok(profile.every(([y,z])=>y>-.094&&z>-.071),'the rear and nape stay tucked in');
   let prior=-Infinity;
   for(let i=1;i<profile.length;i++){
    const [y,z]=profile[i],[prevY,prevZ]=profile[i-1],slope=(z-prevZ)/(y-prevY);
@@ -52,5 +54,19 @@ test('the tapered neck ends inside the lower shell instead of flaring up to its 
   const top=Math.max(...vertices.map(v=>v.along));
   assert.ok(top>-.055&&top<-.025,'the neck must stop within the lower head');
   assert.ok(vertices.filter(v=>v.along>top-.02).every(v=>v.radial<.036),'the hidden end must not flare out');
+ }
+});
+
+test('a head looking at the ball does not pitch into a fold against the neck',()=>{
+ for(const swingClub of ['full','putt']){
+  let prev;
+  for(let i=0;i<=120;i++){
+   const gaze=robotPose({...base,phase:'swing',swingClub,swingProgress:i/120}).gaze;
+   const down=Math.asin(-gaze[1])*180/Math.PI;
+   if(i===0)assert.ok(down>35,'address still visibly looks down at the ball');
+   assert.ok(down<48.0001,'the head pitch remains below the anatomical limit');
+   if(prev)assert.ok(dot(prev,gaze)>.995,'head tracking does not snap during release');
+   prev=gaze;
+  }
  }
 });

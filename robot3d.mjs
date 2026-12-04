@@ -332,6 +332,15 @@ function storedClub([origin,x,_,z],index,profile){
  return {opening,grip,shaftTip,handleAxis:shaft,clubHead:sub(shaftTip,clubSocket(side,bladeUp,bladeF)),clubSide:side,bladeUp,bladeF};
 }
 const pickupGripAt=.47;
+// Keep tracking the same turn direction, but let the visor look down
+// without cranking the neck into a near-horizontal head position.
+function relaxedHeadPitch(gaze){
+ const h=Math.hypot(gaze[0],gaze[2]);
+ const down=Math.atan2(-gaze[1],h),onset=34*Math.PI/180,range=14*Math.PI/180;
+ if(down<=onset||h<1e-8)return gaze;
+ const pitch=onset+range*Math.tanh((down-onset)/range),scale=Math.cos(pitch)/h;
+ return [gaze[0]*scale,-Math.sin(pitch),gaze[2]*scale];
+}
 function pickupPose(state,p,mirror){
  const {robot,selectedClub,pickupProgress,phase,studio,hideBag,groundHeight=height}=state;
  p.showClub=!studio;p.heldSlot=p.showClub&&selectedClub&&!hideBag?bagSlot(selectedClub):-1;
@@ -362,7 +371,7 @@ function pickupPose(state,p,mirror){
  const head=lerp(add(buildChest,add(mul(up,.291),mul(forward,.029))),p.head,settle);
  const lookTarget=stored.shaftTip;
  const look=unit(lerp(unit(add(forward,mul(up,-.08))),unit(sub(lookTarget,head)),reachArm));
- const gaze=unit(lerp(look,p.gaze,settle),p.gaze),headSide=unit(cross(gaze,up),s),headUp=unit(cross(headSide,gaze),up);
+ const gaze=relaxedHeadPitch(unit(lerp(look,p.gaze,settle),p.gaze)),headSide=unit(cross(gaze,up),s),headUp=unit(cross(headSide,gaze),up);
  const hipLine=unit(lerp(side,p.hipLine,settle),p.hipLine),hipFront=unit(lerp(forward,p.hipFront,settle),p.hipFront);
  const targetRig={...p,hip:h,chest:c,neck,head,gaze,headSide,headUp,
   hipLine,hipFront,torsoSide:s,torsoUp:u,torsoFront:front,pelvisUp:unit(lerp(up,p.pelvisUp,settle))};
@@ -775,8 +784,8 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
  // The neck follows the shot separately from the shoulder turn. Interpolate
  // a rotation, not a straight normalized blend, to avoid a fast head snap.
  const viewAxis=unit(cross(eyesDown,eyesUp),xAxis);
- const gaze=studio?unit(vec([.998,.043,.039])):twist(eyesDown,viewAxis,
-  lookDelay*Math.atan2(length(cross(eyesDown,eyesUp)),dot(eyesDown,eyesUp)));
+ const gaze=studio?unit(vec([.998,.043,.039])):relaxedHeadPitch(twist(eyesDown,viewAxis,
+  lookDelay*Math.atan2(length(cross(eyesDown,eyesUp)),dot(eyesDown,eyesUp))));
  const headSide=unit(cross(gaze,up),f);
  const headUp=unit(cross(headSide,gaze),up);
  const spine=guideOnly?null:spineFrames(hip,chest,hipLine,torsoSide,torsoUp,pelvisUp,lumbar);
@@ -888,14 +897,18 @@ function makeProfile(name,rows){
  const exponent=(x)=>Math.sign(x)*Math.abs(x)**.80;
  const point=(y,a)=>{
    const [w,d,z]=section(y),x=Math.cos(a),g=Math.sin(a);
-   // Keep the fitted visor's front profile exactly. Behind its equator,
-   // one continuous ovoid replaces the stepped rear taper: no local
-   // swell around the lower skull when the face pitches towards the ball.
+   // Shorten the unsupported lower cap and round off the crown without
+   // scaling the visor. Its fitted region remains at its original size.
+   const lower=.242,upper=.096;
+   const h=y+lower*smooth(.46,1,-y)-upper*smooth(.74,1,y);
    if(g<0){
-     const round=Math.sqrt(Math.max(0,1-y*y));
-     return [Math.max(0,w)*x,y,z+round*(.085+.0055*y)*g];
+     const n=(h-(lower-upper)*.5)/(1-(lower+upper)*.5);
+     const round=Math.sqrt(Math.max(0,1-n*n));
+     const spindle=dims[0][2]+(dims.at(-1)[2]-dims[0][2])*(n+1)*.5;
+     const centre=z+(spindle-z)*smooth(0,.82,-g);
+     return [Math.max(0,w)*x,h,centre+round*(.065+.005*n)*g];
    }
-   return [Math.max(0,w)*exponent(x),y,z+Math.max(0,d)*exponent(g)];
+   return [Math.max(0,w)*exponent(x),h,z+Math.max(0,d)*exponent(g)];
  };
  const result={point,key};
  profileCache.set(key,result);
@@ -1365,9 +1378,9 @@ export function drawRobot(arr,state,{tri,triSurface}){
    }
  }
  const headF=[p.head,p.headSide,p.headUp,p.gaze];
- const helmet=makeProfile('compact-cowl',cowlProfile);
+ const helmet=makeProfile('short-nape-cowl',cowlProfile);
  skin(headF,helmet,.122,hs.hue,hs.shadow,{
-   lat:20,lon:36,finish:'ceramic',
+   lat:28,lon:40,finish:'ceramic',
    zone:(y,a)=>.20*(1-smooth(-.62,-.29,y))*(.55+.45*Math.abs(Math.cos(a)))*smooth(-.03,.22,Math.sin(a)),
    glaze:{wrap:.99,lower:-.42,upper:.68,rim:[.077,.097,.113],color:[.011,.020,.030],face:screenFace(hs.face)},
  });
