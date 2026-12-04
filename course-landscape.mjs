@@ -246,7 +246,7 @@ export function surveyTreeCollision(h,groundHeight){
 }
 
 export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=makeWaterTable(h,groundHeight)}){
- const built=[],foliage=[],water=[],flightTrees=[];
+ const built=[],teeMarks=[],foliage=[],water=[],flightTrees=[];
  const shape=h.scenery(),env=landscapeProfile(h.courseId),{rough,sand,wild,bed}=env;
  const [x0,x1,z0,z1]=h.bounds;
  const at=(x,z,d=0)=>[x,groundHeight(x,z)+d,z];
@@ -470,8 +470,8 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
  }
  for(const x of [h.tee[0]-1.6,h.tee[0]+1.6]){
   const z=h.tee[1],y=groundHeight(x,z);
-  box(built,x,y+.05,z,.144,.13,.144,[.51,.49,.42],MAT.paint);
-  box(built,x,y+.119,z,.126,.018,.126,[.89,.887,.80],MAT.paint);
+  box(teeMarks,x,y+.05,z,.144,.13,.144,[.51,.49,.42],MAT.paint);
+  box(teeMarks,x,y+.119,z,.126,.018,.126,[.89,.887,.80],MAT.paint);
  }
  function palm(x,z,seed,H){
    const {r,at:p,R:rad}=treeRig(x,z,groundHeight(x,z),H,'palm',seed);
@@ -603,5 +603,5 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
    }
   }
  }
- return {built,water,foliage,flightTrees,flex:new Float32Array(foliage.length/7*4)};
+ return {built,teeMarks,water,foliage,flightTrees,flex:new Float32Array(foliage.length/7*4)};
 }

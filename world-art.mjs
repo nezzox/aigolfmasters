@@ -86,7 +86,7 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
 export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes}) {
   if(currentHole.theme==='pacific-coast')return buildPacificWorld({tri,quad,box,bar,groundHeight,h:{...currentHole,bounds,tee,pin},MAT});
   if(typeof currentHole.scenery==='function')return buildSurveyWorld({tri,quad,box,bar,groundHeight,h:{...currentHole,bounds,tee,pin},MAT,lakes});
-  const built=[], foliage=[], water=[], flexData=[], flightTrees=[];
+  const built=[], teeMarks=[], foliage=[], water=[], flexData=[], flightTrees=[];
   const classicBurn=currentHole.number===1;
   const dyke=currentHole.number===2;
   const other=!classicBurn&&!dyke;
@@ -294,8 +294,8 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
       b(x,y+h*.78,z+w/2,.66,.17,w-.047,scaled(c,1.10));z+=w;
     }
     for(const [x,z] of [[tee[0]-2,tee[1]],[tee[0]+2,tee[1]]]){
-      const y=height(x,z);
-      b(x,y+.050,z,.15,.13,.15,[.78,.73,.60],MAT.paint);
+      const y=groundHeight(x,z);
+      box(teeMarks,x,y+.050,z,.15,.13,.15,[.78,.73,.60],MAT.paint);
     }
   }
 
@@ -355,8 +355,8 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
     // cottages, landmarks or out-of-bounds fences onto another tee.
     for(const [x,z] of [[tee[0]-2,tee[1]],[tee[0]+2,tee[1]]]){
       const y=groundHeight(x,z);
-      b(x,y+.045,z,.17,.10,.17,[.79,.165,.08],MAT.paint);
-      b(x,y+.10,z,.145,.019,.145,[.89,.86,.75],MAT.paint);
+      box(teeMarks,x,y+.045,z,.17,.10,.17,[.79,.165,.08],MAT.paint);
+      box(teeMarks,x,y+.10,z,.145,.019,.145,[.89,.86,.75],MAT.paint);
     }
     const driftSeed=rng(4041+currentHole.number*171);
     for(let i=0;i<70;i++){
@@ -619,5 +619,5 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
     }
   }
   flexData.length=foliage.length/7*4;
-  return {built,foliage,water,flightTrees,flex:Float32Array.from(flexData,v=>v??0)};
+  return {built,teeMarks,foliage,water,flightTrees,flex:Float32Array.from(flexData,v=>v??0)};
 }

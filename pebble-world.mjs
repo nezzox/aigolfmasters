@@ -159,7 +159,7 @@ export function pacificTreeCollision(h,groundHeight){
 }
 
 export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
- const built=[],foliage=[],water=[],flightTrees=[];
+ const built=[],teeMarks=[],foliage=[],water=[],flightTrees=[];
  const filtered=h.scenery();
  const [x0,x1,z0,z1]=h.bounds;
  const point=(p,y)=>[p[0],y,p[1]];
@@ -274,8 +274,8 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
  const markerZ=h.tee[1];
  for(const x of [h.tee[0]-1.6,h.tee[0]+1.6]){
   const y=groundHeight(x,markerZ);
-  box(built,x,y+.049,markerZ,.15,.095,.15,[.25,.331,.408],MAT.paint);
-  box(built,x,y+.098,markerZ,.136,.019,.136,[.91,.89,.82],MAT.paint);
+  box(teeMarks,x,y+.049,markerZ,.15,.095,.15,[.25,.331,.408],MAT.paint);
+  box(teeMarks,x,y+.098,markerZ,.136,.019,.136,[.91,.89,.82],MAT.paint);
  }
  function tree(x,z,H,kind,seed){
   const shore=h.coastDistance(x,z)??180;
@@ -367,5 +367,5 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
     card(X,groundHeight(X,Z)-.027,Z,s*.63,s*(.54+brush()*.50),a,brush()*.26+.39,material,s*.13);
    }
  }
- return {built,foliage,water,flightTrees,flex:new Float32Array(foliage.length/7*4)};
+ return {built,teeMarks,foliage,water,flightTrees,flex:new Float32Array(foliage.length/7*4)};
 }
