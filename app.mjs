@@ -1,6 +1,8 @@
 import {mountBuildUpdate} from './build-update.mjs';
 import {tee,pin,bounds,height,surface,currentHole,currentCourse,selectHole,holes,loadCourse,getCourse,OLD_COURSE_ID,COURSE_CATALOG} from './course.mjs';
 import {makeSurveyFlyover} from './course-flight.mjs';
+import {planningCamera} from './course-camera.mjs';
+import {greenPaletteRamp} from './green-relief.mjs';
 import {skillNames,validBuild,maxCarry,clubLieProfile,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
 import {view3d} from './view3d.mjs?v=bag2';
 import {starterClubs,starterBag,clubBrands,shopClubs,clubById,starterClubIndex,normalizeBag,clubSummary} from './equipment.mjs';
@@ -353,6 +355,8 @@ function showMapWind({speed,angle,direction}){
  mapWind.setAttribute('aria-label',label);
  mapWind.title=label;
 }
+const greenGradeKey=$('green-grade-key');
+greenGradeKey.style.setProperty('--green-ramp',greenPaletteRamp);
 function rangeUpdate(){
  const isPlan=phase==='plan',canSpin=Boolean(club().loft);
  for(const id of ['club','open-build','replay-fly'])ui[id].disabled=!isPlan;
@@ -371,6 +375,7 @@ function rangeUpdate(){
  ui['zoom-value'].value=zoomLevels[zoomIndex]+'×';
  ui['aim-legend'].textContent=canSpin?'Aim point':'Putt aim';
  ui['rest-legend'].hidden=!canSpin||!snapshot?.preview;
+ greenGradeKey.hidden=!greenMap();
  ui['green-read'].textContent=greenMap()?'Darker turf is higher. Closer contours mean a steeper slope.':'Select a line on the map and adjust the pace.';
  ui.map.setAttribute('aria-label',greenMap()?'Green contour map. Darker is higher. CUP marks the hole or points to it off the map. Click or tap to aim. Use arrow keys to fine-tune or scroll to zoom. Right-drag to pan.':'Course map. Click or tap to aim. Use the arrow keys to fine-tune or scroll to zoom. Right-drag to pan.');
  ui.swing.disabled=!isPlan||!render||distance(from,target)<minStroke()||inMatch()&&(!mpOnline||mpBusy||mpSelf?.submitted);
@@ -782,20 +787,22 @@ function finish(t){
 const smooth=t=>{t=cl(t,0,1);return t*t*(3-2*t);};
 const mix3=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const grounded=p=>p==='roll'||p==='contact'||p==='rest';
-function addressCamera(robot,aim,ballY,t=0,planning=false){
+function addressCamera(robot,aim,ballY,t=0){
  const dx=aim[0]-robot[0],dz=aim[1]-robot[1],d=Math.hypot(dx,dz)||1;
  const along=[dx/d,dz/d],across=[SWING_SIDE*dz/d,-SWING_SIDE*dx/d];
  const wide=innerWidth>700;
  const orbit=smooth(t)*.38;
  const top=smooth((t-.12)/.28)*(1-smooth((t-.46)/.33));
- const outside=planning?(wide?4.7:6.25):(wide?3.72:5.1)+orbit+top*.24;
- const behind=planning?(wide?3.9:4.15):1.88-orbit+top*.28;
- const focusX=planning?(wide?-1.38:-.58):-.37;
- const focusY=planning&&!wide?ballY-.53:ballY+.89+top*.18;
- const focusZ=planning?(wide?-.76:.04):.07;
+ // Keep the rear camera aligned with the map through impact. An orbit
+ // aligned to the aim can make an inward shot appear to go outward.
+ const forwardShot=along[1]>.33;
+ const cameraAlong=forwardShot?[0,1]:along,cameraAcross=forwardShot?[1,0]:across;
+ const outside=forwardShot?0:(wide?1.38:1.55)+orbit*.55+top*.24;
+ const behind=(wide?4.6:5.8)-orbit+top*.28;
+ const focusX=forwardShot?0:-.34,focusY=ballY+.72+top*.18,focusZ=forwardShot?8.8:1.35;
  return {
-  eye:[robot[0]+across[0]*outside-along[0]*behind,ballY+(planning?1.90:1.43+top*.20),robot[1]+across[1]*outside-along[1]*behind],
-  look:[robot[0]+along[0]*focusZ+across[0]*focusX,focusY,robot[1]+along[1]*focusZ+across[1]*focusX],
+  eye:[robot[0]+cameraAcross[0]*outside-cameraAlong[0]*behind,ballY+1.65+top*.20,robot[1]+cameraAcross[1]*outside-cameraAlong[1]*behind],
+  look:[robot[0]+cameraAlong[0]*focusZ+cameraAcross[0]*focusX,focusY,robot[1]+cameraAlong[1]*focusZ+cameraAcross[1]*focusX],
   along,across
  };
 }
@@ -865,7 +872,7 @@ function update(now){
   }
   const cx=SWING_SIDE*dz,cz=-SWING_SIDE*dx;
   const ground=height(b.x,b.z),air=smooth((b.y-ground-.13)/6);
-  const trail=isPutt?2.45:5.25+2.35*air, flank=isPutt?1.95:2.28;
+  const trail=isPutt?2.45:5.25+2.35*air, flank=isPutt?.64:.91;
   const x=b.x-dx*trail+cx*flank,z=b.z-dz*trail+cz*flank;
   const chase=[x,Math.max(height(x,z)+.85,ground+(b.y-ground)*(.58+.42*air)+(isPutt?1.16:1.75+1.15*air)),z];
   const lead=isPutt?.28:.65+1.13*air;
@@ -907,7 +914,7 @@ function update(now){
     if(phase==='swing'){
       a=aim;robot=shotStart;b=shot.frames[0];
     }
-    const pose=addressCamera(robot,a,b.y,phase==='swing'?progress:0,phase==='plan');
+    const pose=phase==='plan'?planningCamera(robot,b.y,height,innerWidth<=700):addressCamera(robot,a,b.y,phase==='swing'?progress:0);
     eye=pose.eye;look=pose.look;
     if(pickupProgress!==null){
      const [x,z]=bagCameraFocus(robot,a,pickupProgress),dx=x-robot[0],dz=z-robot[1];

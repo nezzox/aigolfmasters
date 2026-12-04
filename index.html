@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-2">
+  <meta name="agm-build" content="true-courses-3">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-2">
+  <link rel="stylesheet" href="./style.css?v=true-courses-3">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./releases/true-courses-2/app.mjs"></script>
+  <script type="module" src="./releases/true-courses-3/app.mjs"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -67,6 +67,9 @@
     <aside id="shot-planner" class="planner" aria-labelledby="planner-title" hidden>
       <header><div><p id="hole-sketch" class="eyebrow">01 / COURSE SKETCH</p><h2 id="planner-title">Plan your shot</h2></div><div class="compass" aria-hidden="true"><span id="map-north">N<br>↑</span></div></header>
         <div id="map-weather" class="map-weather" aria-label="Wind and ground conditions"></div>
+        <div id="green-grade-key" class="green-grade-key" hidden>
+          <span>Light = lower</span><i aria-hidden="true"></i><span>Dark = higher</span>
+        </div>
         <div class="paper-map">
           <canvas id="map" width="424" height="398" tabindex="0" aria-label="Course sketch: click or tap to set a landing point. Use the arrow keys to move it."></canvas>
           <div class="map-wind" id="map-wind" role="img" aria-label="Wind direction and speed">

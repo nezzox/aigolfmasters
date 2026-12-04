@@ -61,7 +61,7 @@ test('right-handed stance is across the ball while takeaway and follow-through k
   for(const swingClub of ['full','putt']){
    const address=at(0,swingClub),back=at(.49,swingClub),hit=at(SWING_IMPACT,swingClub),through=at(.86,swingClub);
    const fromBall=p=>[p[0]-scene.robot[0],0,p[2]-scene.robot[1]];
-   const opposite=[address.f[2],0,-address.f[0]];
+   const opposite=[-address.f[2],0,address.f[0]];
    for(const foot of address.legs)assert.ok(dot(fromBall(foot.toe),opposite)>.64);
    assert.ok(dot(fromBall(address.chest),opposite)>.55);
    assert.ok(dot(fromBall(back.grip),address.f)<dot(fromBall(address.grip),address.f)-.13);
@@ -274,7 +274,7 @@ test('factory armor options are curved shells rather than broad flat plates',()=
  }
 });
 
-test('both idle forearms fold forward at the elbow with mirrored gameplay and studio',()=>{
+test('both idle forearms fold forward at the elbow in gameplay and studio',()=>{
  const minus=(a,b)=>a.map((v,i)=>v-b[i]);
  const unit=v=>v.map(q=>q/Math.hypot(...v));
  const club={name:'Driver',loft:10.5,carry:212,accuracy:.65};

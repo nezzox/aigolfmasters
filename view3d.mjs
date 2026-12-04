@@ -1,5 +1,6 @@
 import {height,surface,bounds,pin,tee,currentHole} from './course.mjs';
 import {clearFlyoverEye} from './course-flight.mjs';
+import {lookAxes} from './course-camera.mjs';
 import {MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS,CUP_RADIUS} from './golf.mjs';
 import {drawRobot} from './robot3d.mjs?v=caddie1';
 import {ballSphere,STILL_BALL} from './ball3d.mjs';
@@ -663,11 +664,6 @@ const clamp=(v,l,h)=>Math.max(l,Math.min(v,h));
 const sun=norm([-.66,.63,.40]);
 const ident=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 const mul=(a,b)=>{const m=[];for(let i=0;i<4;i++)for(let j=0;j<4;j++)m[i*4+j]=[0,1,2,3].reduce((s,k)=>s+a[k*4+j]*b[i*4+k],0);return new Float32Array(m);};
-function lookAxes(eye,look){
- const k=norm(sub(eye,look)),r=norm(cross([0,1,0],k)),u=cross(k,r);
- const v=[r[0],u[0],k[0],0,r[1],u[1],k[1],0,r[2],u[2],k[2],0,-dot(r,eye),-dot(u,eye),-dot(k,eye),1];
- return {v,k,r,u};
-}
 function sunMatrix(target,range,near,far){
  const p=[1/range,0,0,0,0,1/range,0,0,0,0,-2/(far-near),0,0,0,-(far+near)/(far-near),1],
         eye=target.map((v,i)=>v+sun[i]*(near+far)/2);
@@ -1341,12 +1337,13 @@ export function view3d(canvas){
    gl.uniform3fv(loc.eye,eye);
    gl.uniform2fv(loc.cupCentre,pin);
    gl.uniform1f(loc.robotShadowOn,lastShadowRobot?1:0);gl.uniformMatrix4fv(loc.robotLight,false,rm);
-   const {v,k,r,u}=lookAxes(eye,look), half=Math.tan(.82*.5),q=1/half,n=.16,g=1340;
+   const {v,k,r,u}=lookAxes(eye,look,true), half=Math.tan(.82*.5),q=1/half,n=.16,g=1340;
    const p=[q*h/w,0,0,0,0,q,0,0,0,0,(g+n)/(n-g),-1,0,0,2*g*n/(n-g),0];
    gl.uniform3fv(loc.rightDir,r);gl.uniform3fv(loc.upDir,u);gl.uniform3fv(loc.forwardDir,k.map(x=>-x));
    gl.uniform2f(loc.rayScale,half*w/h,half);
    gl.disable(gl.DEPTH_TEST);gl.uniform1f(loc.skyPass,1);gl.uniformMatrix4fv(loc.vp,false,ident);draw(geometry.backdrop);
    const vp=mul(p,v);
+   gl.frontFace(gl.CW); // The course view reflects X; keep front-facing shading unchanged.
    gl.enable(gl.DEPTH_TEST);gl.uniform1f(loc.skyPass,0);gl.uniformMatrix4fv(loc.vp,false,vp);
    if(!fly&&ball){
      // Actual size everywhere, including at the cup and in the chase view.
@@ -1375,6 +1372,7 @@ export function view3d(canvas){
    if(!fly){draw(geometry.robot);if(ball)draw(ballMesh);}
 
    upload(geometry.actors,misc);draw(geometry.actors);
+   gl.frontFace(gl.CCW);
    resolveEdges(w,h);
  }
  render.setCourse=setCourse;

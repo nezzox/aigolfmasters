@@ -3,7 +3,7 @@ import {bagSlots,starterClubs,clubBrands} from './equipment.mjs';
 
 export const SWING_IMPACT=.67;
 export const CLUB_PICKUP_MS=2800;
-export const SWING_SIDE=-1; // Mirror gameplay stance and swing camera; studio is unchanged.
+export const SWING_SIDE=1; // Right-handed golfer stands on the left of the ball in the map-aligned view.
 const EPS=1e-7;
 const up=[0,1,0];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];

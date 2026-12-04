@@ -54,6 +54,8 @@ h1 em{font-size:.5em;display:inline-block;font-weight:400;letter-spacing:-.035em
 .map-wind[data-calm="true"] svg path{display:none}
 .map-wind b{display:block;letter-spacing:.13em;font-size:.53rem;margin-bottom:2px;color:#e5efb5}
 .legend{display:flex;justify-content:center;gap:16px;padding:5px 0;font-size:.63rem;color:#364d3e}
+.green-grade-key{display:flex;align-items:center;justify-content:center;gap:7px;padding:4px 0 1px;font-size:.62rem;font-weight:720;color:#263c2d}
+.green-grade-key i{width:clamp(35px,8vw,78px);height:8px;display:inline-block;border:1px solid #536a4c;border-radius:4px;background:var(--green-ramp)}
 .legend i{display:inline-block;margin-right:4px;width:7px;height:7px;border-radius:50%;vertical-align:0}
 .legend-ball{background:#253d2f}.legend-carry{background:#a14d37}.legend-stop{border:1px solid #215c6b}
 .plan-controls{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:7px 0 5px;display:grid;grid-template-columns:1fr 1fr;gap:5px 14px}
