@@ -13,13 +13,13 @@ import {MAT,buildWorld,roughTile,roughTileSize} from './world-art.mjs';
 import {worldMaterials} from './world-materials.mjs';
 import {pacificTerrain} from './pebble-world.mjs';
 import {landscapeProfile,makeWaterTable} from './course-landscape.mjs';
-import {createGrassMotion,coverDetail,coverAltitude,coverBirth} from './grass-motion.mjs';
+import {createGrassMotion,coverDetail,coverAltitude,coverBirth,baseGrassCount} from './grass-motion.mjs';
 
 import {turfAtlasLayout,turfPaintColor,sampleTurfClasses,markGreenCollar} from './course-turf.mjs';
 import {SURFACE_ORDER} from './courses/source-terrain.mjs';
 import {makeRoughTileQueue} from './rough-tile-queue.mjs';
 import {courseBotany,decorationLie} from './course-botany.mjs';
-import {makeTreeAtlas,tagTreeFlex,treeFlexGLSL,TREE_FLEX_TAG,understoryBeds} from './vegetation.mjs';
+import {makeTreeAtlas,tagTreeFlex,treeFlexGLSL,TREE_FLEX_TAG,denseUnderstoryBeds} from './vegetation.mjs';
 import {makeSandTraces,sandTraceMesh,SAND_TRACE_MATERIAL} from './sand-traces.mjs';
 const vertex=`#version 300 es
 layout(location=0) in vec3 p;
@@ -725,8 +725,9 @@ const float levels[9]=float[9](0.,.53,.53,0.,.53,0.,.53,1.,.53);
 const float sides[9]=float[9](-1.,1.,-1.,-1.,1.,1.,-1.,0.,1.);
 void main(){
  int stem=gl_VertexID/9, id=gl_VertexID%9;
- float f=float(stem), r=fract(shape.y*95.354+f*.364);
- float angle=shape.y*TAU+f*2.399963;
+ float placementSeed=fract(shape.y);
+ float f=float(stem), r=fract(placementSeed*95.354+f*.364);
+ float angle=placementSeed*TAU+f*2.399963;
  vec2 facing=vec2(cos(angle),sin(angle)),across=vec2(-facing.y,facing.x);
  int kind=int(shape.z);botanyKind=kind;
  float upper=stem<3?1.:.34+r*.37;
@@ -737,6 +738,7 @@ void main(){
  // Collapse smoothly to the ground over several metres. No temporal dither.
  float stemFade=stem<3?1.:detailFade;
  fade=(1.-smoothstep(31.,49.,distanceToEye))*(stem<2?1.:1.-smoothstep(16.,32.,distanceToEye))*stemFade*growth;
+ if(shape.y>=1.)fade*=1.-smoothstep(20.,34.,distanceToEye);
  float spread=stem<3?(.009+.013*r):(.014+.012*r);
  if(kind==1)spread=shape.x*(.135+r*.15);
  if(kind==2)spread=stem<3?(.008+.010*r):(.019+.010*r);
@@ -760,12 +762,12 @@ void main(){
    // use the three distant blade groups, so there is no LOD shape jump.
    if(id<6&&stem<3){
      int facet=stem*2+id/3,vert=id%3;
-     float A=shape.y*TAU+float(facet)*1.04719755,turn=A+1.04719755;
-     vec2 rim0=vec2(cos(A),sin(A))*(.81+.23*cos(A*3.+shape.y*8.));
-     vec2 rim1=vec2(cos(turn),sin(turn))*(.81+.23*cos(turn*3.+shape.y*8.));
-     vec2 crown=.27*vec2(cos(shape.y*37.),sin(shape.y*29.));
+     float A=placementSeed*TAU+float(facet)*1.04719755,turn=A+1.04719755;
+     vec2 rim0=vec2(cos(A),sin(A))*(.81+.23*cos(A*3.+placementSeed*8.));
+     vec2 rim1=vec2(cos(turn),sin(turn))*(.81+.23*cos(turn*3.+placementSeed*8.));
+     vec2 crown=.27*vec2(cos(placementSeed*37.),sin(placementSeed*29.));
      shift=(vert==0?crown:vert==1?rim0:rim1)*shape.x*vec2(1.31,.84)*fade;
-     float ridge=vert==0?.32+.14*fract(shape.y*17.):.12+.095*sin((vert==1?A:turn)*2.+shape.y*7.);
+     float ridge=vert==0?.32+.14*fract(placementSeed*17.):.12+.095*sin((vert==1?A:turn)*2.+placementSeed*7.);
      h=shape.x*ridge;t=1.;
    }else{shift=vec2(0.);h=0.;t=0.;}
    h*=1.-near;t*=1.-near*.9;
@@ -1197,7 +1199,7 @@ export function view3d(canvas){
  const brushKind={leaf:MAT.leafCard,grass:MAT.grassCard,fescue:MAT.fescue,heather:MAT.heather,gorse:MAT.gorse};
  const brushAllowed=(x,z,r)=>[[x,z],[x-r,z-r],[x+r,z-r],[x-r,z+r],[x+r,z+r]].every(([u,v])=>
    brushLand.has(mapped?layout.mappedAt(u,v):surface(u,v)));
- for(const {x,z,a,w,h,tone,kind} of understoryBeds(brushRoute,layout.number*941+brushRegion*3389,brushRegion,brushAllowed)){
+ for(const {x,z,a,w,h,tone,kind} of denseUnderstoryBeds(brushRoute,layout.number*941+brushRegion*3389,brushRegion,brushAllowed)){
    const y=renderedGround(x,z)-.028,mat=brushKind[kind];
    for(let j=0;j<2;j++){
      const angle=a+j*1.52,dx=Math.cos(angle)*w,dz=Math.sin(angle)*w,tilt=h*.13,H=h*(1-j*.14);
@@ -1367,6 +1369,7 @@ export function view3d(canvas){
    (x,z)=>{
     const survey=typeof currentHole.scenery==='function',arid=hole.env?.code===1;
     const classify=arid?(x,z)=>decorationLie(surface(x,z),currentHole.mappedAt(x,z),true):surface;
+    // Keep abandoned worker environments responsive on the drawing thread.
     return roughTile(x,z,classify,hole.renderedGround,survey?(arid?22:25):30,hole.botany);
    },(globalThis.navigator?.hardwareConcurrency??2)>=8?2:1
  );
@@ -1378,7 +1381,8 @@ export function view3d(canvas){
  function clearCover(){
    for(const tile of coverTiles.values()){
      if(!tile.count)continue;
-     gl.deleteVertexArray(tile.vao);gl.deleteBuffer(tile.buffer);
+     if(tile.vao)gl.deleteVertexArray(tile.vao);if(tile.extraVao)gl.deleteVertexArray(tile.extraVao);
+     gl.deleteBuffer(tile.buffer);
    }
    coverTiles.clear();
  }
@@ -1412,19 +1416,24 @@ export function view3d(canvas){
      let item=coverTiles.get(key);
      if(!item&&!roughQueue.peek(p.x,p.z)&&requested<8&&roughQueue.request(p.x,p.z))requested++;
      if(!item&&budget>0&&roughQueue.peek(p.x,p.z)){
-       const data=roughQueue.take(p.x,p.z,renderedGround),count=data.length/6;
+       const data=roughQueue.take(p.x,p.z,renderedGround),count=data.length/6,base=baseGrassCount(data);
        budget--;
-       let vao,buffer;
+       let vao,extraVao,buffer;
        if(count){
-         vao=gl.createVertexArray();buffer=gl.createBuffer();
-         gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+         buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
          gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
-         for(let i=0;i<2;i++){
-           gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12);
-           gl.vertexAttribDivisor(i,1);
-         }
+         const makeVao=offset=>{
+           const v=gl.createVertexArray();gl.bindVertexArray(v);
+           for(let i=0;i<2;i++){
+             gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,offset+i*12);
+             gl.vertexAttribDivisor(i,1);
+           }
+           return v;
+         };
+         if(base)vao=makeVao(0);
+         if(count>base)extraVao=makeVao(base*24);
        }
-       item={vao,buffer,count,born:motion.time};
+       item={vao,extraVao,buffer,count,base,born:motion.time};
        coverTiles.set(key,item);
      }
      if(item){coverTiles.delete(key);coverTiles.set(key,item);}
@@ -1448,13 +1457,21 @@ export function view3d(canvas){
        gl.uniform1f(coverLoc.robotShadowOn,hasRobot?1:0);gl.uniform1f(coverLoc.aa,plantAA?1:0);
      }
      gl.uniform1f(coverLoc.growth,growth);
-     gl.uniform1f(coverLoc.detailFade,detail);
-     gl.bindVertexArray(item.vao);
-     gl.drawArraysInstanced(gl.TRIANGLES,0,detail>0?63:27,item.count);
+     if(item.base){
+       gl.uniform1f(coverLoc.detailFade,detail);
+       gl.bindVertexArray(item.vao);
+       gl.drawArraysInstanced(gl.TRIANGLES,0,detail>0?63:27,item.base);
+     }
+     if(item.extraVao&&p.distance<34+tileReach){
+       // The three primary blades per extra tuft fill gaps without
+       // tripling the most detailed geometry or far-away overdraw.
+       gl.bindVertexArray(item.extraVao);
+       gl.drawArraysInstanced(gl.TRIANGLES,0,27,item.count-item.base);
+     }
    }
    while(coverTiles.size>112){
      const key=coverTiles.keys().next().value,item=coverTiles.get(key);
-     if(item.count){gl.deleteVertexArray(item.vao);gl.deleteBuffer(item.buffer);}
+     if(item.count){if(item.vao)gl.deleteVertexArray(item.vao);if(item.extraVao)gl.deleteVertexArray(item.extraVao);gl.deleteBuffer(item.buffer);}
      coverTiles.delete(key);
    }
    if(ready)gl.useProgram(scene);

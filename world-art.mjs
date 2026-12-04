@@ -24,61 +24,64 @@ function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;retur
 // triangles in the course mesh. Each patch has a stable world-coordinate seed
 // so camera moves and repeated shots see the same blades.
 export const roughTileSize=12;
-export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,botany=null){
+export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,botany=null,layers=1){
   const cell=roughTileSize, seed=Math.imul(col+137,79811)+Math.imul(row+431,13873)+192517;
-  const r=rng(seed), rootX=col*cell,rootZ=row*cell,instances=[];
-  const span=density;
-  for(let j=0;j<span;j++)for(let i=0;i<span;i++){
-    const x=rootX+(i+.07+.86*r())*cell/span;
-    const z=rootZ+(j+.07+.86*r())*cell/span;
-    const lie=lieAt(x,z);
-    const desert=lie==='desert';
-    if(lie!=='rough'&&lie!=='heavy'&&!desert)continue;
-    const clear=(q,v)=>{const l=lieAt(q,v);return desert?l==='desert':l==='rough'||l==='heavy';};
-    if(!clear(x-.24,z)||!clear(x+.24,z)||!clear(x,z-.24)||!clear(x,z+.24))continue;
-    const [wrack,drain]=roughPattern(x,z);
-    // Broad windrows overlap much smaller, irregular tussocks. A shorter
-    // undergrowth remains between the tall islands and changes colour in wet
-    // pockets; the landscape is not a uniform plantation of upright blades.
-    const drape=.55*Math.sin(x*1.28+z*.52)+.28*Math.sin(z*1.46-x*.72)+.17*Math.sin(x*2.7+z*.91);
-    const tuft=.64*wrack+.35*drain+drape*.44;
-    if(desert){
-      // Stones and occasional dry seedhead clusters, separated by bare
-      // sand. Stay comfortably clear of irrigated turf and bunker edges.
-      const patch=Math.max(0,tuft*.5+.26*Math.cos(z*.39-x*.18));
-      if(r()>.064+.17*patch||![[.63,0],[-.63,0],[0,.63],[0,-.63]].every(([dx,dz])=>clear(x+dx,z+dz)))continue;
-      const stone=r()>.17+.32*patch;
-      instances.push(x,groundHeight(x,z)-.009,z,stone?.075+r()*.14:.17+r()*.20,r(),(stone?3:2)+r()*.85);
-      continue;
-    }
-    const thick=tuft>(lie==='heavy'?-.37:-.13);
-    const density=thick?.92:Math.max(.39,.61+tuft*.25);
-    if(r()>density)continue;
-    const tall=thick&&r()>(lie==='heavy'?.27:.51);
-    const h=tall?
-       (.22+r()*(lie==='heavy'?.44:.26))*(.82+.29*Math.max(.1,tuft+.5)):
-       (.054+r()*(lie==='heavy'?.22:.14))*(.86+.25*Math.max(.1,tuft+.7));
-    const damp=drain>.18,straw=!damp&&(wrack>-.46||tall);
-    let species=damp?.02+.25*r():straw?.57+.42*r():.25+.32*r(),size=h;
-    const seedValue=r();
-    if(botany){
-      // A low-frequency mosaic places different ground cover in colonies,
-      // not a uniform mixture, with small gaps between the plants.
-      const m=.60*Math.sin(x*.76-z*.28)+.40*Math.sin(z*.82+x*.59);
-      const n=.68*Math.cos(x*.94+z*.51)+.32*Math.sin(x*.45-z*1.17);
-      const w=botany.herb*(.52+.63*Math.max(0,drain+m*.39));
-      const s=botany.seed*(.52+.57*Math.max(0,wrack+m*.65));
-      const k=botany.stone*(.36+.79*Math.max(0,n-drain*.28));
-      const type=r();
-      if(type<w){species+=1;size=.105+r()*.17;}
-      else if(type<w+s){species+=2;size=.26+r()*.39;}
-      else if(type<w+s+k){species+=3;size=.082+r()*.148;}
-      // Larger accents have an expanded render-only buffer at the lip.
-      if(species>=1&&![[-.48,-.48],[.48,-.48],[-.48,.48],[.48,.48]].every(([dx,dz])=>clear(x+dx,z+dz))){
-        species-=Math.floor(species); size=h;
-      }
-    }
-    instances.push(x,groundHeight(x,z)-.009,z,size,seedValue,species);
+  const rootX=col*cell,rootZ=row*cell,instances=[],span=density;
+  for(let layer=0;layer<layers;layer++){
+   const r=rng(seed^Math.imul(layer,12850829));
+   const ox=layer===1?.37:layer===2?.69:0,oz=layer===1?.67:layer===2?.32:0;
+   for(let j=0;j<span;j++)for(let i=0;i<span;i++){
+     const x=rootX+(i+(.07+.86*r()+ox)%1)*cell/span;
+     const z=rootZ+(j+(.07+.86*r()+oz)%1)*cell/span;
+     const lie=lieAt(x,z);
+     const desert=lie==='desert';
+     if(lie!=='rough'&&lie!=='heavy'&&(!desert||layer>0))continue;
+     const clear=(q,v)=>{const l=lieAt(q,v);return desert?l==='desert':l==='rough'||l==='heavy';};
+     if(!clear(x-.24,z)||!clear(x+.24,z)||!clear(x,z-.24)||!clear(x,z+.24))continue;
+     const [wrack,drain]=roughPattern(x,z);
+     // Broad windrows overlap much smaller, irregular tussocks. A shorter
+     // undergrowth remains between the tall islands and changes colour in wet
+     // pockets; the landscape is not a uniform plantation of upright blades.
+     const drape=.55*Math.sin(x*1.28+z*.52)+.28*Math.sin(z*1.46-x*.72)+.17*Math.sin(x*2.7+z*.91);
+     const tuft=.64*wrack+.35*drain+drape*.44;
+     if(desert){
+       // Stones and occasional dry seedhead clusters, separated by bare
+       // sand. Stay comfortably clear of irrigated turf and bunker edges.
+       const patch=Math.max(0,tuft*.5+.26*Math.cos(z*.39-x*.18));
+       if(r()>.064+.17*patch||![[.63,0],[-.63,0],[0,.63],[0,-.63]].every(([dx,dz])=>clear(x+dx,z+dz)))continue;
+       const stone=r()>.17+.32*patch;
+       instances.push(x,groundHeight(x,z)-.009,z,stone?.075+r()*.14:.17+r()*.20,r(),(stone?3:2)+r()*.85);
+       continue;
+     }
+     const thick=tuft>(lie==='heavy'?-.37:-.13);
+     const density=thick?.92:Math.max(.39,.61+tuft*.25);
+     if(r()>density)continue;
+     const tall=thick&&r()>(lie==='heavy'?.27:.51);
+     const h=tall?
+        (.22+r()*(lie==='heavy'?.44:.26))*(.82+.29*Math.max(.1,tuft+.5)):
+        (.054+r()*(lie==='heavy'?.22:.14))*(.86+.25*Math.max(.1,tuft+.7));
+     const damp=drain>.18,straw=!damp&&(wrack>-.46||tall);
+     let species=damp?.02+.25*r():straw?.57+.42*r():.25+.32*r(),size=h;
+     const seedValue=r();
+     if(botany){
+       // A low-frequency mosaic places different ground cover in colonies,
+       // not a uniform mixture, with small gaps between the plants.
+       const m=.60*Math.sin(x*.76-z*.28)+.40*Math.sin(z*.82+x*.59);
+       const n=.68*Math.cos(x*.94+z*.51)+.32*Math.sin(x*.45-z*1.17);
+       const w=botany.herb*(.52+.63*Math.max(0,drain+m*.39));
+       const s=botany.seed*(.52+.57*Math.max(0,wrack+m*.65));
+       const k=botany.stone*(.36+.79*Math.max(0,n-drain*.28));
+       const type=r();
+       if(type<w){species+=1;size=.105+r()*.17;}
+       else if(type<w+s){species+=2;size=.26+r()*.39;}
+       else if(type<w+s+k){species+=3;size=.082+r()*.148;}
+       // Larger accents have an expanded render-only buffer at the lip.
+       if(species>=1&&![[-.48,-.48],[.48,-.48],[-.48,.48],[.48,.48]].every(([dx,dz])=>clear(x+dx,z+dz))){
+         species-=Math.floor(species); size=h;
+       }
+     }
+     instances.push(x,groundHeight(x,z)-.009,z,size,(layer?1:0)+Math.min(seedValue,.9999999),species);
+   }
   }
   return new Float32Array(instances);
 }

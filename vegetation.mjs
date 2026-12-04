@@ -107,6 +107,15 @@ export function understoryBeds(route,seed,region,allowed){
  return entries.slice(0,940);
 }
 
+// Keep existing plant beds plus two independently scattered layers. The
+// underlying footprint guard is identical for all three layers.
+export function denseUnderstoryBeds(route,seed,region,allowed){
+ const base=understoryBeds(route,seed,region,allowed);
+ if(region===1)return base; // Dry sand and desert retain their natural gaps.
+ return base.concat(understoryBeds(route,seed^5436971,region,allowed),
+   understoryBeds(route,seed^14387384,region,allowed));
+}
+
 // Two offset sails through the crown volume rather than intersecting
 // billboards. Each sail is twisted, swept and bent towards its own branch
 // tip; the atlas and depth pass still see the exact same silhouette.

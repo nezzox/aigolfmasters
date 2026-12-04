@@ -43,3 +43,16 @@ export function createGrassMotion(){
 export const coverDetail=distance=>1-grassSmooth(18,34,distance);
 export const coverAltitude=(above,survey)=>1-grassSmooth(survey?20:30,survey?27:42,above);
 export const coverBirth=age=>grassSmooth(0,.29,age);
+
+// Tile instances are stored with their original layer first. Supplemental
+// tufts have a tagged seed and can share one compact GPU buffer without
+// a second classification pass or a full scan on the drawing thread.
+export function baseGrassCount(instances){
+ let lo=0,hi=instances.length/6;
+ while(lo<hi){
+  const m=(lo+hi)>>1;
+  if(instances[m*6+4]<1)lo=m+1;
+  else hi=m;
+ }
+ return lo;
+}

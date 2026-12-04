@@ -14,7 +14,7 @@ self.addEventListener('message',async ({data:{epoch,course,hole,x,z,density,arid
   const key=course+':'+hole;
   if(cached!==key){selectHole(hole,course);cached=key;}
   const classify=arid?(x,z)=>decorationLie(surface(x,z),currentHole.mappedAt(x,z),true):surface;
-  const data=roughTile(x,z,classify,()=>0,density,courseBotany(course));
+  const data=roughTile(x,z,classify,()=>0,density,courseBotany(course),3);
   self.postMessage({epoch,x,z,data},[data.buffer]);
  }catch{
   if(epoch===latest)self.postMessage({epoch,error:true});
