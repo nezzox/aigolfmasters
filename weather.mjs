@@ -55,3 +55,18 @@ export function windOnHole(weather,bearing=0){
  const a=bearing*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
  return {...weather,side:weather.side*c-weather.tail*s,tail:weather.side*s+weather.tail*c};
 }
+
+// Sample the evolving atmosphere when a hole begins. A solo checkpoint can
+// preserve the original local vector, including the wetness and rain shown
+// before closing the page. Invalid or pre-snapshot saves use round time.
+export function weatherForHole(seed,elapsedMs,bearing,snapshot){
+ if(snapshot&&!Array.isArray(snapshot)&&
+    ['side','tail','gust'].every(key=>Number.isFinite(snapshot[key])&&Math.abs(snapshot[key])<=16)&&
+    ['rain','wet'].every(key=>Number.isFinite(snapshot[key])&&snapshot[key]>=0&&snapshot[key]<=1)){
+   const {side,tail,gust,rain,wet}=snapshot;return {side,tail,gust,rain,wet};
+ }
+ // Start at a deterministic point in the atmosphere, not before the
+ // first possible shower every round. A saved hole still wins above.
+ const offset=weatherRoll(seed,0,9)*850;
+ return windOnHole(weatherAt(seed,offset+Math.max(0,elapsedMs)/1000),bearing);
+}

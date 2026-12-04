@@ -5,7 +5,7 @@ import {gameplayCameraGuard,makeShotOccluders,shotProtectionTargets} from './sho
 import {lookAxes} from './course-camera.mjs';
 import {MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS,CUP_RADIUS} from './golf.mjs';
 import {drawRobot} from './robot3d.mjs?v=caddie1';
-import {ballSphere,STILL_BALL} from './ball3d.mjs';
+import {ballSphere,STILL_BALL,peerBallTint} from './ball3d.mjs';
 import {createAntialias} from './antialias.mjs';
 import {createRainOverlay} from './weather-visuals.mjs';
 import {makeResolutionController} from './render-resolution.mjs';
@@ -59,6 +59,7 @@ uniform vec4 golfBall;
 uniform vec4 golfBallShadow;
 uniform vec2 cupCentre;
 uniform vec4 golfBallRotation;
+uniform vec3 golfBallTint;
 uniform float wet, rain, elapsed, skyPass, robotShadowOn, legacyPath, plantAA;
 uniform int sandCount;
 uniform vec4 sandBeds[20];
@@ -581,7 +582,12 @@ void main(){
    if(dot(groundData.xyz,groundData.xyz)>.05)n=normalize(groundData.xyz);
    if(dot(n,view)<0.)n=-n;
    if(material==20){metal=.55;rough=.24;}
-   if(material==21){metal=.13;rough=.22;base=min(vec3(.94),base*1.25);}
+   if(material==21){
+     float dark=1.-smoothstep(.055,.38,max(c.r,max(c.g,c.b)));
+     metal=0.;rough=.62+.29*dark;
+     base=min(vec3(.94),base*1.1);
+     base+=vec3(.006,.007,.008)*dark; // low diffuse floor, no mirrored sky
+   }
    if(material==22){metal=.025;rough=.88;}
    if(material==23){metal=.72;rough=.32;}
    if(material==24){metal=.17;rough=.28;}
@@ -592,6 +598,7 @@ void main(){
    if(dot(n,view)<0.)n=-n;
    rough=.87;
  }else if(material==11){
+   base*=linearColor(golfBallTint);
    n=normalize(pos-golfBall.xyz);
    vec3 v=-golfBallRotation.xyz;
    vec3 paint=n+2.*cross(v,cross(v,n)+golfBallRotation.w*n);
@@ -614,8 +621,8 @@ void main(){
  float cloudShade=noise(pos.xz*.011+vec2(.73,.19)+elapsed*vec2(.004,.003));
  float clearPatch=lawn?mix(.76,1.19,smoothstep(.15,.79,cloudShade)):1.;
  float sunAmt=(1.-wet*.83)*clearPatch*(mix(.15,1.,shadow));
- vec3 F0=mix(vec3(.042),base,metal);
- vec3 F=F0+(1.-F0)*pow(1.-VoH,5.);
+ vec3 F0=mix(vec3(material==21?.022:.042),base,metal);
+ vec3 F=F0+(1.-F0)*pow(1.-VoH,5.)*(material==21?.30:1.);
  float a=rough*rough,a2=a*a;
  float spec=a2/(PI*pow(max(.002,NoH*NoH*(a2-1.)+1.),2.));
  float fres=max(.15,NoV+NoL);
@@ -937,7 +944,7 @@ export function view3d(canvas){
  const resolveEdges=createAntialias(gl,makeProgram),drawRain=createRainOverlay(gl,makeProgram);
  const plantAA=gl.getParameter(gl.SAMPLES)>1;
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','cupCentre','eye','rightDir','upDir','forwardDir','sun','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','golfBallTint','cupCentre','eye','rightDir','upDir','forwardDir','sun','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024);
@@ -1449,7 +1456,7 @@ export function view3d(canvas){
    sandTraces.reset();geometry.sandTrace.count=0;
    hole=next;resetRoughQueue();bakeStaticShadow=true;lastShadowRobot=null;
  }
- function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,rain=Math.max(0,(wet-.58)/.42),wind=0,windX=wind,windZ=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',swingAnimation,selectedClub,bagClubs,pickupProgress=null,hideBag=false,sandTrail=null,phase='plan',planningIdle=false,idleTime=0}){
+ function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,rain=Math.max(0,(wet-.58)/.42),wind=0,windX=wind,windZ=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',swingAnimation,selectedClub,bagClubs,pickupProgress=null,hideBag=false,sandTrail=null,peerBalls=[],phase='plan',planningIdle=false,idleTime=0}){
    const [w,h]=sceneResolution(canvas.clientWidth,canvas.clientHeight,devicePixelRatio,clock,phase);
    if(w<1||h<1)return;
    if(!fly&&ball&&robot){
@@ -1546,7 +1553,29 @@ export function view3d(canvas){
    drawCover({eye,wet,rain,motion,horizontal,half,r,u,k,vp,sm,rm,hasRobot:lastShadowRobot,renderedGround,ball:fly?null:ball,fly});
    if(plantAA)gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
    draw(geometry.water);draw(geometry.sea);
-   if(!fly){draw(geometry.robot);if(ball)draw(ballMesh);}
+   if(!fly){
+     draw(geometry.robot);
+     if(ball){gl.uniform3f(loc.golfBallTint,1,1,1);draw(ballMesh);}
+     const painted=[];
+     if(ball)painted.push([ball.x,ball.z]);
+     for(const {ball:[x,z],number} of peerBalls){
+       if(painted.some(([px,pz])=>Math.hypot(x-px,z-pz)<PHYSICAL_BALL_RADIUS*1.25))continue;
+       painted.push([x,z]);
+       const y=renderedGround(x,z),tone=peerBallTint(number);
+       gl.uniform4f(loc.golfBall,x,y+PHYSICAL_BALL_RADIUS,z,PHYSICAL_BALL_RADIUS);
+       gl.uniform4fv(loc.golfBallRotation,STILL_BALL);
+       gl.uniform3fv(loc.golfBallTint,tone);draw(ballMesh);
+       // Flight/green camera distances can make a regulation ball tiny.
+       // Give a peer a small grounded ring, without enlarging the ball.
+       if(Math.hypot(eye[0]-x,eye[2]-z)<45){
+         const ring=(r,k)=>{
+           const a=k*Math.PI/10,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
+           return [px,renderedGround(px,pz)+.010,pz];
+         };
+         for(let k=0;k<20;k++)quad(misc,tone,MAT.paint,ring(.085,k),ring(.106,k),ring(.106,k+1),ring(.085,k+1));
+       }
+     }
+   }
 
    upload(geometry.actors,misc);draw(geometry.actors);draw(geometry.flag);
    gl.frontFace(gl.CCW);

@@ -3,6 +3,7 @@ import {mountBuildUpdate} from './build-update.mjs';
 import {localMultiplayerPrizeTotal,multiplayerPrizePool,recordMultiplayerPrize} from './multiplayer-prizes.mjs';
 import {tee,pin,bounds,height,surface,currentHole,currentCourse,selectHole,holes,loadCourse,getCourse,OLD_COURSE_ID,COURSE_CATALOG} from './course.mjs';
 import {addressCamera,planningCamera,cinematicFrameDelta,ballChasePose} from './course-camera.mjs';
+import {startGameLoop} from './game-loop.mjs';
 import {greenPaletteRamp} from './green-relief.mjs';
 import {skillNames,validBuild,maxCarry,clubLieProfile,limitTarget,pathPoint,simulate,shotTimelineIndex,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
 import {view3d} from './view3d.mjs?v=bag2';
@@ -12,13 +13,13 @@ import {robotStudio} from './robot-studio.mjs';
 import {planner,cupMarkerPosition,panMapCentre,zoomMapCentre} from './planner.mjs?v=mapzoom1';
 import {SWING_IMPACT,SWING_SIDE,CLUB_PICKUP_MS,swingAnimation,bagCameraFocus,bagFacing,defaultRobotColors} from './robot3d.mjs?v=bag2';
 import {createGolfAudio,robotMotionCues} from './audio.mjs';
-import {ballRotationTrack,interpolatedBallRotation,STILL_BALL} from './ball3d.mjs';
+import {ballRotationTrack,interpolatedBallRotation,STILL_BALL,peerBallInk} from './ball3d.mjs';
 
 import {holeResult,roundTotal,scoreLabel,ROUND_OPTIONS,validCheckpoint} from './round.mjs';
-import {weatherAt,windRead,windOnHole} from './weather.mjs';
+import {weatherForHole,windRead} from './weather.mjs';
 import {playerNameSetup} from './player-name.mjs';
 import {playCareerIntro} from './career-intro.mjs';
-import {createMultiplayer,multiplayerEndpoint,multiplayerWaitingGolfer,multiplayerBallMarkers,joinPreviousGolfRoom,previousGolfPage,GOLF_MULTIPLAYER_API} from './multiplayer-client.mjs?v=purse1';
+import {createMultiplayer,multiplayerEndpoint,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,joinPreviousGolfRoom,previousGolfPage,GOLF_MULTIPLAYER_API} from './multiplayer-client.mjs?v=purse1';
 
 // The measured survey remains a local QA option until art and all holes
 // have been reviewed. Its save namespace cannot overwrite a main round.
@@ -48,8 +49,8 @@ const save=(key,value)=>{try{localStorage.setItem(savePrefix+key,JSON.stringify(
 let profile=read('player',null);
 if(profile&&(!validBuild(profile.skills??{})||!Array.isArray(profile.parts)||profile.parts.length!==4||profile.parts.some(x=>!Number.isInteger(x?.model)||x.model<0||x.model>49||!/^#[0-9a-f]{6}$/i.test(x.color))))profile=null;
 let parts,skills,from=[...tee],target=[...tee],aim=[...pin],strokes=0;
-let season=0,weatherStart=0,lastWeather=-Infinity,weather=weatherAt(0,0);
-const readWeather=now=>windOnHole(weatherAt(season,(now-weatherStart)/1000),currentHole.bearing);
+let season=0,weatherStart=0,weather=weatherForHole(0,0,currentHole.bearing);
+const elapsedWeatherTime=()=>Math.max(0,performance.now()-weatherStart);
 let phase='setup',phaseTime=performance.now(),shot,shotStart,render,snapshot=null,drag=null,lastFrame=0;
 let roundLength=18;
 let progressSave=read('career',null);
@@ -67,7 +68,7 @@ function checkpointFor(course){
 }
 let checkpoint=checkpointFor(soloCourse);
 let results=[],roundStarted=false,workshopOrigin='round',workshopStartsRound=false;
-let activeSwing=null,lastDistance=-1,viewMemory=null,waitingViewKey=null;
+let activeSwing=null,lastDistance=-1,viewMemory=null,waitingViewKey=null,offscreenSandTrails=[];
 let mpState=null,mpSelf=null,mpReplay=null,mpPlanKey='',mpBusy=false,mpOnline=false,mpJoining=false,mpSetup=null,mpError='',mpNetwork='';
 let mpResuming=false,mpSeenTurn=0,mpClockTick=-1,selectingCourse=false;
 const inMatch=()=>Boolean(mpState&&mpState.phase!=='lobby');
@@ -102,14 +103,16 @@ function saveCareer(round,bank=cash(),equipment=progressSave?.equipment,upgrades
  progressSave={...progressSave,bank,prizeBaseline:observedPrizeTotal,round,equipment,upgrades,rounds,introPlayed};save('career',progressSave);checkpoint=round;
 }
 function saveStroke(number=currentHole.number,ball=from,count=strokes,bank=cash()){
- saveCareer({courseId:soloCourseId,number,ball,count,results,length:roundLength,season,elapsed:Math.max(0,performance.now()-weatherStart)},bank);
+ // A scorecard can point to the next hole before it has begun. Never
+ // save the last hole's wind vector on that next tee.
+ const snapshot=number===currentHole.number?{weather}:{};
+ saveCareer({courseId:soloCourseId,number,ball,count,results,length:roundLength,season,elapsed:elapsedWeatherTime(),...snapshot},bank);
 }
 function resumeRound(){
  const saved=checkpoint;
  roundStarted=true;roundLength=saved.length;results=saved.results;season=saved.season;
- weatherStart=performance.now()-saved.elapsed;lastWeather=weatherStart;
- wakeAudio();startHole(saved.number,false);
- from=[...saved.ball];strokes=saved.count;target=from.slice();
+ weatherStart=performance.now()-saved.elapsed;
+ audio.unlock();startHole(saved.number,saved);
  if(strokes)ready(performance.now());
 }
 function drawHoleCard(){
@@ -450,7 +453,7 @@ function updateMap(){
   key.hidden=otherBalls.length===0;
   key.replaceChildren(...otherBalls.map(({number,name})=>{
    const player=document.createElement('span'),badge=document.createElement('b');
-   badge.textContent=number;player.append(badge,document.createTextNode(name));player.title=name;
+   badge.textContent=number;badge.style.outline='1px solid '+peerBallInk(number);player.append(badge,document.createTextNode(name));player.title=name;
    return player;
   }));
  }
@@ -508,19 +511,21 @@ function startFly(){
  ui['scene-detail'].textContent=courseLabel()+' · Hole '+currentHole.number+' of '+roundLength+' · Par '+currentHole.par;
  enter('fly');
 }
-function startHole(number,persist=true){
+function startHole(number,saved=null){
+ offscreenSandTrails=[];
  if(number!==currentHole.number||currentCourse.id!==soloCourseId){selectHole(number,soloCourseId);render?.setCourse();}
- weather=readWeather(performance.now());audio.weather(weather);
- from=[...tee];strokes=0;shot=null;activeSwing=null;snapshot=null;
+ weather=weatherForHole(season,saved?.elapsed??elapsedWeatherTime(),currentHole.bearing,saved?.weather);
+ audio.weather(weather);
+ from=[...(saved?.ball??tee)];strokes=saved?.count??0;shot=null;activeSwing=null;snapshot=null;
  target=from.slice();
  zoomIndex=fitZoom;zoomCentre=null;ui.club.value=0;ui.curve.value=0;ui.spin.value=0;ui.pace.value=100;
- if(persist)saveStroke();
+ saveStroke();
  drawHoleCard();drawRoundScore();startFly();
 }
 function startRound(){
  results=[];roundStarted=true;season=crypto.getRandomValues(new Uint32Array(1))[0];
- weatherStart=performance.now();lastWeather=weatherStart;weather=weatherAt(season,0);
- wakeAudio();startHole(1);
+ weatherStart=performance.now();
+ audio.unlock();startHole(1);
 }
 const careerBusy=()=>mp.connected||mpState||mpBusy||mpJoining||mpResuming||startingCareer;
 async function startSoloRound(){
@@ -726,6 +731,7 @@ function applyPlanning(t=performance.now()){
  ui['scene-detail'].textContent=mpSelf.name+' · Lock in when you are ready.';
 }
 function switchMultiplayerHole(number){
+ offscreenSandTrails=[];
  const id=multiplayerCourseId();
  if(currentHole.number!==number||currentCourse.id!==id){selectHole(number,id);render?.setCourse();}
  from=mpSelf.ball.slice();strokes=mpSelf.strokes;
@@ -733,21 +739,20 @@ function switchMultiplayerHole(number){
  zoomIndex=fitZoom;zoomCentre=null;viewMemory=null;
  drawHoleCard();
 }
-function watchNext(){
+function watchNext(t=performance.now(),silent=document.hidden){
  if(!mpReplay||mpReplay.turn!==mpState?.turn||mpState.phase!=='replay')return;
  mpReplay.at=Infinity;
  const r=mpReplay.queue[mpReplay.index++];
  if(!r){
   mpReplay.player=null;mpReplay.current=null;from=mpSelf.ball.slice();target=from.slice();strokes=mpSelf.strokes;
-  multiplayerWait('Replay complete','Waiting for everyone to finish watching.');
+  multiplayerWait('Replay complete','Waiting for everyone to finish watching.',t);
   acknowledgeReplay();return;
  }
  const p=mpState.players.find(p=>p.id===r.playerId);
  const selected=p&&clubById(r.clubId);
- if(!selected||p.bag?.[r.club]!==r.clubId){mpReplay.at=performance.now();return;}
- mpReplay.player=p;mpReplay.current=r;from=r.from.slice();target=r.target.slice();weather=r.weather;
- audio.weather(weather);
- beginSwing({from,target,club:selected,curve:r.curve,spin:r.spin,pace:r.pace,skills:p.skills,weather,seed:r.seed},'Watching '+p.name);
+ if(!selected||p.bag?.[r.club]!==r.clubId){mpReplay.at=t;return;}
+ mpReplay.player=p;mpReplay.current=r;from=r.from.slice();target=r.target.slice();
+ beginSwing({from,target,club:selected,curve:r.curve,spin:r.spin,pace:r.pace,skills:p.skills,weather:r.weather??weather,seed:r.seed},'Watching '+p.name,t,silent);
 }
 function acknowledgeReplay(){
  if(!mpReplay||mpReplay.sent||mpSelf.ready||mpSelf.active===false)return;
@@ -799,7 +804,7 @@ function syncMultiplayer(state,id){
  if(state.phase==='lobby'){if(!ui['main-menu'].open)showMenu('panel-multiplayer');drawMultiplayer();return;}
  roundStarted=false;roundLength=state.length;
  const holeChanged=!wasMatch||currentHole.number!==state.hole||currentCourse.id!==multiplayerCourseId();
- if(state.weather){weather=state.weather;audio.weather(weather);}
+ if(holeChanged&&state.weather){weather=state.weather;audio.weather(weather);}
  if(holeChanged){switchMultiplayerHole(state.hole);startFly();}
  const score=totalMP(mpSelf);
  ui['round-score'].textContent=score.strokes?scoreLabel(score.strokes-score.par):'—';
@@ -831,16 +836,16 @@ function ready(t){
  ui['scene-title'].textContent='Plan your shot';
  ui['scene-detail'].textContent=club().loft?'Click the map to aim. Drag the line to shape the shot.':'Read the green, then choose a line and pace.';
 }
-function beginSwing(spec,label){
+function beginSwing(spec,label,t=performance.now(),silent=false){
  aim=spec.target.slice();shotStart=spec.from.slice();
  shot=simulate({...spec,liePenalty:newLieRules()});
  const type=spec.club.loft?'full':'putt';
- wakeAudio();
- enter('swing');
+ if(!silent)wakeAudio();
+ enter('swing',t);
  const pickupDuration=surface(...spec.from)==='green'?0:CLUB_PICKUP_MS;
  activeSwing={type,club:spec.club.name,selectedClub:spec.club,animation:swingAnimation(spec),pickupStart:phaseTime,pickupDuration,
    duration:type==='putt'?1500:2450,start:phaseTime+pickupDuration,whoosh:false,servoPickup:-.01,servoSwing:-.01,
-   nextEvent:0,rotation:ballRotationTrack(shot.frames,spec.spin,PHYSICAL_BALL_RADIUS),heading:null,playbackTime:phaseTime,playbackClock:{}};
+   nextEvent:0,spin:spec.spin,rotation:null,heading:null,playbackTime:phaseTime,playbackClock:{}};
  lastDistance=-1;
  ui['scene-title'].textContent=label;
  ui['scene-detail'].textContent=(pickupDuration?'Selecting ':'')+(spec.club.label??spec.club.name)+(pickupDuration?'':' · Executing planned shot');
@@ -915,8 +920,16 @@ const smooth=t=>{t=cl(t,0,1);return t*t*(3-2*t);};
 const mix3=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const grounded=p=>p==='roll'||p==='contact'||p==='rest';
 let lastCameraTime;
-function update(now){
- if(startingCareer){requestAnimationFrame(update);return;}
+function shotEvents(track,events,index,audible){
+ while(track.nextEvent<events.length&&events[track.nextEvent].frame<=index){
+   const event=events[track.nextEvent++];
+   if(!audible)continue;
+   if(event.kind==='cup'||event.kind==='water'||event.kind==='tree')audio.impact(event.kind,event.speed);
+   else if(event.kind==='impact'&&(event.speed??0)>.7)audio.impact(event.surface,event.speed);
+ }
+}
+function update(now,{hidden,catchUp,staleCues}){
+ if(startingCareer)return;
  const clock=Math.floor(Date.now()/1000);
  if(inMatch()&&clock!==mpClockTick){
   mpClockTick=clock;
@@ -926,53 +939,75 @@ function update(now){
  }
  const cameraDt=cl(now-(lastCameraTime??now-16.67),1,68);
  lastCameraTime=now;
- if(roundStarted&&!inMatch()&&now-lastWeather>=750){
-  lastWeather=now;weather=readWeather(now);
-  audio.weather(weather);
-  if(phase==='plan')adjust(target,false);
-  else if(phase==='fly'||phase==='swing'||phase==='flight')rangeUpdate();
- }
  if(phase==='fly'){
-  flyoverElapsed+=cinematicFrameDelta(flyoverClock,now);
+  if(catchUp){
+   flyoverElapsed=Math.max(flyoverElapsed,now-phaseTime);
+   flyoverClock={previous:now};
+  }else flyoverElapsed+=cinematicFrameDelta(flyoverClock,now);
   // Briefly dim the scene before cutting from the green back to the
   // player's lie. Don't interpolate the camera all the way to the tee.
   const remaining=flyoverDuration-flyoverElapsed;
   if(remaining<=230)flyoverShade.style.opacity=String(.72*smooth(1-remaining/230));
   if(remaining<=0)ready(now);
  }
- if(phase==='waiting'&&mpReplay?.at<=now)watchNext();
  let progress=0,pickupProgress=null,swingClub=club().loft?'full':'putt',playbackTime=now,sandTrail=null;
- if(activeSwing&&(phase==='swing'||phase==='flight')){
-  // Advance presentation only. The authoritative shot samples and result
-  // are unchanged, and the same playback clock drives club, ball and audio.
-  playbackTime=activeSwing.playbackTime+=cinematicFrameDelta(activeSwing.playbackClock,now);
-  if(phase==='swing'&&playbackTime<activeSwing.start&&activeSwing.pickupDuration){
-   pickupProgress=cl((playbackTime-activeSwing.pickupStart)/activeSwing.pickupDuration,0,1);
+ // Timers can arrive late when the browser throttles background tabs.
+ // Consume each completed replay at its own end time so multiple golfers
+ // do not each have to wait out another entire animation on this tick.
+ for(let i=0;i<8;i++){
+  if(phase==='waiting'&&mpReplay?.at<=now)watchNext(catchUp?mpReplay.at:now,staleCues);
+  if(!activeSwing||!['swing','flight'].includes(phase)){
+   if(catchUp&&phase==='waiting'&&mpReplay?.at<=now)continue;
+   break;
+  }
+  const swing=activeSwing;
+  progress=0;pickupProgress=null;
+  if(catchUp){
+   playbackTime=swing.playbackTime=Math.max(swing.playbackTime,now);
+   swing.playbackClock={previous:now};
+  }else playbackTime=swing.playbackTime+=cinematicFrameDelta(swing.playbackClock,now);
+  if(phase==='swing'&&playbackTime<swing.start&&swing.pickupDuration){
+   pickupProgress=cl((playbackTime-swing.pickupStart)/swing.pickupDuration,0,1);
   }else if(phase==='swing'&&ui['scene-detail'].textContent.startsWith('Selecting ')){
-   ui['scene-detail'].textContent=(activeSwing.selectedClub.label??activeSwing.club)+' · Executing planned shot';
+   ui['scene-detail'].textContent=(swing.selectedClub.label??swing.club)+' · Executing planned shot';
   }
-  progress=cl((playbackTime-activeSwing.start)/activeSwing.duration,0,1);
-  swingClub=activeSwing.type;
+  progress=cl((playbackTime-swing.start)/swing.duration,0,1);
+  swingClub=swing.type;
   if(pickupProgress!==null){
-   for(const cue of robotMotionCues('pickup',activeSwing.servoPickup,pickupProgress))audio.robotMotion(cue);
-   activeSwing.servoPickup=pickupProgress;
+   if(!staleCues)for(const cue of robotMotionCues('pickup',swing.servoPickup,pickupProgress))audio.robotMotion(cue);
+   swing.servoPickup=pickupProgress;
   }else{
-   for(const cue of robotMotionCues(swingClub,activeSwing.servoSwing,progress))audio.robotMotion(cue);
-   activeSwing.servoSwing=progress;
+   if(!staleCues)for(const cue of robotMotionCues(swingClub,swing.servoSwing,progress))audio.robotMotion(cue);
+   swing.servoSwing=progress;
   }
-  if(swingClub==='full'&&!activeSwing.whoosh&&progress>=SWING_IMPACT-.065){
-   activeSwing.whoosh=true;audio.cue('whoosh');
+  if(swingClub==='full'&&!swing.whoosh&&progress>=SWING_IMPACT-.065){
+   swing.whoosh=true;if(!staleCues)audio.cue('whoosh');
   }
   if(phase==='swing'&&progress>=SWING_IMPACT){
    // The strike and ball movement share the same impact clock as the robot rig.
-   enter('flight',activeSwing.start+SWING_IMPACT*activeSwing.duration);
-   audio.shot(swingClub);
+   enter('flight',swing.start+SWING_IMPACT*swing.duration);
+   if(!staleCues)audio.shot(swingClub);
   }
-  if(phase==='flight'&&(playbackTime-phaseTime)/1000*MOTION_FPS>(shot.frames.at(-1)?.time??shot.frames.length-1)+26){
-   sandTrail={frames:shot.frames,index:shot.frames.length-1};
-   finish(now);
-  }
+  const ends=phaseTime+((shot.frames.at(-1)?.time??shot.frames.length-1)+26)/MOTION_FPS*1000;
+  if(phase!=='flight'||playbackTime<ends)break;
+  const trail={frames:shot.frames,index:shot.frames.length-1,courseId:currentCourse.id,hole:currentHole.number};
+  if(hidden||catchUp){
+   offscreenSandTrails.push(trail);
+   if(offscreenSandTrails.length>12)offscreenSandTrails.shift();
+  }else sandTrail=trail;
+  finish(catchUp?ends:now);
+  if(!catchUp||phase!=='waiting'||!(mpReplay?.at<=now))break;
  }
+ let frameIndex=0,flightElapsed=0;
+ if(phase==='flight'){
+  flightElapsed=Math.max(0,(playbackTime-phaseTime)/1000*MOTION_FPS);
+  frameIndex=shotTimelineIndex(shot.frames,flightElapsed);
+  shotEvents(activeSwing,shot.events??[],Math.floor(frameIndex),!staleCues);
+ }
+ // Offscreen ticks still settle shots, save progress and acknowledge the
+ // shared replay. No scene geometry/GL or camera work while truly hidden.
+ if(hidden){lastCameraTime=undefined;viewMemory=null;return;}
+ while(offscreenSandTrails.length&&(offscreenSandTrails[0].courseId!==currentCourse.id||offscreenSandTrails[0].hole!==currentHole.number))offscreenSandTrails.shift();
  // Only the waiting view changes. Keep local from, target and strokes
  // intact, and let the existing shared replay take over for the shot.
  const waitingGolfer=phase==='waiting'&&!mpReplay?.current?multiplayerWaitingGolfer(mpState,mpSelf):null;
@@ -1002,13 +1037,13 @@ function update(now){
  let b={x:robot[0],z:robot[1],y:height(...robot)+MOTION_BALL_RADIUS},rotation=STILL_BALL,fly=false;
  if(waitingClub)swingClub=waitingClub.loft?'full':'putt';
  if(phase==='flight'){
-  const elapsed=Math.max(0,(playbackTime-phaseTime)/1000*MOTION_FPS);
-  const f=shotTimelineIndex(shot.frames,elapsed);
+  const elapsed=flightElapsed,f=frameIndex;
   const i=Math.min(shot.frames.length-1,Math.floor(f)),next=shot.frames[Math.min(i+1,shot.frames.length-1)],first=shot.frames[i],k=cl(f-i,0,1);
   sandTrail={frames:shot.frames,index:i};
   b={x:first.x+(next.x-first.x)*k,y:first.y+(next.y-first.y)*k,z:first.z+(next.z-first.z)*k};
   if(grounded(first.phase)&&grounded(next.phase))b.y=height(b.x,b.z)+MOTION_BALL_RADIUS;
   robot=shotStart;a=aim;
+  activeSwing.rotation??=ballRotationTrack(shot.frames,activeSwing.spin,PHYSICAL_BALL_RADIUS);
   rotation=interpolatedBallRotation(activeSwing.rotation,i,k);
   const side=addressCamera(robot,a,shot.frames[0].y,progress,innerWidth<=700,SWING_SIDE);
   const isPutt=swingClub==='putt',remaining=shot.frames.length-i;
@@ -1021,12 +1056,6 @@ function update(now){
   const handover=smooth((sinceImpact-(isPutt?25:55))/(isPutt?295:450));
   eye=mix3(side.eye,chase.eye,handover);look=mix3(side.look,chase.look,pan);
 
-  const events=shot.events??[];
-  while(activeSwing.nextEvent<events.length&&events[activeSwing.nextEvent].frame<=i){
-   const event=events[activeSwing.nextEvent++];
-   if(event.kind==='cup'||event.kind==='water'||event.kind==='tree')audio.impact(event.kind,event.speed);
-   else if(event.kind==='impact'&&(event.speed??0)>.7)audio.impact(event.surface,event.speed);
-  }
   const moved=Math.floor(distance(shotStart,[b.x,b.z])/5)*5;
   if(moved!==lastDistance||remaining===1){
    lastDistance=moved;
@@ -1058,16 +1087,17 @@ function update(now){
  }
  viewMemory={eye,look};
  const holedAtRest=phase==='finished'&&!inMatch()&&shot?.result==='holed'||phase==='waiting'&&!waitingGolfer&&(mpReplay?.current?mpReplay.current.result==='holed':mpSelf?.holeReason==='holed');
- if(render&&(sandTrail||phase==='fly'||phase==='flight'||phase==='swing'||now-lastFrame>=40)){
+ if(render&&(offscreenSandTrails.length||sandTrail||phase==='fly'||phase==='flight'||phase==='swing'||now-lastFrame>=40)){
    const strikeAge=phase==='flight'?(playbackTime-phaseTime)/1000:0;
    const turfStrike=phase==='flight'&&swingClub==='full'&&strikeAge>=0&&strikeAge<.55&&
      activeSwing.club!=='Driver'&&surface(...shotStart)!=='tee'?{from:shotStart,aim,age:strikeAge}:null;
    const swingActive=phase==='swing'||phase==='flight';
-   render({pickupProgress,sandTrail,planningIdle:phase==='plan',idleTime:Math.max(0,(now-phaseTime)/1000),hideBag:!fly&&surface(...robot)==='green',swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:waitingClub??club(),bagClubs:waitingBag??(inMatch()?playerBag(renderedGolfer):soloBag),turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
+   const shownShots=mpReplay?.current?Math.max(0,mpReplay.index-1):mpReplay?.index??(mpSelf?.ready?Infinity:0);
+   const peerBalls=fly?[]:multiplayerSceneBalls(mpState,renderedGolfer?.id,shownShots);
+   render({pickupProgress,sandTrail:offscreenSandTrails.shift()??sandTrail,peerBalls,planningIdle:phase==='plan',idleTime:Math.max(0,(now-phaseTime)/1000),hideBag:!fly&&surface(...robot)==='green',swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:waitingClub??club(),bagClubs:waitingBag??(inMatch()?playerBag(renderedGolfer):soloBag),turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
      wet:weather.wet,rain:weather.rain,wind:weather.side,windX:weather.side,windZ:weather.tail,clock:now,parts:renderedGolfer?.parts??profile?.parts??defaultParts,fly});
    lastFrame=now;
  }
- requestAnimationFrame(update);
 }
 function inputMap(e){return plan.inverse(plan.screen(e));}
 ui.map.addEventListener('contextmenu',e=>{if(phase==='plan')e.preventDefault();});
@@ -1294,7 +1324,7 @@ document.addEventListener('fullscreenchange',()=>ui.fullscreen.setAttribute('ari
 $('menu-player-value').textContent=playerName.getName()??'Set your name';
 drawHoleCard();drawRoundScore();enter('setup');showMenu();
 if(playerName.requireName()&&(!surveyRequest||draftMulti)){mpResuming=mp.resume();if(mpResuming)showMenu('panel-multiplayer');}
-requestAnimationFrame(update);
+startGameLoop(update);
 
 mountBuildUpdate({
  button:$('update-game'),status:$('update-status'),menuButton:$('menu-update'),menuStatus:$('menu-update-status'),current:document.querySelector('meta[name=agm-build]')?.content,

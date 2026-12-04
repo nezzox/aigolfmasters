@@ -1,3 +1,4 @@
+import {peerBallInk} from './ball3d.mjs';
 import {surface,height,burnZ,tee,pin,bounds,currentHole,OLD_COURSE_ID} from './course.mjs';
 import {dykeBunkers,dryStoneEdge} from './hole-two.mjs';
 import {pathPoint} from './golf.mjs';
@@ -69,19 +70,19 @@ export function playerBallBadges(players,project,w,h,reserved=[]){
 function drawPlayerBadges(ctx,markers){
  ctx.save();
  for(const {number,anchor,badge,off,angle} of markers){
-  const [x,y]=badge;
+  const [x,y]=badge,ink=peerBallInk(number);
   if(Math.hypot(x-anchor[0],y-anchor[1])>2){
-   ctx.strokeStyle=instrument.peerLine;ctx.lineWidth=1.35;
+   ctx.strokeStyle=ink;ctx.lineWidth=1.35;
    ctx.beginPath();ctx.moveTo(...anchor);ctx.lineTo(x,y);ctx.stroke();
    if(!off){ctx.fillStyle=instrument.peer;ctx.beginPath();ctx.arc(...anchor,2.1,0,Math.PI*2);ctx.fill();}
   }
   if(off){
    ctx.save();ctx.translate(x,y);ctx.rotate(angle);
    ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(3,-4.5);ctx.lineTo(3,4.5);ctx.closePath();
-   ctx.fillStyle=instrument.peer;ctx.fill();ctx.strokeStyle='#fff9e8';ctx.lineWidth=1;ctx.stroke();ctx.restore();
+   ctx.fillStyle=instrument.peer;ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=1;ctx.stroke();ctx.restore();
   }
   ctx.beginPath();ctx.arc(x,y,7.5,0,Math.PI*2);ctx.fillStyle=instrument.peer;ctx.fill();
-  ctx.strokeStyle='#fff9e8';ctx.lineWidth=1.4;ctx.stroke();
+  ctx.strokeStyle=ink;ctx.lineWidth=1.4;ctx.stroke();
   ctx.fillStyle=instrument.light;ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.fillText(number,x,y+.4);
  }

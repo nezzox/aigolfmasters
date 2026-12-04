@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMultiplayer,multiplayerWaitingGolfer,multiplayerBallMarkers,hasPreviousGolfSeat,joinPreviousGolfRoom,PREVIOUS_SESSION_KEY,V4_SESSION_KEY,V5_SESSION_KEY,V6_SESSION_KEY,previousGolfPage,SESSION_KEY} from '../multiplayer-client.mjs';
+import {createMultiplayer,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,hasPreviousGolfSeat,joinPreviousGolfRoom,PREVIOUS_SESSION_KEY,V4_SESSION_KEY,V5_SESSION_KEY,V6_SESSION_KEY,V7_SESSION_KEY,previousGolfPage,SESSION_KEY} from '../multiplayer-client.mjs';
 
 const base='https://test.invalid/new',legacyBase='https://test.invalid/old';
 const state={players:[],revision:1},seat={code:'QATEST',token:'example-token',playerId:'player',state};
@@ -99,11 +99,12 @@ test('a live prior room retains its old seat and join by code selects the compat
  }),true);
  assert.equal(hasPreviousGolfSeat(store),true);
  assert.deepEqual(JSON.parse(saved.get(PREVIOUS_SESSION_KEY)),{code:seat.code,token:seat.token,playerId:seat.playerId,legacy:true});
- assert(calls[0][0].endsWith('/ai-golf-v6/api/join'));
- assert(calls[1][0].endsWith('/ai-golf-v5/api/join'));
- assert(calls[2][0].endsWith('/ai-golf-v4/api/join'));
- assert(calls[3][0].endsWith('/ai-golf-v3/api/join'));
- assert(calls[4][0].endsWith('/ai-golf-v2/api/join'));
+ assert(calls[0][0].endsWith('/ai-golf-v7/api/join'));
+ assert(calls[1][0].endsWith('/ai-golf-v6/api/join'));
+ assert(calls[2][0].endsWith('/ai-golf-v5/api/join'));
+ assert(calls[3][0].endsWith('/ai-golf-v4/api/join'));
+ assert(calls[4][0].endsWith('/ai-golf-v3/api/join'));
+ assert(calls[5][0].endsWith('/ai-golf-v2/api/join'));
  assert.equal(previousGolfPage(store),'./compat-v3.html');
 });
 
@@ -130,9 +131,37 @@ test('current v5 sessions resume on the archived prize-aware client',async()=>{
 test('current v6 sessions resume on the archived client with the flag update',async()=>{
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  assert(await joinPreviousGolfRoom('QATEST',{name:'Next'},storage,async(url)=>{
-  assert(url.endsWith('/ai-golf-v6/api/join'));return json(seat);
+  return url.endsWith('/ai-golf-v6/api/join')?json(seat):json({errorCode:'room_not_found'},404);
  }));
  assert.equal(previousGolfPage(storage),'./compat-v6.html');
  assert(saved.has(V6_SESSION_KEY));
+ assert(!saved.has(SESSION_KEY));
+});
+
+
+test('3D peer balls stay at their public lies and do not jump ahead in the replay',()=>{
+ const players=[
+  {id:'me',ball:[1,5],active:true},{id:'next',ball:[2,6],active:true},
+  {id:'drain',ball:[0,10],active:true,done:true},{id:'left',ball:[1,1],active:false}
+ ];
+ assert.deepEqual(multiplayerSceneBalls({phase:'planning',players},'me'),[{ball:[2,6],number:2}]);
+ const state={phase:'replay',players,shots:[
+  {playerId:'me',from:[1,2],end:[1,5]},
+  {playerId:'next',from:[2,3],end:[2,6]},
+  {playerId:'drain',from:[3,7],end:[0,10],result:'holed'},
+ ]};
+ assert.deepEqual(multiplayerSceneBalls(state,'me',0),[{ball:[2,3],number:2},{ball:[3,7],number:3}]);
+ assert.deepEqual(multiplayerSceneBalls(state,'drain',2),[{ball:[1,5],number:1},{ball:[2,6],number:2}]);
+ assert.deepEqual(multiplayerSceneBalls(state,'me',Infinity),[{ball:[2,6],number:2}]);
+ assert.deepEqual(multiplayerSceneBalls({...state,phase:'finished'},'me'),[]);
+});
+
+test('current v7 sessions keep their compatible stroke-order client',async()=>{
+ const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
+ assert(await joinPreviousGolfRoom('QATEST',{name:'Next'},storage,async(url)=>{
+  assert(url.endsWith('/ai-golf-v7/api/join'));return json(seat);
+ }));
+ assert.equal(previousGolfPage(storage),'./compat-v7.html');
+ assert(saved.has(V7_SESSION_KEY));
  assert(!saved.has(SESSION_KEY));
 });

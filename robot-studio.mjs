@@ -30,14 +30,16 @@ void main(){
  vec3 rimLight=normalize(rightDir*.93-eyeDir*.68+upDir*.42);
  float lambert=max(.0,dot(N,key)), rim=max(0.,dot(N,rimLight));
  float fresnel=pow(1.-clamp(dot(N,eyeDir),0.,1.),3.);
- float sharp=surfaceType==0?105.:surfaceType==1?57.:surfaceType==2?13.:62.;
+ float sharp=surfaceType==0?105.:surfaceType==1?17.:surfaceType==2?13.:62.;
  float spec=pow(max(0.,dot(N,normalize(key+eyeDir))),sharp);
  float soft=pow(max(0.,dot(N,normalize(rimLight+eyeDir))),11.);
  vec3 reflected=reflect(-eyeDir,N);
  float strip=smoothstep(.35,.68,dot(reflected,key))*
    exp(-17.*pow(dot(reflected,normalize(rightDir*.89+eyeDir*.30))+.34,2.));
- float sheen=surfaceType==2?.09:surfaceType==1?.40:.70;
+ float dark=1.-smoothstep(.055,.38,max(c.r,max(c.g,c.b)));
+ float sheen=surfaceType==2?.09:surfaceType==1?mix(.13,.027,dark):.70;
  vec3 base=pow(clamp(c,0.,1.),vec3(2.2));
+ if(surfaceType==1)base+=vec3(.006,.007,.008)*dark;
  vec3 lit=base*(vec3(.27,.32,.37)+vec3(1.34,1.26,1.18)*lambert+vec3(.18,.30,.42)*rim);
  lit+=sheen*(vec3(1.,.92,.81)*(.68*spec+.34*strip)+vec3(.40,.63,.89)*(.17*soft+.115*fresnel));
  if(surfaceType==4)lit+=base*.65;

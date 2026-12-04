@@ -1,4 +1,5 @@
-export const SESSION_KEY='agm.multiplayer.v7';
+export const SESSION_KEY='agm.multiplayer.v8';
+export const V7_SESSION_KEY='agm.multiplayer.v7';
 export const V6_SESSION_KEY='agm.multiplayer.v6';
 export const V5_SESSION_KEY='agm.multiplayer.v5';
 export const V4_SESSION_KEY='agm.multiplayer.v4';
@@ -8,7 +9,8 @@ const PREVIOUS_API='https://85.121.124.60/ai-golf-v3';
 const V4_API='https://85.121.124.60/ai-golf-v4';
 const V5_API='https://85.121.124.60/ai-golf-v5';
 const V6_API='https://85.121.124.60/ai-golf-v6';
-export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v7';
+const V7_API='https://85.121.124.60/ai-golf-v7';
+export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v8';
 const protocol='2';
 
 export function multiplayerEndpoint(location){
@@ -34,6 +36,24 @@ export function multiplayerBallMarkers(state,self){
   ?[]:[{number:index+1,name:p.name,ball:p.ball}]);
 }
 
+// The server already knows the end of every stroke in a replay batch.
+// Show the unplayed shots at their old lies until their animation runs.
+export function multiplayerSceneBalls(state,primaryId,played=0){
+ if(!['planning','replay'].includes(state?.phase))return [];
+ const replay=state.phase==='replay'?state.shots??[]:[];
+ const shown=[];
+ for(const [index,p] of state.players.entries()){
+   if(p.id===primaryId||p.active===false)continue;
+   const pending=replay.findIndex(s=>s.playerId===p.id);
+   const beforeReplay=pending>=played&&pending>=0;
+   if(p.done&&!beforeReplay)continue;
+   const ball=beforeReplay?replay[pending].from:p.ball;
+   if(!Array.isArray(ball)||ball.length!==2||!ball.every(Number.isFinite))continue;
+   shown.push({ball,number:index+1});
+ }
+ return shown;
+}
+
 export function hasGolfSeat(storage,key){
  try{
    const seat=JSON.parse(storage?.getItem(key));
@@ -43,6 +63,7 @@ export function hasGolfSeat(storage,key){
 
 export const hasPreviousGolfSeat=storage=>hasGolfSeat(storage,PREVIOUS_SESSION_KEY);
 export function previousGolfPage(storage){
+ if(hasGolfSeat(storage,V7_SESSION_KEY))return './compat-v7.html';
  if(hasGolfSeat(storage,V6_SESSION_KEY))return './compat-v6.html';
  if(hasGolfSeat(storage,V5_SESSION_KEY))return './compat-v5.html';
  if(hasGolfSeat(storage,V4_SESSION_KEY))return './compat-v4.html';
@@ -54,7 +75,7 @@ export function previousGolfPage(storage){
 // the accepted old seat to the archived client instead of replaying it here.
 export async function joinPreviousGolfRoom(code,player,storage,fetcher=globalThis.fetch){
  if(!storage)return false;
- for(const [base,legacy,key] of [[V6_API,false,V6_SESSION_KEY],[V5_API,false,V5_SESSION_KEY],[V4_API,false,V4_SESSION_KEY],[PREVIOUS_API,false,PREVIOUS_SESSION_KEY],[LEGACY_API,true,PREVIOUS_SESSION_KEY]]){
+ for(const [base,legacy,key] of [[V7_API,false,V7_SESSION_KEY],[V6_API,false,V6_SESSION_KEY],[V5_API,false,V5_SESSION_KEY],[V4_API,false,V4_SESSION_KEY],[PREVIOUS_API,false,PREVIOUS_SESSION_KEY],[LEGACY_API,true,PREVIOUS_SESSION_KEY]]){
   const res=await fetcher(base+'/api/join',{
    method:'POST',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(6500),
    headers:{'Content-Type':'application/json'},body:JSON.stringify({code,player,supportsCourses:true})

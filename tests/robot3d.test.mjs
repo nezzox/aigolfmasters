@@ -1,7 +1,7 @@
 import {bagSlots,starterClubs,shopClubs} from '../equipment.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {robotPose,drawRobot,SWING_IMPACT} from '../robot3d.mjs';
+import {robotPose,drawRobot,robotShoe,SWING_IMPACT} from '../robot3d.mjs';
 import {fixedRobotModels,faceNames,robotFaceModel,screenFace} from '../robot-face.mjs';
 import {height} from '../course.mjs';
 
@@ -304,7 +304,7 @@ test('both putting elbows flex forward throughout the stroke without changing wr
  }
 });
 
-test('the right elbow stays below its shoulder throughout shots with different shaft lengths',()=>{
+test('the lead-left elbow stays below its shoulder throughout shots with different shaft lengths',()=>{
  for(const swingAnimation of ['full','draw','hook','fade','slice','pitch','chip','lob','bunker','punch']){
   for(const slot of ['driver','wood-3','iron-7','wedge-pw','wedge-sw']){
    const selectedClub=starterClubs.find(c=>c.slot===slot);
@@ -312,8 +312,8 @@ test('the right elbow stays below its shoulder throughout shots with different s
    if(['pitch','lob'].includes(swingAnimation)&&selectedClub.loft<24)continue;
    for(let i=0;i<=300;i++){
     const t=i/300,p=robotPose({...scene,swingAnimation,selectedClub,swingProgress:t});
-    const right=p.arms[0];
-    assert.ok(right.elbow[1]<right.shoulder[1]-.008,`${slot} ${swingAnimation}: right elbow lifts into the shoulder at ${t}`);
+    const lead=p.arms[0];
+    assert.ok(lead.elbow[1]<lead.shoulder[1]-.008,`${slot} ${swingAnimation}: lead elbow lifts into the shoulder at ${t}`);
    }
    const impact=robotPose({...scene,swingAnimation,selectedClub,swingProgress:SWING_IMPACT});
    near(len(impact.clubHead,[scene.robot[0],height(...scene.robot)+.055,scene.robot[1]]),0);
@@ -433,8 +433,113 @@ test('the portrait face and slim shell read as one humanoid in the workshop',()=
  };
  assert.ok(glass.length>700&&dark.length>230);
  const h=dimensions(glass,pose.headUp),w=dimensions(glass,pose.headSide);
- assert.ok(h>.210&&w<.165&&h/w>1.45,'the display is a tall single cowl, not a wide helmet');
+ assert.ok(w>.12&&h>.10&&h<w*1.03,'the display is a short rounded visor rather than a tall glass capsule');
  for(const p of [pose.neck,...pose.legs.map(l=>l.ankle)]){
    assert.ok(paint.some(v=>len(v,p)<.068),'the painted shell reaches from neck and ankles into their joints');
+ }
+});
+
+test('one continuous boot follows the foot and touches the terrain without sinking or splitting',()=>{
+ const terrain=(x,z)=>.16*x-.13*z;
+ for(const state of [
+  {...scene,studio:true},
+  {...scene,phase:'plan',planningIdle:true,idleTime:1.75},
+  {...scene,phase:'swing',swingProgress:.85},
+  {...scene,phase:'swing',pickupProgress:.24},
+ ]){
+  const ground=state.studio?height:terrain;
+  const rig=robotPose({...state,groundHeight:ground});
+  for(const leg of rig.legs){
+   const rings=robotShoe(leg,ground);
+   assert(rings.length>7);
+   assert(rings[0].every(v=>len(v.p,rings[0][0].p)<1e-8));
+   assert(rings.at(-1).every(v=>len(v.p,rings.at(-1)[0].p)<1e-8));
+   let support=Infinity;
+   for(const ring of rings)for(const {p,n} of ring){
+     const gap=p[1]-ground(p[0],p[2]);
+     support=Math.min(support,gap);
+     assert(gap>=.0009,'rubber must be above the lawn');
+     assert.ok(Math.abs(len(n,[0,0,0])-1)<1e-7);
+   }
+   if(state.pickupProgress==null)assert(support<.030,'toe remains close to the ground during the pivot');
+  }
+ }
+});
+
+test('full and putter grips keep palm and pads on the handle while the caddie grip fits the narrower steel',()=>{
+ const minus=(a,b)=>a.map((v,i)=>v-b[i]);
+ const dimension=(p,v)=>{
+  const d=minus(v,p.grip),along=dot(d,p.handleAxis);
+  return [along,Math.hypot(...d.map((x,j)=>x-along*p.handleAxis[j]))];
+ };
+ for(const setup of [
+  {phase:'swing',swingProgress:0},{phase:'swing',swingProgress:SWING_IMPACT},
+  {phase:'swing',swingProgress:.48},{phase:'swing',swingProgress:.88},
+  {phase:'swing',swingClub:'putt',swingProgress:SWING_IMPACT,hideBag:true},
+ ]){
+  const putt=setup.swingClub==='putt';
+  const p=robotPose({...scene,...setup,selectedClub:starterClubs.find(c=>c.slot===(putt?'putter':'driver'))});
+  for(const [index,{glove}] of p.arms.entries()){
+   const [min,max]=[-.126,.115];
+   const [palmAlong,palmRadial]=dimension(p,glove.palmFrame[0]);
+   assert.ok(palmAlong>min&&palmAlong<max&&palmRadial>.023&&palmRadial<.033);
+   for(const [digit,finger] of glove.fingers.entries()){
+    if(putt?index===0&&digit===3:index===1&&digit===0)continue;
+    const [station,radius]=dimension(p,finger.at(-1));
+    assert.ok(station>min&&station<max,'finger pad does not slip off the rubber handle');
+    assert.ok(radius>.018&&radius<.022,'the pad approaches the actual grip radius without crossing the shaft centre');
+   }
+  }
+ }
+ const picked=robotPose({...scene,phase:'swing',pickupProgress:.53,selectedClub:starterClubs[0]});
+ assert.equal(picked.arms[0].glove,null,'secondary hand does not form its overlap prematurely');
+ for(const finger of picked.arms[1].glove.fingers){
+  const [,r]=dimension(picked,finger.at(-1));
+  assert.ok(r>.012&&r<.016,'all four pads close on the thinner steel when lifting from the bag');
+ }
+});
+
+test('neither upper arm nor forearm shell can wind a full turn around its own axis',()=>{
+ const sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),sum=(a,b)=>a.map((v,i)=>v+b[i]);
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const unit=a=>mul(a,1/Math.hypot(...a));
+ const carry=(v,a,b)=>{
+   const c=cross(a,b),s=Math.hypot(...c);
+   if(s<1e-8)return v;
+   const n=mul(c,1/s),d=dot(a,b);
+   return sum(sum(mul(v,d),mul(cross(n,v),s)),mul(n,dot(n,v)*(1-d)));
+ };
+ const maxRange=5.13,maxShellRange=2.18;
+ for(const [animation,slot] of [['full','driver'],['draw','wood-3'],['fade','driver'],['slice','driver'],['hook','iron-7'],['pitch','wedge-sw'],['lob','wedge-sw'],['punch','iron-7']]){
+  for(const aim of [[-20,110],[22,110],[19,-84]]){
+   const selectedClub=starterClubs.find(c=>c.slot===slot);
+   const records=Array.from({length:2},()=>Array.from({length:2},()=>({})));
+   for(let frame=0;frame<=320;frame++){
+    const pose=robotPose({...scene,aim,selectedClub,swingAnimation:animation,swingProgress:frame/320});
+    for(const [i,arm] of pose.arms.entries()){
+     const u=unit(sub(arm.elbow,arm.shoulder)),f=unit(sub(arm.wrist,arm.elbow));
+     const h=unit(cross(u,f)),axes=[u,f],skins=[arm.skinRoll.upper,arm.skinRoll.fore];
+     for(const [j,axis] of axes.entries()){
+      const data=records[i][j],skin=skins[j];
+      near(dot(axis,skin),0);near(Math.hypot(...skin),1);
+      const label=animation+' arm '+i+' bone '+j;
+      if(data.prev){
+       const twist=(old,next)=>{
+        const aligned=carry(old,data.prev,axis);
+        return Math.atan2(dot(axis,cross(aligned,next)),dot(aligned,next));
+       };
+       const a=twist(data.hinge,h),b=twist(data.skin,skin);
+       assert.ok(Math.abs(a)<.24&&Math.abs(b)<.125,label+' jumps through extension at '+frame+': '+a+' / '+b);
+       data.hingeAngle+=a;data.skinAngle+=b;
+       data.hLo=Math.min(data.hLo,data.hingeAngle);data.hHi=Math.max(data.hHi,data.hingeAngle);
+       data.sLo=Math.min(data.sLo,data.skinAngle);data.sHi=Math.max(data.sHi,data.skinAngle);
+       assert.ok(data.hHi-data.hLo<maxRange,label+' illegal IK elbow rollover');
+       assert.ok(data.sHi-data.sLo<maxShellRange,label+' armored sleeve winds up');
+      }else Object.assign(data,{hingeAngle:0,skinAngle:0,hLo:0,hHi:0,sLo:0,sHi:0});
+      Object.assign(data,{prev:axis,hinge:h,skin});
+     }
+    }
+   }
+  }
  }
 });

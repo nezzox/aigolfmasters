@@ -5,7 +5,7 @@ import {limitTarget,maxCarry,simulate,validBuild} from '../golf.mjs';
 import {clubById,starterClubs} from '../equipment.mjs';
 import {ROUND_OPTIONS} from '../round.mjs';
 import {multiplayerPrizeAwards,multiplayerPrizePool} from '../multiplayer-prizes.mjs';
-import {weatherAt,windOnHole} from '../weather.mjs';
+import {weatherForHole} from '../weather.mjs';
 
 export const PROTOCOL_VERSION='2';
 export const ROOM_SIZE=6;
@@ -110,7 +110,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
  const rooms=new Map();
  function weather(room,now){
    const h=roomHole(room);
-   return windOnHole(weatherAt(room.seed,Math.max(0,now-(room.startedAt??now))/1000),h.bearing);
+   return weatherForHole(room.seed,now-(room.startedAt??now),h.bearing);
  }
  function bump(room){room.revision++;}
  const active=room=>room.players.filter(p=>p.active);
@@ -136,9 +136,9 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
    room.prizePool=room.prizeAwards.reduce((sum,a)=>sum+a.amount,0);
    room.closedAt=now;bump(room);
  }
- function openTurn(room,now){
+ function openTurn(room){
    room.phase='planning';room.turn++;room.pending.clear();room.ready.clear();room.shots=[];
-   room.weather=weather(room,now);bump(room);
+   bump(room);
  }
  function completeBarrier(room,now){
    const remaining=active(room);
@@ -146,12 +146,12 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
    if(remaining.every(p=>p.done)){
      for(const p of room.players)p.score.push(p.active?p.strokes:null);
      if(room.hole===room.length){settle(room,'round_complete',now);return;}
-     room.hole++;
+     room.hole++;room.weather=weather(room,now);
      for(const p of remaining){
        p.ball=roomHole(room).tee.slice();p.strokes=0;p.done=false;p.holeReason=null;
      }
    }
-   openTurn(room,now);
+   openTurn(room);
  }
  function resolve(room,now){
    const cap=roomHole(room).par+8;
@@ -290,7 +290,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
      if(room.startedAt!==null)break;
      if(room.phase!=='lobby'||active(room).length<2)fail(409,'needs_players','Invite another player first.');
      room.prizePool=multiplayerPrizePool(room.length,active(room).length);
-     room.startedAt=now;openTurn(room,now);break;
+     room.startedAt=now;room.weather=weather(room,now);openTurn(room);break;
     }
     case 'shot': {
      const intent=cleanIntent(value,p.bag);

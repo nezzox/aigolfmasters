@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {tee,pin,height} from '../course.mjs';
 import {clubs,simulate} from '../golf.mjs';
-import {weatherAt, windRead} from '../weather.mjs';
+import {weatherAt,weatherForHole,windRead} from '../weather.mjs';
 
 const calm={side:0,tail:0,wet:0};
 const skills={power:13,control:13,curve:12,spin:12};
@@ -96,4 +96,26 @@ test('wind arrow angles use map x right and z up regardless of hole rotation',as
  assert.equal(windRead(windOnHole(north,90)).angle,270);
  assert.equal(windRead({side:3,tail:-3}).direction,'bottom right');
  assert.equal(windRead({side:0,tail:0}).speed,0);
+});
+
+test('a resumed hole reconstructs its exact snapshot rather than sampling resume elapsed time',()=>{
+ const seed=13854,bearing=274.2;
+ const played=weatherForHole(seed,83_300,bearing);
+ const checkpoint=JSON.parse(JSON.stringify({season:seed,elapsed:271_000,weather:played}));
+ const restored=weatherForHole(checkpoint.season,checkpoint.elapsed,bearing,checkpoint.weather);
+ assert.deepEqual(restored,played);
+ assert.notStrictEqual(restored,played);
+ assert.notDeepEqual(restored,weatherForHole(seed,checkpoint.elapsed,312));
+ assert.notDeepEqual(played,weatherForHole(seed,checkpoint.elapsed,bearing),'a legacy save samples its current persisted round time');
+ assert.deepEqual(weatherForHole(seed,checkpoint.elapsed,bearing,{...played,wet:'0.3'}),
+  weatherForHole(seed,checkpoint.elapsed,bearing),'an invalid optional weather field does not lose a legacy checkpoint');
+});
+
+test('seeded opening holes are usually dry but can start with active rain and wet turf',()=>{
+ const starts=Array.from({length:512},(_,seed)=>weatherForHole(seed,0,274.2));
+ const rain=starts.filter(w=>w.rain>.12).length/starts.length;
+ assert(rain>.07&&rain<.27);
+ assert(starts.some(w=>w.rain<.05&&w.wet>.35));
+ assert.deepEqual(starts[37],weatherForHole(37,0,274.2));
+ assert.notDeepEqual(weatherForHole(37,0,274.2),weatherForHole(37,25_000,274.2));
 });

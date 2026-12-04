@@ -27,6 +27,10 @@ export function ballSphere(segments=40,rings=20){
 // camera alone affects apparent size; the ball uses its real world radius.
 export function visibleBallRadius(){return PHYSICAL_BALL_RADIUS;}
 
+const peerTints=[[.80,.71,1],[.98,.70,.42],[.42,.84,.99],[1,.59,.65],[.97,.94,.46],[.55,.91,.77]];
+export const peerBallTint=number=>peerTints[((number-1)%peerTints.length+peerTints.length)%peerTints.length]??peerTints[0];
+export const peerBallInk=number=>'rgb('+peerBallTint(number).map(v=>Math.round(v*255)).join(' ')+')';
+
 export const STILL_BALL=Object.freeze([0,0,0,1]);
 const normalize=q=>{const n=Math.hypot(...q)||1;return q.map(v=>v/n);};
 

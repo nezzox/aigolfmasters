@@ -95,9 +95,10 @@ each open lobby case-insensitively. The accepted round lengths are 6, 9, 12 and
 
 There is a per-hole stroke cap of par + 8 to avoid indefinite play; water
 and out-of-bounds apply one penalty stroke as part of the simulated shot.
-The server holds weather fixed for each planning/replay turn, then picks a
-new snapshot for the next turn. Clients should not update multiplayer weather
-on their own clock. Each replay receives the authoritative end lie, score and
+The server samples the evolving conditions at the beginning of each hole,
+then keeps that exact weather throughout every planning and replay turn
+on that hole. Clients should not update multiplayer weather on their own
+clock. Each replay receives the authoritative end lie, score and
 result; clients reproduce animation using the inputs, shared geometry and
 seed rather than receiving hundreds of positions over the network.
 

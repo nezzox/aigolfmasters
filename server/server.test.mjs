@@ -449,3 +449,31 @@ test('the farther golfer replays first for both HTTP clients even when they lock
  assert.deepEqual(resumed.shots.map(p=>p.playerId),[b.playerId,a.playerId]);
  assert.deepEqual((await h.read(b)).state.shots,resumed.shots);
 });
+
+test('both multiplayer players get the same weather for every stroke and replay until the next tee',async t=>{
+ let time=10_000;
+ const h=await harness(t,{clock:()=>time}),a=await h.create('Weather host'),b=await h.join(a.code,'Weather guest');
+ let s=(await h.command(a,'start')).state;
+ const first=s.weather;
+ for(let i=0;i<holes[0].par+8;i++){
+   // In a real round this crosses multiple wind cycles and potential
+   // shower windows; polling keeps both seats connected.
+   time+=35_000;
+   assert.deepEqual((await h.read(a)).state.weather,first);
+   assert.deepEqual((await h.read(b)).state.weather,first);
+   await h.command(a,'shot',shot(a,s));
+   const replay=(await h.command(b,'shot',shot(b,s))).state;
+   assert.deepEqual(replay.weather,first);
+   assert(replay.shots.every(x=>JSON.stringify(x.weather)===JSON.stringify(first)));
+   time+=11_000;
+   await h.command(a,'ready',{turn:s.turn});
+   s=(await h.command(b,'ready',{turn:s.turn})).state;
+   if(s.hole===1)assert.deepEqual(s.weather,first);else break;
+ }
+ assert.equal(s.hole,2);
+ assert.notDeepEqual(s.weather,first);
+ assert.deepEqual((await h.read(a)).state.weather,s.weather);
+ await h.command(a,'shot',shot(a,s));
+ const replay=(await h.command(b,'shot',shot(b,s))).state;
+ assert(replay.shots.every(x=>JSON.stringify(x.weather)===JSON.stringify(s.weather)));
+});

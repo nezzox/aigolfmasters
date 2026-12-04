@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="agm-build" content="true-courses-12">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172821">
+  <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
+  <title>AI Golf Masters · Old Course</title>
+  <link rel="stylesheet" href="./compat-v7.css?v=true-courses-12">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <script type="module" src="./releases/true-courses-12/app.mjs"></script>
+  <script type="module" src="./compat-v7.mjs"></script>
+  <style>#update-game,#menu-update,#menu-update-status{display:none!important}.edition::after{content:" · CURRENT MULTIPLAYER SESSION"}</style>
+</head>
+<body>
+  <main class="game-shell" aria-label="Game view">
+    <canvas id="scene" aria-label="3D view of the golf course"></canvas>
+    <div class="scene-vignette" aria-hidden="true"></div>
+    <div id="flyover-shade" class="flyover-shade" aria-hidden="true"></div>
+    <header class="masthead">
+      <strong class="brand"><i aria-hidden="true">◈</i> AI GOLF MASTERS</strong>
+      <span class="edition">THE LINKS COLLECTION</span>
+      <button id="sound" class="glass small" type="button" aria-pressed="false" aria-label="Mute sound">Sound on</button>
+      <button id="update-game" class="glass small" type="button" disabled aria-label="No update detected" title="No update detected">
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 8A6.5 6.5 0 1 0 16 13m.5-9v4h-4"/></svg><span>Update</span>
+      </button>
+      <button id="fullscreen" class="glass small" type="button" aria-label="Fullscreen" aria-pressed="false" title="Fullscreen">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/></svg>
+        <span>Fullscreen</span>
+      </button>
+      <button id="open-menu" class="glass small" type="button" aria-haspopup="dialog" aria-controls="main-menu">Menu</button>
+    </header>
+    <div class="course-head" aria-labelledby="course-title">
+      <div>
+        <p class="eyebrow"><span class="live-dot"></span> <span id="scene-round-status">SOLO ROUND · SCOTLAND</span></p>
+        <h1 id="course-title">Old Course <em>St Andrews</em></h1>
+      </div>
+      <div class="course-info">
+      <dl class="facts">
+        <div><dt>Hole</dt><dd id="hole-card">01 <small>Burn</small></dd></div>
+        <div><dt>Par</dt><dd id="hole-par">4</dd></div>
+        <div class="fact-length"><dt>Length</dt><dd id="hole-length">343 <small>m</small></dd></div>
+        <div><dt>Strokes</dt><dd id="strokes">0</dd></div>
+        <div><dt>Round</dt><dd id="round-score" aria-label="Round score">E</dd></div>
+      </dl>
+      <section id="mp-hud" class="mp-hud" aria-label="Multiplayer status" hidden>
+        <span id="mp-turn-status" role="status">Planning</span><time id="mp-clock" aria-label="Time left to plan" hidden></time>
+        <table class="mp-leaderboard" aria-label="Multiplayer leaderboard">
+          <thead><tr><th scope="col">Player</th><th scope="col">Status</th><th scope="col">Strokes</th><th scope="col" aria-label="Round score">±</th></tr></thead>
+          <tbody id="mp-roster"></tbody>
+        </table>
+      </section>
+      </div>
+    </div>
+    <section class="scene-hud" aria-label="Status">
+      <div class="view-actions"><span id="view-label">01 / COURSE VIEW</span><button type="button" class="glass small" id="replay-fly">Flyover</button></div>
+      <div id="scene-overlay" class="scene-bottom">
+        <span id="hole-icon" class="scene-icon" aria-hidden="true">01</span><div><strong id="scene-title" aria-live="polite">Burn</strong><small id="scene-detail">St Andrews · Fife</small></div>
+        <button type="button" class="glass small" id="skip-fly" hidden>Skip flyover</button>
+      </div>
+      <div class="weather-bar" id="weather-bar" aria-label="Course weather">
+        <span id="weather-text"></span>
+        <button type="button" class="glass small" id="open-build">Robot</button>
+      </div>
+      <footer class="terrain-credit"><span id="terrain-source">Scottish LiDAR terrain</span><span class="terrain-separator"> · </span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></footer>
+    </section>
+    <output id="update-status" class="update-status" aria-live="polite"></output>
+    <div id="fatal" class="fatal" role="alert" hidden></div>
+    <aside id="shot-planner" class="planner" aria-labelledby="planner-title" hidden>
+      <header><div><p id="hole-sketch" class="eyebrow">HOLE 01 / SHOT SYSTEM</p><h2 id="planner-title">Plan your shot</h2></div><div class="plan-instrument"><span id="map-mode">Course grid</span><div class="compass" aria-hidden="true"><span id="map-north">N<br>↑</span></div></div></header>
+        <div id="map-weather" class="map-weather" aria-label="Wind and ground conditions"></div>
+        <div id="green-grade-key" class="green-grade-key" hidden>
+          <span>Light = lower</span><i aria-hidden="true"></i><span>Dark = higher</span>
+        </div>
+        <div class="paper-map">
+          <canvas id="map" width="424" height="398" tabindex="0" aria-label="Course sketch: click or tap to set a landing point. Use the arrow keys to move it."></canvas>
+          <div class="map-wind" id="map-wind" role="img" aria-label="Wind direction and speed">
+            <svg id="map-wind-arrow" width="25" height="25" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="10.5" stroke="currentColor" opacity=".34"></circle>
+              <path d="M12 19V5m-4.5 5.2L12 5l4.5 5.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+            <span aria-hidden="true"><b>WIND</b><span id="map-wind-speed"></span></span>
+          </div>
+        </div>
+        <div class="legend"><span><i class="legend-ball"></i>Ball</span><span><i class="legend-carry"></i><span id="aim-legend">Aim point</span></span><span id="rest-legend"><i class="legend-stop"></i><span id="rest-legend-label">Estimated rest</span></span></div>
+        <div id="map-player-balls" class="map-player-balls" aria-label="Other players’ balls" hidden></div>
+        <div id="aim-hint" class="aim-hint"></div>
+        <div id="green-tools" class="green-tools" role="group" aria-label="Shot map zoom" hidden>
+          <span>MAP ZOOM</span><button id="zoom-out" type="button" aria-label="Zoom out on the shot map">−</button>
+          <output id="zoom-value" aria-live="polite">1×</output><button id="zoom-in" type="button" aria-label="Zoom in on the shot map">+</button>
+          <button id="zoom-fit" type="button" aria-label="Reset the shot map to its fitted view">Fit</button>
+        </div>
+        <div class="plan-controls">
+          <label class="club-label" for="club"><span>CLUB</span><select id="club"></select></label>
+          <p id="club-lie-note" class="club-lie-note" hidden></p>
+          <label class="range-label" for="curve"><span>CURVE <output id="curve-value">Straight</output></span><input id="curve" type="range" min="-55" max="55" value="0"></label>
+          <label class="range-label" for="spin"><span>SPIN <output id="spin-value">Neutral</output></span><input id="spin" type="range" min="-100" max="100" value="0"></label>
+          <div id="putt-tools" class="putt-tools" hidden>
+            <label class="range-label" for="pace"><span>PUTT PACE <output id="pace-value">100%</output></span><input id="pace" type="range" min="65" max="135" value="100" aria-describedby="green-read"></label>
+            <small id="green-read">Darker turf is higher. Closer contours mean a steeper slope.</small>
+          </div>
+        </div>
+        <output id="shot-forecast" class="shot-forecast" hidden></output>
+        <div class="shot-footer"><div><strong id="yards">—</strong><small id="lie">Ball position</small></div><button id="swing" class="primary" type="button">Lock in shot <span>↗</span></button></div>
+    </aside>
+  </main>
+
+  <dialog id="main-menu" aria-labelledby="menu-title">
+    <div class="menu-wrap">
+      <header class="menu-header">
+        <p class="menu-wordmark"><span aria-hidden="true">◈</span> THE LINKS COLLECTION</p>
+        <button id="menu-close" class="icon-btn" type="button" aria-label="Close main menu" hidden>×</button>
+      </header>
+      <div class="menu-hero">
+        <svg class="menu-topography" viewBox="0 0 640 230" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+          <g fill="none" stroke="currentColor">
+            <path d="M259 249c38-68 1-112 83-143 67-26 135 3 165-51s52-53 169-45"/>
+            <path d="M275 251c31-58-4-109 74-138 73-27 133 1 165-51s55-53 159-45"/>
+            <path d="M291 253c23-50-8-106 66-132 75-26 134 0 165-50s48-49 152-46"/>
+            <path d="M307 254c14-41-13-99 58-124 78-28 131 0 164-50s47-48 146-45"/>
+            <path d="M324 254c10-46-22-90 49-115 79-28 130-2 163-50s45-48 139-45"/>
+            <path d="M344 254c9-52-30-80 38-105 74-27 129-3 161-51s46-45 133-45"/>
+            <path d="M366 251c4-48-36-68 26-91 74-28 125-4 158-53s40-43 126-44"/>
+            <path d="M388 251c6-40-45-56 13-80 68-28 120-7 156-54s39-44 117-43"/>
+            <path d="M410 251c9-37-52-47 1-69 69-30 118-9 152-56s41-42 111-43"/>
+            <path d="M432 251c9-23-54-42-9-59 70-26 119-14 145-56s42-45 107-44"/>
+          </g>
+          <path d="M482 155c67 15 46-51 88-64" fill="none" stroke="#d8e769" stroke-dasharray="3 7" stroke-width="1.5"/>
+          <circle cx="482" cy="155" r="4" fill="#d8e769"/>
+          <path d="M570 91V54l24 7-24 10" fill="none" stroke="#d8e769" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/>
+        </svg>
+        <div class="menu-hero-copy">
+          <p id="menu-hero-course">ST ANDREWS, SCOTLAND</p>
+          <h2 id="menu-title">AI Golf <em>Masters</em></h2>
+          <p class="menu-tagline">You plan the shot. Your robot swings.</p>
+        </div>
+      </div>
+      <section id="menu-home" class="menu-page" aria-label="Game modes">
+        <button id="menu-player-name" class="menu-player-name" type="button" aria-haspopup="dialog" aria-controls="player-name"><span>PLAYER <strong id="menu-player-value" dir="auto">Set your name</strong></span><span class="menu-player-edit">Edit name</span></button>
+        <div class="round-setup" id="round-setup">
+          <button id="menu-courses" class="menu-courses" type="button" aria-controls="menu-panel-courses">
+            <span><small>SELECT COURSE</small><strong id="round-course-name">The Old Course</strong></span><span aria-hidden="true">↗</span>
+          </button>
+          <label for="round-length">Round length <select id="round-length">
+            <option value="6">6 holes</option><option value="9">9 holes</option><option value="12">12 holes</option><option value="18" selected>18 holes</option>
+          </select></label>
+        </div>
+        <div class="menu-choices">
+          <button id="menu-single" class="menu-choice menu-choice-primary" type="button" autofocus>
+            <span class="menu-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 20V4l11 3.5L7 12m-4 8h10" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span><strong id="menu-single-title">Single Player</strong><small>Play the Old Course</small></span><span class="menu-arrow" aria-hidden="true">↗</span>
+          </button>
+          <button id="menu-multiplayer" class="menu-choice" type="button">
+            <span class="menu-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a6 6 0 0 1 12 0v2m1-14a3 3 0 0 1 0 6m5 8v-2a5 5 0 0 0-3-4" stroke-linecap="round"/></svg></span>
+            <span><strong>Multiplayer</strong><small>Create or join a private lobby</small></span><span class="menu-arrow" aria-hidden="true">↗</span>
+          </button>
+          <button id="menu-shop" class="menu-choice" type="button">
+            <span class="menu-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 8h14l2 12H3L5 8Zm4 1V6a3 3 0 0 1 6 0v3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span><strong>Shop</strong><small>Buy and equip clubs</small></span><span class="menu-arrow" aria-hidden="true">↗</span>
+          </button>
+          <button id="menu-skills" class="menu-choice" type="button">
+            <span class="menu-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 20v-6m7 6V9m7 11V4" stroke-linecap="round"/><circle cx="5" cy="11" r="1"/><circle cx="12" cy="6" r="1"/><circle cx="19" cy="3" r="1"/></svg></span>
+            <span><strong>Skills</strong><small>Build your robot golfer</small></span><span class="menu-arrow" aria-hidden="true">↗</span>
+          </button>
+        </div>
+        <p id="career-status" role="status"></p>
+        <div class="menu-preview">
+          <button type="button" id="new-round" hidden>Start a new round</button>
+          <button type="button" id="menu-edit-golfer">Edit golfer</button>
+          <button type="button" id="menu-update" disabled>Update game</button>
+          <span id="menu-update-status" class="menu-update-status" role="status"></span>
+          <button type="button" id="new-career" aria-haspopup="dialog" aria-controls="confirm-new-career">New Career</button>
+        </div>
+      </section>
+      <section id="menu-panel-courses" class="menu-page menu-detail" aria-labelledby="course-library-title" hidden>
+        <button class="menu-back" type="button" data-menu-back>← Main menu</button>
+        <p class="menu-status">THE LINKS COLLECTION</p>
+        <h3 id="course-library-title">Courses</h3>
+        <div class="course-list" aria-labelledby="course-true-heading">
+          <h4 id="course-true-heading">True Courses</h4>
+          <p>Real courses, recreated from maps, terrain and on-course references.</p>
+          <div id="course-list-status" class="course-list-status" role="status"></div>
+          <div id="true-course-cards" class="true-course-cards"></div>
+        </div>
+        <div class="course-list" aria-labelledby="course-creative-heading">
+          <h4 id="course-creative-heading">Creative Courses</h4>
+          <p>Original courses are in development.</p>
+        </div>
+      </section>
+      <section id="menu-panel-multiplayer" class="menu-page menu-detail" aria-labelledby="menu-multiplayer-title" hidden>
+        <button class="menu-back" type="button" id="mp-back">← Main menu</button>
+        <p id="mp-course-status" class="menu-status">THE OLD COURSE · ST ANDREWS</p>
+        <h3 id="menu-multiplayer-title">Multiplayer</h3>
+        <div id="mp-entry">
+          <p>Plan your shots together, then watch each robot play its turn.</p>
+          <div class="mp-actions">
+            <section class="mp-entry-card" aria-labelledby="mp-create-title">
+              <h4 id="mp-create-title">Host a round</h4>
+              <p>Course: <strong id="mp-course-name">The Old Course</strong></p>
+              <button id="mp-course" class="mp-secondary" type="button" aria-controls="menu-panel-courses">Change course</button>
+              <label for="mp-length">Round length</label>
+              <select id="mp-length">
+                <option value="6">6 holes</option><option value="9">9 holes</option><option value="12">12 holes</option><option value="18">18 holes</option>
+              </select>
+              <p id="mp-prize-info"></p>
+              <button id="mp-create" class="primary" type="button">Create lobby</button>
+            </section>
+            <form id="mp-join-form" class="mp-entry-card" aria-labelledby="mp-join-title">
+              <h4 id="mp-join-title">Join a round</h4>
+              <label for="mp-code-input">Lobby code</label>
+              <input id="mp-code-input" maxlength="12" placeholder="Enter code" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+              <button id="mp-join" class="mp-secondary" type="submit">Join lobby</button>
+            </form>
+          </div>
+        </div>
+        <div id="mp-lobby" class="mp-lobby" hidden>
+          <div class="mp-lobby-code-card">
+            <div><small>LOBBY CODE</small><strong id="mp-lobby-code" dir="ltr"></strong></div>
+            <button id="mp-copy" class="mp-secondary" type="button">Copy code</button>
+          </div>
+          <p id="mp-lobby-prize"></p>
+          <h4>Players</h4>
+          <ul id="mp-players" class="mp-players"></ul>
+          <div class="mp-lobby-actions"><button id="mp-start" class="primary" type="button" hidden>Start round</button><button id="mp-leave" class="mp-secondary" type="button">Leave lobby</button></div>
+        </div>
+        <p id="mp-status" class="mp-status" role="status" aria-atomic="true"></p>
+      </section>
+      <section id="menu-panel-shop" class="menu-page menu-detail" aria-labelledby="menu-shop-title" hidden>
+        <button class="menu-back" type="button" data-menu-back>← Main menu</button>
+        <p class="menu-status">COMING SOON</p>
+        <h3 id="menu-shop-title">Shop</h3>
+        <p>Fit your own 14-club bag. Compare each model against the original for that slot. Your equipped bag is saved when you join a lobby.</p>
+        <div class="shop-filters">
+          <label>Brand <select id="shop-brand"></select></label>
+          <label>Club <select id="shop-slot"></select></label>
+          <span class="menu-balance">Balance: <output id="menu-balance">0 Crypt</output></span>
+        </div>
+        <div id="shop-status" role="status" class="shop-status"></div>
+        <div id="shop-list" class="shop-list" aria-label="Available clubs"></div>
+      </section>
+      <section id="menu-panel-skills" class="menu-page menu-detail" aria-labelledby="menu-skills-title" hidden>
+        <button class="menu-back" type="button" data-menu-back>← Main menu</button>
+        <p class="menu-status">ROBOT WORKSHOP</p>
+        <h3 id="menu-skills-title">Skills</h3>
+        <p>Set your 50 starting points in the workshop. Spend prize money on 0.5% upgrades for single-player rounds.</p>
+        <p>Balance: <output id="training-balance">0 Crypt</output></p>
+        <div id="training-list" class="shop-list" aria-label="Robot training"></div>
+        <button id="menu-workshop" class="primary" type="button">Open workshop <span aria-hidden="true">↗</span></button>
+      </section>
+      <footer class="menu-footer"><span id="menu-footer-course">THE OLD COURSE</span><span><i aria-hidden="true"></i> LINKS GOLF</span></footer>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-update" aria-labelledby="confirm-update-title">
+    <form method="dialog" class="player-name-form">
+      <h2 id="confirm-update-title">Reload the game?</h2>
+      <p>If the update changes multiplayer rules, you may need to join a new lobby.</p>
+      <div class="player-name-actions">
+        <button class="text-btn" value="cancel">Keep playing</button>
+        <button class="primary" value="reload">Reload</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-leave-multiplayer" aria-labelledby="confirm-leave-multiplayer-title">
+    <form method="dialog" class="player-name-form">
+      <h2 id="confirm-leave-multiplayer-title">Leave multiplayer?</h2>
+      <p>You’ll leave this round and return to the main menu. Your single-player saves are not affected.</p>
+      <div class="player-name-actions">
+        <button class="text-btn" value="cancel" autofocus>Stay in round</button>
+        <button class="primary" value="leave">Leave round</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-new-career" aria-labelledby="confirm-new-career-title" aria-describedby="new-career-details">
+    <form method="dialog" class="player-name-form">
+      <h2 id="confirm-new-career-title">Start a new career?</h2>
+      <p id="new-career-details">Your Crypt, purchased clubs, skill points and saved solo rounds on every course will reset on this browser. You’ll keep your player name, sound settings and robot’s appearance.</p>
+      <div class="player-name-actions">
+        <button class="text-btn" value="cancel" autofocus>Keep current career</button>
+        <button class="primary" value="new-career">Start new career</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="player-name" aria-labelledby="player-name-title" aria-describedby="player-name-intro">
+    <form id="player-name-form" class="player-name-form" novalidate>
+      <p class="eyebrow">AI GOLF MASTERS / PLAYER PROFILE</p>
+      <h2 id="player-name-title">Name your player.</h2>
+      <p id="player-name-intro">This is your name, not your robot’s. Other players will see it in the lobby and on the scorecard.</p>
+      <label for="player-name-input">Player name</label>
+      <input id="player-name-input" type="text" autocomplete="nickname" maxlength="96" aria-describedby="player-name-error" required autofocus dir="auto">
+      <p id="player-name-error" class="player-name-error" role="alert"></p>
+      <div class="player-name-actions">
+        <button id="player-name-cancel" class="text-btn" type="button" hidden>Cancel</button>
+        <button id="player-name-save" class="primary" type="submit">Save name <span aria-hidden="true">↗</span></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="build">
+    <form id="robot-form" class="build-wrap">
+      <header class="build-head">
+        <div><p class="eyebrow">AI GOLF MASTERS / WORKSHOP</p><h2>Build your golfer.</h2><p>You plan the shot. Your robot swings.</p></div>
+        <button id="close-build" class="icon-btn" type="button" aria-label="Close workshop" hidden>×</button>
+      </header>
+      <div class="build-grid">
+        <div class="portrait"><canvas id="portrait" tabindex="0" role="img" aria-label="3D preview. Drag or use the arrow keys to rotate the robot."></canvas><span>DRAG TO ROTATE</span><button id="portrait-zoom" type="button" aria-pressed="false">Face close-up</button></div>
+        <div class="parts"><h3>Appearance</h3><div id="parts"></div></div>
+        <div class="skills"><h3>Skills <strong id="steps-left"></strong></h3><div id="skills"></div><button class="text-btn" id="balance" type="button">Distribute evenly</button></div>
+      </div>
+      <footer class="build-footer"><span>Appearance does not affect performance.</span><button id="start" type="submit" class="primary">Start round <span>↗</span></button></footer>
+    </form>
+  </dialog>
+  <dialog id="result">
+    <div class="result-wrap">
+      <p id="result-kicker" class="eyebrow">OLD COURSE · HOLE 01</p>
+      <h2 id="rating">Par.</h2>
+      <p id="result-line"></p>
+      <p class="purse" id="purse"></p>
+      <details class="scorecard" id="scorecard">
+        <summary>Round scorecard</summary>
+        <div class="scorecard-scroll" id="scorecard-body"></div>
+      </details>
+      <button id="again" class="primary" type="button">Play hole again <span>↗</span></button>
+    </div>
+  </dialog>
+</body>
+</html>
