@@ -1,3 +1,4 @@
+import {makeFlagClothMesh,stepFlagWind} from './flag-cloth.mjs';
 import {height,surface,bounds,pin,tee,currentHole} from './course.mjs';
 import {makeOldCourseFlyover,makeSurveyFlyover,flightStructureVolumes} from './course-flight.mjs';
 import {gameplayCameraGuard,makeShotOccluders,shotProtectionTargets} from './shot-camera-clearance.mjs';
@@ -587,7 +588,9 @@ void main(){
  }else if(material==9){
    metal=.52;rough=.37;
  }else if(material==10){
-   rough=.79;
+   if(dot(groundData.xyz,groundData.xyz)>.05)n=normalize(groundData.xyz);
+   if(dot(n,view)<0.)n=-n;
+   rough=.87;
  }else if(material==11){
    n=normalize(pos-golfBall.xyz);
    vec3 v=-golfBallRotation.xyz;
@@ -601,6 +604,7 @@ void main(){
  vec3 ambientSky=mix(vec3(.30,.42,.55),vec3(.49,.54,.60),wet);
  float up=.53+.47*max(n.y,0.);
  float NoL=max(0.,dot(n,sun)),NoV=max(.05,dot(n,view));
+ if(material==10)NoL=.27+.73*abs(dot(n,sun));
  vec3 h=normalize(sun+view);
  float NoH=max(0.,dot(n,h)), VoH=max(0.,dot(view,h));
  float bias=0.00032+.0010*(1.-NoL);
@@ -1277,7 +1281,9 @@ export function view3d(canvas){
  },renderedGround,guardShot:gameplayCameraGuard(makeShotOccluders(aesthetics.foliage,aesthetics.built),renderedGround),flyover,ranges:plantTiles.ranges,hy,sm,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
  }
  let hole=makeHoleGeometry();
+ const flagMesh=makeFlagClothMesh(MAT.flag),flagWind={};
  const geometry={
+   flag:mesh(flagMesh.pos,gl.DYNAMIC_DRAW,flagMesh.normal),
    ...Object.fromEntries(Object.entries(hole.staticMeshes).map(([name,[positions,normals]])=>[name,mesh(positions,gl.STATIC_DRAW,normals)])),
    robot:mesh([],gl.DYNAMIC_DRAW,[]),actors:mesh([],gl.DYNAMIC_DRAW),sandTrace:mesh([],gl.DYNAMIC_DRAW),
    backdrop:mesh([-1,-1,0,0,0,0,0,3,-1,0,0,0,0,0,-1,3,0,0,0,0,0]),
@@ -1455,18 +1461,13 @@ export function view3d(canvas){
    const {renderedGround,hy,sm,ranges,sand,coastalProfile,surveyedSand,env}=hole;
    if(bakeStaticShadow){shadowPass(stat,sm,[geometry.structures,geometry.plants]);bakeStaticShadow=false;}
    agent.length=0;misc.length=0;
-   // Maintain a watertight moving flag. The fixed pole is in the static shadow mesh.
-   const gust=clamp(Math.hypot(windX,windZ)/7,0,1);
-   const phi=Math.atan2(windZ,windX+.00001),co=Math.cos(phi),si=Math.sin(phi);
-   const anim=clock*(.0028+.0038*gust);
-   for(let j=0;j<10;j++){
-     const x0=j/10,x1=(j+1)/10;
-     const cloth=(x,y)=>{
-       const reach=(.57+.28*gust)*x,ripple=Math.sin(anim-x*7)*x*(.065+.055*gust);
-       return [pin[0]+reach*co-ripple*si,hy+2.10-y*.43-x*(.21-.15*gust),pin[1]+reach*si+ripple*co];
-     };
-     quad(misc,currentHole.hasBurn?[.64,.225,.155]:[.91,.88,.79],MAT.flag,cloth(x0,0),cloth(x1,0),cloth(x1,1-x1*.23),cloth(x0,1-x0*.23));
-   }
+   // Only the cloth moves. The pole and its shadow stay in the static mesh.
+   stepFlagWind(flagWind,windX,windZ,clock);
+   flagMesh.update({...flagWind,x:pin[0],y:hy+2.10,z:pin[1]},currentHole.hasBurn?[.64,.225,.155]:[.91,.88,.79]);
+   gl.bindBuffer(gl.ARRAY_BUFFER,geometry.flag.buffer);
+   gl.bufferSubData(gl.ARRAY_BUFFER,0,flagMesh.pos);
+   gl.bindBuffer(gl.ARRAY_BUFFER,geometry.flag.normalBuffer);
+   gl.bufferSubData(gl.ARRAY_BUFFER,0,flagMesh.normal);
 
    if(!fly){
      // The robot and club cast a real moving silhouette during the swing.
@@ -1547,7 +1548,7 @@ export function view3d(canvas){
    draw(geometry.water);draw(geometry.sea);
    if(!fly){draw(geometry.robot);if(ball)draw(ballMesh);}
 
-   upload(geometry.actors,misc);draw(geometry.actors);
+   upload(geometry.actors,misc);draw(geometry.actors);draw(geometry.flag);
    gl.frontFace(gl.CCW);
    resolveEdges(w,h);
    drawRain({width:w,height:h,rain,clock,crosswind:windX*r[0]+windZ*r[2]});
