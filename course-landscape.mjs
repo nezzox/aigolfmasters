@@ -10,7 +10,7 @@
 import {roofTriangles} from './pebble-world.mjs';
 import {flightTreeEnvelope} from './course-flight.mjs';
 import {TURNBERRY_LIGHT_GRID} from './course-registry.mjs';
-import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,crownSprays,crownLeader} from './vegetation.mjs';
+import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,grownCrown} from './vegetation.mjs';
 
 const ids={
  'abu-dhabi-national':'desert','emirates-majlis':'desert','royal-melbourne-west':'sandbelt',
@@ -510,40 +510,20 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
     for(let n=0;n<14;n++)r(); // Preserve the established seeded frond layout.
    }
  }
+ const placements=surveyTrees(h,env);
+ // In dense woods, spend the branch budget on the trees beside play,
+ // not on the distant edge of the same stand. Keep all existing trees.
+ const distances=placements.filter(t=>t.tree!=='palm').map(t=>t.dist).sort((a,b)=>a-b);
+ const mediumRange=Math.min(53,distances[99]??53),nearRange=Math.min(22,distances[43]??22);
  function nativeTree(x,z,seed,H,species,distance){
-   const detail=distance<58,close=distance<26;
+   const detail=distance<mediumRange,close=distance<nearRange;
    if(species==='palm'){palm(x,z,seed,H,distance);return;}
-   const {r,at:track,R}=treeRig(x,z,groundHeight(x,z),H,species,seed);
-   const pine=species==='pine',gum=species==='gum',small=['hawthorn','cork-oak'].includes(species);
-   const finish=treeFinish(species,seed);
-   const habit=crownHabit(species,seed),bark=habit.bark,k=close?6:detail?5:3;
-   roundedTimber(foliage,MAT.bark,Array.from({length:k+1},(_,i)=>{
-    const t=i/k;
-    return [track(t-.018*(1-t)),R*(.20+.86*(1-t)**.81+.22*Math.exp(-t*18))];
-   }),bark,close?14:detail?10:8,{seed,flare:gum?.06:.16});
-   if(pine)crownLeader(foliage,MAT.bark,MAT.pine,track,H,bark,finish.crown,seed,habit.width);
-   const b=detail?9:5;
-   for(let j=0;j<b;j++){
-    const t=j/b,a=j*2.39996+r()*.64+habit.turn*.37;
-    const start=track((pine?.42:gum?.53:.43)+t*(pine?.52:.39));
-    const profile=pine?1-t*.74:gum?.70+.28*Math.sin(t*2.6):species==='cypress'?.86+.26*Math.sin(t*3.8):.74+.28*Math.sin(t*2.9);
-    const d=H*(pine?.27:small?.36:gum?.31:species==='cypress'?.32:.38)*profile*(.64+r()*.43)*habit.width*(1+habit.bias*Math.cos(a-habit.turn));
-    const end=[start[0]+Math.cos(a)*d,start[1]+H*(gum?.16:pine?.045:.08)+H*.061*r(),start[2]+Math.sin(a)*d];
-    const elbow=lerp(start,end,.59);elbow[1]-=H*(pine?.038:.026);
-    roundedTimber(foliage,MAT.bark,detail?[[start,R*(.43-t*.28)],[elbow,R*.14],[end,.009]]:
-      [[start,R*(.40-t*.28)],[elbow,R*.13]],bark,close?7:5,{seed:seed+j});
-    for(let i=0;i<(detail?5:3);i++){
-     const ang=a+i*2.39996,scale=d*(pine?.48:.50)*(.66+.49*r()),P=lerp(elbow,end,.24+r()*.77),mat=pine||species==='cypress'?MAT.pine:MAT.treeLeaves;
-     P[0]+=Math.cos(ang)*scale*.72;P[2]+=Math.sin(ang)*scale*.72;P[1]-=scale*.36;
-     const w=scale*(small?1.31:1.04)*finish.width*(.90+.20*Math.cos(ang+habit.turn)**2),height=scale*(gum?1.16:pine?.95:1.32)*habit.tall,tint=((gum?.50:pine?.38:.47)+r()*.24)*finish.tint;
-     crownSprays(foliage,mat,P,w,height,ang,tint,finish.crown,{
-       seed:seed+i*677+j*1951,spread:pine?.58:species==='cypress'?.66:gum?.32:.44,droop:pine?.12:gum?.25:.14
-     });
-    }
-   }
+   const {at:track,R}=treeRig(x,z,groundHeight(x,z),H,species,seed);
+   const mat=species==='pine'||species==='cypress'?MAT.pine:MAT.treeLeaves;
+   grownCrown(foliage,MAT.bark,mat,track,H,R,species,seed,close?2:detail?1:0);
  }
  const nearRoute=(x,z)=>distanceToRoute(h,x,z);
- for(const {x,z,id,H,tree,dist} of surveyTrees(h,env)){
+ for(const {x,z,id,H,tree,dist} of placements){
   const start=foliage.length;nativeTree(x,z,id,H,tree,dist);
   flightTrees.push(flightTreeEnvelope(foliage,start,x,z));
  }

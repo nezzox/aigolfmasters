@@ -1,4 +1,4 @@
-import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,crownSprays,crownLeader} from './vegetation.mjs';
+import {crownUV,regionalUnderstory,roundedTimber,crownHabit,grownCrown} from './vegetation.mjs';
 import {flightTreeEnvelope} from './course-flight.mjs';
 /** Pebble Beach artwork. OSM horizontal features + USGS 3DEP grade come from
  * the development survey. Trees' species, buildings' heights/facades, rock
@@ -272,37 +272,12 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
   box(teeMarks,x,y+.098,markerZ,.136,.019,.136,[.91,.89,.82],MAT.paint);
  }
  function tree(x,z,H,kind,seed){
-  const shore=h.coastDistance(x,z)??180;
-  const {r,width,lx,lz,R,at:path}=treeRig(h,x,z,groundHeight(x,z),H,kind,seed);
-  const finish=treeFinish(kind,seed);
-  const habit=crownHabit(kind,seed),bark=habit.bark;
-  roundedTimber(foliage,MAT.bark,Array.from({length:7},(_,i)=>{
-   const t=i/6;return [path(-.027+1.013*t),R*(.20+.86*(1-t)**.75+.21*Math.exp(-t*16))];
-  }),bark,14,{seed,flare:.18});
+  const {r,R,at:path}=treeRig(h,x,z,groundHeight(x,z),H,kind,seed);
+  const bark=crownHabit(kind,seed).bark;
+  grownCrown(foliage,MAT.bark,kind==='oak'?MAT.treeLeaves:MAT.pine,path,H,R,kind,seed,1);
   for(let j=0;j<4;j++){
    const a=j*TAU/4+r()*.9,L=R*(2.5+r()*1.25),X=x+Math.sin(a)*L,Z=z+Math.cos(a)*L;
    roundedTimber(foliage,MAT.bark,[[path(.035),R*.53],[at(X,Z,-.045),R*.082]],bark,7,{seed:seed+j});
-  }
-  if(kind==='pine')crownLeader(foliage,MAT.bark,MAT.pine,path,H,bark,finish.crown,seed,habit.width);
-  const arms=kind==='cypress'?10:kind==='pine'?10:8;
-  const plantMat=kind==='oak'?MAT.treeLeaves:MAT.pine;
-  for(let j=0;j<arms;j++){
-   const p=j/(arms-1),a=j*2.39996+r()*.75,q=kind==='cypress'?.47+p*.37:kind==='pine'?.35+p*.56:.49+p*.39;
-   const start=path(q),L=width*(.56+r()*.51)*habit.width*(1+habit.bias*Math.cos(a-habit.turn))*(kind==='pine'?1-p*.71:.81+.30*Math.sin(p*3.1));
-   const end=[start[0]+Math.cos(a)*L+lx*L*.13,start[1]+H*(kind==='cypress'?.10:.05)+H*.058*r(),start[2]+Math.sin(a)*L+lz*L*.13];
-   const elbow=mix(start,end,.56);elbow[1]-=H*(kind==='pine'?.057:.028);
-   const rootR=R*(.40-.26*p);
-   roundedTimber(foliage,MAT.bark,[[start,rootR],[elbow,rootR*.54],[end,rootR*.14]],bark,7,{seed:seed+j});
-   for(let k=0;k<6;k++){
-    const u=.49+r()*.64,s=L*(kind==='cypress'?.39:.43)*(.74+.56*r());
-    const b=a+k*2.39996,w=s*(kind==='cypress'?.78:kind==='pine'?.85:1.1)*habit.tall;
-    const P=mix(elbow,end,u);P[0]+=Math.cos(b)*s;P[2]+=Math.sin(b)*s;
-    P[1]-=w*.32+r()*w*.18;
-    const clr=((kind==='cypress'?.43:.47)+r()*.22-(shore<18?.035:0))*finish.tint;
-    crownSprays(foliage,plantMat,P,s*1.17*finish.width,w,b,clr,finish.crown,{
-      seed:seed+j*1777+k*981,pairs:kind==='cypress'&&k%2===0?3:2,spread:kind==='cypress'?.78:kind==='pine'?.59:.45,droop:.19
-    });
-   }
   }
  }
  function plantTree(x,z,H,kind,seed){

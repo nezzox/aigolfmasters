@@ -554,14 +554,17 @@ void main(){
    }
    float clump=noise(pos.xz*1.72+vec2(pos.y*2.7,pos.y*1.3));
    if(material==16||material==25){
-     // Oblique leaves catch light across their actual faces. Darker
-     // interior branches and dappled tint deepen overlapping crowns.
-     float within=fract(c.x*4.);
+     // Light the canopy coherently across overlapping foliage surfaces.
+     // A geometric normal per panel makes its triangulation show through
+     // as large rectangular patches as the camera moves around the tree.
+     vec2 radial=pos.xz-groundData.xy;
+     vec2 outward=radial/max(1.7,length(radial));
      float canopy=noise(pos.xz*.87+vec2(pos.y*1.21,-pos.y*.91));
-     float depth=smoothstep(.18,.84,1.-c.y);
-     base=linearColor(leaf.rgb)*(.26+.82*c.z+.26*canopy+.20*depth);
-     n=normalize(n*.56+vec3((within-.5)*.26,.55,(c.y-.49)*.21));
-     foliage=mix(.72,1.04,depth);rough=.87;
+     float fine=noise(pos.xz*4.9+vec2(pos.y*6.7,-pos.y*3.4));
+     float depth=smoothstep(.15,.83,groundData.z)*.74+smoothstep(.18,.84,1.-c.y)*.26;
+     base=linearColor(leaf.rgb)*(.30+.65*c.z+.26*canopy+.17*depth+.11*fine);
+     n=normalize(vec3(outward.x*.67,.69+.16*depth,outward.y*.67)+n*.12);
+     foliage=mix(.76,1.04,depth);rough=.93;
    }else{
      base=linearColor(leaf.rgb)*(.32+c.z*.99+clump*.21);
      n=normalize(n*.32+vec3((c.x-.5)*.60,.63,(c.y-.49)*.53));

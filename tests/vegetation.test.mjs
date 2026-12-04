@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,understoryBeds,crownSprays} from '../vegetation.mjs';
+import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,understoryBeds,grownCrown} from '../vegetation.mjs';
 
 test('crown variants stay inside their existing shader ranges and do not alter the vertical wind weight',()=>{
  for(let i=0;i<4;i++){
@@ -68,21 +68,27 @@ test('native cover beds stay clear of each marked playing footprint and have a f
  assert(new Set(Array.from({length:20},(_,i)=>crownHabit('pine',i).width)).size>15);
 });
 
-test('a volume of crown foliage uses offset bowed surfaces at the old pair budget',()=>{
- const data=[],copy=[];
- const build=target=>crownSprays(target,25,[4,7,9],1.7,1.3,1.2,.56,2,{seed:19182,spread:.59,droop:.17});
- build(data);build(copy);
- assert.deepEqual(copy,data);
- assert.equal(data.length,12*7);
- const point=i=>data.slice(i*7,i*7+3),d=(a,b)=>a.map((v,i)=>v-b[i]);
- const n=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
- const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
- const A=point(0),B=point(1),C=point(2),D=point(5);
- assert.ok(Math.abs(dot(n(d(B,A),d(C,A)),d(D,A)))>.04,'each sail is nonplanar');
- assert.ok(Math.hypot(...d(point(0),point(6)))>.22,'the second sail has its own branch anchor');
- for(let i=0;i<12;i++){
-  const u=data[i*7+3],v=data[i*7+4];
-  assert.ok(u>=0&&u<=1&&v>=0&&v<=1);
-  assert.equal(data[i*7+6],25);
+test('grown crowns cover the tapering leader with folded authored lobes and respect detail budgets',()=>{
+ const track=t=>[2+t*t,16*t,1+.12*t];
+ const build=(kind,detail)=>{
+  const data=[];
+  grownCrown(data,26,['pine','cypress'].includes(kind)?25:16,track,16,.47,kind,19182,detail);
+  return data;
+ };
+ for(const form of ['pine','cypress','gum','oak','hawthorn']){
+  const data=build(form,2),far=build(form,0);
+  assert.deepEqual(data,build(form,2));
+  assert(data.every(Number.isFinite));
+  assert.equal(data.length%21,0);
+  assert(data.length<7*2400&&far.length<data.length*.56);
+  const corners=Array.from({length:data.length/7},(_,i)=>data.slice(i*7,i*7+7));
+  const foliage=corners.filter(v=>v[6]!==26),framing=corners.filter(v=>v[6]===26);
+  assert(Math.max(...foliage.map(v=>v[1]))>Math.max(...framing.map(v=>v[1])));
+  for(const [, , ,u,v] of foliage)assert(u>=0&&u<=1&&v>=0&&v<=1);
+  const p=i=>foliage[i].slice(0,3),sub=(a,b)=>a.map((v,i)=>v-b[i]);
+  const a=sub(p(1),p(0)),b=sub(p(2),p(0)),c=sub(p(4),p(0));
+  const det=a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]);
+  assert(Math.abs(det)>.01,'lobe triangles do not share a single flat billboard');
  }
+ assert.notDeepEqual(build('gum',2),build('pine',2));
 });

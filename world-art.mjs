@@ -1,4 +1,4 @@
-import {crownUV,treeFinish,crownHabit,roundedTimber,crownSprays,crownLeader} from './vegetation.mjs';
+import {crownUV,crownHabit,roundedTimber,grownCrown} from './vegetation.mjs';
 import {height,surface,burnZ,tee,pin,bounds,currentHole} from './course.mjs';
 import {dykeFairway,dryStoneEdge} from './hole-two.mjs';
 import {buildPacificWorld} from './pebble-world.mjs';
@@ -435,37 +435,12 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
     const {x,z,H:h,kind:species}=model;
     const start=foliage.length,{r:R,R:radius,at:track}=oldTreeRig(model,oldTreeGround(treeLayout,height,x,z));
     const kind=species===2?'pine':species===1?'sycamore':'hawthorn';
-    const finish=treeFinish(kind,model.seed),habit=crownHabit(kind,model.seed),colour=habit.bark;
-    const treeMat=species===2?MAT.pine:MAT.treeLeaves;
-    roundedTimber(foliage,MAT.bark,Array.from({length:9},(_,i)=>{
-      const t=i/8;
-      return [track(-.04+1.024*t),radius*(.07+.99*(1-t)**.83+.47*Math.exp(-t*18))];
-    }),colour,14,{seed:model.seed,flare:.18});
+    const colour=crownHabit(kind,model.seed).bark,treeMat=species===2?MAT.pine:MAT.treeLeaves;
+    grownCrown(foliage,MAT.bark,treeMat,track,h,radius,kind,model.seed,1);
     for(let k=0;k<4;k++){
       const ang=k*TAU/4+R()*.65,D=h*(.047+R()*.045);
       const X=x+Math.sin(ang)*D,Z=z+Math.cos(ang)*D;
       vine(track(.042),[X,fringe(X,Z)[1]-.055,Z],radius*.72,.012,colour,model.seed+k);
-    }
-    if(species===2)crownLeader(foliage,MAT.bark,treeMat,track,h,colour,finish.crown,model.seed,habit.width);
-    const crownBase=species===2?.37:species===1?.36:.29,n=species===2?15:13;
-    for(let j=0;j<n;j++){
-      const t=(j+.37+R()*.52)/n;
-      const a=j*2.39996+R()*.57,start=crownBase+t*(.92-crownBase),root=track(start);
-      const frame=species===2?Math.pow(1-t,.80):Math.pow(Math.sin(Math.PI*(.18+t*.82)),.61);
-      const length=(.18+.16*frame)*h*(.71+R()*.53)*(species===0?1.18:1.)*habit.width*(1+habit.bias*Math.cos(a-habit.turn));
-      const vx=Math.cos(a)*length, vz=Math.sin(a)*length;
-      const end=[root[0]+vx+h*.039,root[1]+h*(species===2?.012+.064*t:.086+.085*R()),root[2]+vz];
-      const elbow=[root[0]+vx*.48,root[1]+h*(species===2?-.032:.042),root[2]+vz*.46];
-      roundedTimber(foliage,MAT.bark,[[root,radius*(.40-.26*t)],[elbow,radius*.18],[end,radius*.03]],colour,7,{seed:model.seed+j});
-      for(let k=0;k<(species===2?5:6);k++){
-        const along=.45+R()*.67,turn=k*2.39996+a, s=h*(species===2?.115:.145)*(.71+R()*.45);
-        const X=elbow[0]+(end[0]-elbow[0])*along+Math.cos(turn)*s*.63;
-        const Y=elbow[1]+(end[1]-elbow[1])*along+R()*s*.61;
-        const Z=elbow[2]+(end[2]-elbow[2])*along+Math.sin(turn)*s*.63;
-        const shade=((species===0?.38:species===1?.46:.28)+t*.19+R()*.18)*finish.tint;
-        crownSprays(foliage,treeMat,[X,Y-s*.45,Z],s*1.13*finish.width,s*(species===2?.85:1.30)*habit.tall,
-          turn,shade,finish.crown,{seed:model.seed+j*1379+k*613,pairs:k%2===0?2:1,spread:species===2?.57:.42,droop:.17});
-      }
     }
     flightTrees.push(flightTreeEnvelope(foliage,start,x,z));
   }
