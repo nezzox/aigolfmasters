@@ -34,3 +34,7 @@ node --test tests/*.test.mjs server/*.test.mjs
 ## Hosting
 
 [Play on GitHub Pages](https://nezzox.github.io/aigolfmasters/). The client and course data are static. The same RareCloud VPS as Dangerous Waters hosts a separate golf API behind its own HTTPS route. See [the protocol and local server setup](server/PROTOCOL.md).
+
+Each web release must use a new matching build ID in the HTML `agm-build`
+meta tag and `version.json`; bump URL versions of changed client modules
+as needed. The game signals an update but never reloads automatically.

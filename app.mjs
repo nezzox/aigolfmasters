@@ -1,3 +1,4 @@
+import {mountBuildUpdate} from './build-update.mjs';
 import {tee,pin,height,surface,currentHole,selectHole,holes} from './course.mjs';
 import {skillNames,validBuild,maxCarry,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
 import {view3d} from './view3d.mjs?v=bag2';
@@ -913,3 +914,9 @@ $('menu-player-value').textContent=playerName.getName()??'Set your name';
 drawHoleCard();drawRoundScore();enter('setup');showMenu();
 if(playerName.requireName()){mpResuming=mp.resume();if(mpResuming)showMenu('panel-multiplayer');}
 requestAnimationFrame(update);
+
+mountBuildUpdate({
+ button:$('update-game'),status:$('update-status'),current:document.querySelector('meta[name=agm-build]')?.content,
+ canReload:()=>!['swing','flight'].includes(phase)&&mpState?.phase!=='replay',
+ askReload:()=>!mp.connected||window.confirm('Reload now? If this update changes multiplayer rules, you may need to join a new lobby.'),
+});

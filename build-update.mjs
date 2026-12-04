@@ -1,0 +1,60 @@
+const BUILD=/^[a-zA-Z0-9._-]{1,64}$/;
+export function newerBuild(current,manifest){
+ const build=manifest?.build;
+ return typeof current==='string'&&BUILD.test(current)&&typeof build==='string'&&BUILD.test(build)&&build!==current?build:null;
+}
+export function updateUrl(href,build){
+ if(typeof build!=='string'||!BUILD.test(build))throw new TypeError('Invalid update build.');
+ const url=new URL(href);
+ url.searchParams.set('build',build);
+ return url;
+}
+
+export function mountBuildUpdate({button,status,current,canReload,askReload}){
+ let candidate=null,running=false,opening=false;
+ const announce=message=>{status.textContent=message;};
+ function paint(){
+  button.dataset.available=String(Boolean(candidate));
+  button.disabled=!candidate||opening;
+  button.title=candidate?'An update is available. Reload to apply.':'No update detected';
+  button.setAttribute('aria-label',candidate?'Update available. Reload the game.':'No update detected');
+ }
+ async function check(){
+  if(running||document.visibilityState==='hidden')return;
+  running=true;
+  try{
+   const url=new URL('./version.json',location.href);
+   url.searchParams.set('check',String(Date.now()));
+   const response=await fetch(url,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(6000)});
+   if(!response.ok)return;
+   const next=newerBuild(current,await response.json());
+   if(next&&!candidate)announce('Game update available.');
+   if(!next&&candidate)announce('');
+   candidate=next;paint();
+  }catch{/* A short network interruption should not interrupt a round. */}
+  finally{running=false;}
+ }
+ button.addEventListener('click',async()=>{
+  if(!candidate||opening)return;
+  if(!canReload()){announce('Wait for the shot or replay to finish, then update.');return;}
+  if(!askReload())return;
+  opening=true;paint();
+  const build=candidate;
+  try{
+   const url=new URL('./index.html',location.href);
+   url.searchParams.set('build',build);url.searchParams.set('check',String(Date.now()));
+   const response=await fetch(url,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(7000)});
+   const doc=response.ok?new DOMParser().parseFromString(await response.text(),'text/html'):null;
+   if(doc?.querySelector('meta[name=agm-build]')?.content!==build){
+    announce('The new version is still publishing. Try again in a moment.');return;
+   }
+   if(!canReload()){announce('Wait for the shot or replay to finish, then update.');return;}
+   location.replace(updateUrl(location.href,build).href);
+  }catch{announce('Could not load the update. Try again when online.');}
+  finally{opening=false;paint();}
+ });
+ paint();void check();
+ setInterval(check,60_000);
+ addEventListener('focus',check);
+ document.addEventListener('visibilitychange',check);
+}
