@@ -8,7 +8,7 @@
   <title>AI Golf Masters · Old Course</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./app.mjs?v=grip1"></script>
+  <script type="module" src="./app.mjs?v=mapzoom1"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -65,10 +65,10 @@
         <div class="paper-map"><canvas id="map" width="424" height="398" tabindex="0" aria-label="Course sketch: click or tap to set a landing point. Use the arrow keys to move it."></canvas></div>
         <div class="legend"><span><i class="legend-ball"></i>Ball</span><span><i class="legend-carry"></i><span id="aim-legend">Aim point</span></span><span id="rest-legend"><i class="legend-stop"></i>Estimated rest</span></div>
         <div id="aim-hint" class="aim-hint"></div>
-        <div id="green-tools" class="green-tools" role="group" aria-label="Green map zoom" hidden>
-          <span>GREEN ZOOM</span><button id="zoom-out" type="button" aria-label="Zoom out on the green">−</button>
-          <output id="zoom-value" aria-live="polite">1×</output><button id="zoom-in" type="button" aria-label="Zoom in on the green">+</button>
-          <button id="zoom-fit" type="button" aria-label="Fit the ball and cup on the map">Fit</button>
+        <div id="green-tools" class="green-tools" role="group" aria-label="Shot map zoom" hidden>
+          <span>MAP ZOOM</span><button id="zoom-out" type="button" aria-label="Zoom out on the shot map">−</button>
+          <output id="zoom-value" aria-live="polite">1×</output><button id="zoom-in" type="button" aria-label="Zoom in on the shot map">+</button>
+          <button id="zoom-fit" type="button" aria-label="Reset the shot map to its fitted view">Fit</button>
         </div>
         <div class="plan-controls">
           <label class="club-label" for="club"><span>CLUB</span><select id="club"></select></label>

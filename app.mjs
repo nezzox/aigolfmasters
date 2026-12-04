@@ -2,7 +2,7 @@ import {tee,pin,height,surface,currentHole,selectHole,holes} from './course.mjs'
 import {clubs,skillNames,validBuild,maxCarry,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs';
 import {view3d} from './view3d.mjs?v=grip1';
 import {robotStudio} from './robot-studio.mjs';
-import {planner} from './planner.mjs';
+import {planner} from './planner.mjs?v=mapzoom1';
 import {SWING_IMPACT,SWING_SIDE} from './robot3d.mjs?v=grip1';
 import {createGolfAudio} from './audio.mjs';
 import {ballRotationTrack,interpolatedBallRotation,STILL_BALL} from './ball3d.mjs';
@@ -147,13 +147,14 @@ const spin=()=>club().loft?Number(ui.spin.value):0;
 const pace=()=>club().loft?1:Number(ui.pace.value)/100;
 const minStroke=()=>club().loft?.38:.018;
 const greenMap=()=>surface(...from)==='green'||!club().loft&&distance(from,pin)<35;
-function changeZoom(index,anchor=pin){
+function changeZoom(index,anchor){
  index=cl(index,0,zoomLevels.length-1);
- if(index===zoomIndex||!greenMap()||phase!=='plan')return;
- if(index<=fitZoom)zoomCentre=null;
+ if(phase!=='plan'||index===zoomIndex&&anchor)return;
+ if(index===fitZoom&&!anchor)zoomCentre=null;
  else{
   const c=plan.inverse([ui.map.width/2,ui.map.height/2]),ratio=zoomLevels[zoomIndex]/zoomLevels[index];
-  zoomCentre=anchor.map((v,i)=>v+(c[i]-v)*ratio);
+  const focus=anchor??(distance(from,target)>=minStroke()?target:greenMap()?pin:from);
+  zoomCentre=anchor?focus.map((v,i)=>v+(c[i]-v)*ratio):index>zoomIndex?focus:c;
  }
  zoomIndex=index;rangeUpdate();updateMap();
 }
@@ -169,15 +170,15 @@ function rangeUpdate(){
  ui.curve.closest('label').hidden=!canSpin;ui.spin.closest('label').hidden=!canSpin;
  ui['putt-tools'].hidden=canSpin;ui.pace.disabled=!isPlan||canSpin;
  ui['pace-value'].value=Math.round(pace()*100)+'%';
- const showZoom=isPlan&&greenMap();
+ const showZoom=isPlan;
  ui['green-tools'].hidden=!showZoom;
- ui['zoom-out'].disabled=zoomIndex===0;ui['zoom-fit'].disabled=zoomIndex===fitZoom;
+ ui['zoom-out'].disabled=zoomIndex===0;ui['zoom-fit'].disabled=zoomIndex===fitZoom&&!zoomCentre;
  ui['zoom-in'].disabled=zoomIndex===zoomLevels.length-1;
  ui['zoom-value'].value=zoomLevels[zoomIndex]+'×';
  ui['aim-legend'].textContent=canSpin?'Aim point':'Putt aim';
  ui['rest-legend'].hidden=!canSpin||!snapshot?.preview;
- ui['green-read'].textContent=showZoom?'Arrows point downhill. Adjust aim and pace for the break.':'Select a line on the map and adjust the pace.';
- ui.map.setAttribute('aria-label',showZoom?'Green map. CUP marks the hole or points to it off the map. Click or tap to aim. Use arrow keys to fine-tune or scroll to zoom.':'Course map. Click or tap to aim. Use the arrow keys to fine-tune.');
+ ui['green-read'].textContent=greenMap()?'Arrows point downhill. Adjust aim and pace for the break.':'Select a line on the map and adjust the pace.';
+ ui.map.setAttribute('aria-label',greenMap()?'Green map. CUP marks the hole or points to it off the map. Click or tap to aim. Use arrow keys to fine-tune or scroll to zoom.':'Course map. Click or tap to aim. Use the arrow keys to fine-tune or scroll to zoom.');
  ui.swing.disabled=!isPlan||!render||distance(from,target)<minStroke()||inMatch()&&(!mpOnline||mpBusy||mpSelf?.submitted);
  const c=curve(),s=spin();
  ui['curve-value'].value=c===0?'Straight':(c<0?'Draw ':'Fade ')+Math.abs(c);
@@ -205,7 +206,7 @@ function updateMap(){
  if(ui['shot-planner'].hidden)return;
  const green=greenMap(),putting=!club().loft;
  plan.draw({from,target,max:max(),curve:curve(),shot:putting?null:snapshot?.preview,hasAim:distance(from,target)>=minStroke(),enabled:true,green,putting,
-   zoomLevel:green?zoomLevels[zoomIndex]:1,centre:green?zoomCentre:null});
+   zoomLevel:zoomLevels[zoomIndex],centre:zoomCentre});
 }
 function adjust(raw=target){
  target=limitTarget(from,raw,max());
@@ -684,12 +685,12 @@ ui['zoom-in'].onclick=()=>changeZoom(zoomIndex+1);
 ui['zoom-out'].onclick=()=>changeZoom(zoomIndex-1);
 ui['zoom-fit'].onclick=()=>changeZoom(fitZoom);
 ui.map.addEventListener('wheel',e=>{
- if(phase!=='plan'||!greenMap()||!e.deltaY||e.ctrlKey)return;
+ if(phase!=='plan'||!e.deltaY||e.ctrlKey)return;
  e.preventDefault();
  const now=performance.now();if(now-lastWheel<105)return;
  lastWheel=now;changeZoom(zoomIndex+(e.deltaY<0?1:-1),inputMap(e));
 },{passive:false});
-ui.club.onchange=()=>{if(!greenMap()){zoomIndex=fitZoom;zoomCentre=null;}adjust();};
+ui.club.onchange=()=>{zoomIndex=fitZoom;zoomCentre=null;adjust();};
 ui.curve.oninput=ui.spin.oninput=ui.pace.oninput=()=>adjust();
 ui['skip-fly'].onclick=()=>ready(performance.now());
 ui['replay-fly'].onclick=()=>startFly();
