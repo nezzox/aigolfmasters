@@ -1,6 +1,6 @@
 import {height,surface,bounds,pin,tee,currentHole} from './course.mjs';
 import {MOTION_BALL_RADIUS,CUP_RADIUS} from './golf.mjs';
-import {drawRobot} from './robot3d.mjs?v=grip1';
+import {drawRobot} from './robot3d.mjs?v=caddie1';
 import {ballSphere,visibleBallRadius,STILL_BALL} from './ball3d.mjs';
 import {createAntialias} from './antialias.mjs';
 import {makeResolutionController} from './render-resolution.mjs';
@@ -993,7 +993,7 @@ export function view3d(canvas){
    clearCover();
    hole=next;bakeStaticShadow=true;lastShadowRobot=null;
  }
- function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,rain=Math.max(0,(wet-.58)/.42),wind=0,windX=wind,windZ=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',phase='plan'}){
+ function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,rain=Math.max(0,(wet-.58)/.42),wind=0,windX=wind,windZ=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',swingAnimation,selectedClub,bagClubs,pickupProgress=null,phase='plan'}){
    const [w,h]=sceneResolution(canvas.clientWidth,canvas.clientHeight,devicePixelRatio,clock,phase);
    if(w<1||h<1)return;
    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
@@ -1015,10 +1015,10 @@ export function view3d(canvas){
 
    if(!fly){
      // The robot and club cast a real moving silhouette during the swing.
-     const stamp=JSON.stringify([robot,aim,parts,swingClub,phase]);
+     const stamp=JSON.stringify([robot,aim,parts,swingClub,swingAnimation,selectedClub?.id??selectedClub?.name,bagClubs?.map(c=>c.id),pickupProgress,phase]);
      if(!lastShadowRobot||stamp!==lastShadowPose||lastShadowProgress!==swingProgress||lastShadowKind!==swingClub){
        robotSurfaceData.length=0;
-       drawRobot(agent,{robot,aim,parts,swingProgress,swingClub,phase,ball,clock,groundHeight:renderedGround},characterArt);
+       drawRobot(agent,{robot,aim,parts,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,phase,ball,clock,groundHeight:renderedGround},characterArt);
        upload(geometry.robot,agent);
        const normals=new Float32Array(geometry.robot.count*4);
        for(let i=0;i<robotSurfaceData.length;i++)normals[i]=robotSurfaceData[i]??0;

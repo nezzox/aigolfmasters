@@ -260,3 +260,14 @@ dialog::backdrop{background:#10241c9e;backdrop-filter:blur(4px)}
 
 .mp-players li,.mp-hud li{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.mp-players li small,.mp-hud li small{white-space:nowrap;opacity:.82}
 #mp-clock{padding:4px 5px;background:#10251cda;border:1px solid #e3edd044;border-radius:4px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.16}
+
+.shot-forecast{margin:0 0 7px;padding:5px 8px;border-left:2px solid #d5bd79;color:var(--ink,#f2e8cc);font-size:.77rem;line-height:1.26}
+.shot-forecast[aria-busy="true"]{opacity:.68}
+.shop-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:12px 0}
+.shop-filters label{display:grid;gap:4px;font-size:.81rem}
+.shop-filters select{max-width:100%;padding:6px 8px}
+.shop-status{min-height:1.2em;font-size:.83rem;margin-bottom:8px}
+.shop-list{display:grid;gap:7px;max-height:34vh;overflow:auto;overscroll-behavior:contain}
+.shop-club-card{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border:1px solid #bac79d4a;border-radius:8px;background:#233633}
+.shop-club-card p{font-size:.77rem;margin:.25rem 0 0}
+.shop-club-card button{flex-shrink:0;white-space:nowrap}

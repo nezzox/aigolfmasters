@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=bag2">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./app.mjs?v=mapzoom1"></script>
+  <script type="module" src="./app.mjs?v=bag2"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -79,6 +79,7 @@
             <small id="green-read">Arrows point downhill. Adjust your aim and pace for the break.</small>
           </div>
         </div>
+        <output id="shot-forecast" class="shot-forecast" hidden></output>
         <div class="shot-footer"><div><strong id="yards">—</strong><small id="lie">Ball position</small></div><button id="swing" class="primary" type="button">Lock in shot <span>↗</span></button></div>
     </aside>
   </main>
@@ -179,14 +180,22 @@
         <button class="menu-back" type="button" data-menu-back>← Main menu</button>
         <p class="menu-status">COMING SOON</p>
         <h3 id="menu-shop-title">Shop</h3>
-        <p>Use your prize money to buy new clubs once the pro shop opens. You can already try the starter clubs from the shot planner.</p>
-        <div class="menu-preview" aria-label="Shop preview"><button type="button" disabled>Browse clubs</button><span class="menu-balance">Balance: <output id="menu-balance">0 SEK</output></span></div>
+        <p>Fit your 14-club single-player bag. Compare each model against the original club for that slot. Multiplayer uses a shared competition bag.</p>
+        <div class="shop-filters">
+          <label>Brand <select id="shop-brand"></select></label>
+          <label>Club <select id="shop-slot"></select></label>
+          <span class="menu-balance">Balance: <output id="menu-balance">0 SEK</output></span>
+        </div>
+        <div id="shop-status" role="status" class="shop-status"></div>
+        <div id="shop-list" class="shop-list" aria-label="Available clubs"></div>
       </section>
       <section id="menu-panel-skills" class="menu-page menu-detail" aria-labelledby="menu-skills-title" hidden>
         <button class="menu-back" type="button" data-menu-back>← Main menu</button>
         <p class="menu-status">ROBOT WORKSHOP</p>
         <h3 id="menu-skills-title">Skills</h3>
-        <p>Distribute your 50 starting points across Power, Control, Curve and Spin. Earned upgrades will be added later.</p>
+        <p>Set your 50 starting points in the workshop. Spend prize money on 0.5% upgrades for single-player rounds.</p>
+        <p>Balance: <output id="training-balance">0 SEK</output></p>
+        <div id="training-list" class="shop-list" aria-label="Robot training"></div>
         <button id="menu-workshop" class="primary" type="button">Open workshop <span aria-hidden="true">↗</span></button>
       </section>
       <footer class="menu-footer"><span>THE OLD COURSE</span><span><i aria-hidden="true"></i> LINKS GOLF</span></footer>

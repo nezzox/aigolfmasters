@@ -78,3 +78,23 @@ test('ball settling slowly over the opening drops instead of showing as a lie',(
  assert.equal(settled.events.find(e=>e.kind==='cup').speed,0);
  assert.deepEqual(settled.end,pin);
 });
+
+test('slow putt stopping inside the visible rim tips into the hole',()=>{
+ const s=putt([pin[0]-.6,pin[1]-.3],pin);
+ const drop=s.events.find(e=>e.kind==='cup');
+ assert.equal(s.result,'holed');
+ assert.equal(drop.speed,0);
+ const edge=s.frames[drop.frame];
+ const off=Math.hypot(edge.x-pin[0],edge.z-pin[1]);
+ assert(off>cupCaptureRadius(0),'ball is not vertically clear of the inner lip');
+ assert(off<CUP_RADIUS,'contact point is inside the physical rim');
+ assert.deepEqual(s.end,pin);
+ assert(s.frames.at(-1).y<s.frames[drop.frame].y);
+});
+
+test('a ball resting outside the rim stays on the green even if its silhouette overlaps the hole',()=>{
+ const from=[pin[0]+CUP_RADIUS+.003,pin[1]],s=putt(from,from);
+ assert.equal(s.result,'stopped');
+ assert.deepEqual(s.end,from);
+ assert.equal(s.events.some(e=>e.kind==='cup'),false);
+});

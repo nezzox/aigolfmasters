@@ -1,9 +1,11 @@
 import {tee,pin,height,surface,currentHole,selectHole,holes} from './course.mjs';
-import {clubs,skillNames,validBuild,maxCarry,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs';
-import {view3d} from './view3d.mjs?v=grip1';
+import {clubs,skillNames,validBuild,maxCarry,limitTarget,pathPoint,simulate,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
+import {view3d} from './view3d.mjs?v=bag2';
+import {starterClubs,starterBag,clubBrands,shopClubs,clubById,starterClubIndex,normalizeBag,clubSummary} from './equipment.mjs';
+import {forecastShot} from './shot-forecast.mjs';
 import {robotStudio} from './robot-studio.mjs';
 import {planner} from './planner.mjs?v=mapzoom1';
-import {SWING_IMPACT,SWING_SIDE} from './robot3d.mjs?v=grip1';
+import {SWING_IMPACT,SWING_SIDE,CLUB_PICKUP_MS,swingAnimation,bagCameraFocus} from './robot3d.mjs?v=bag2';
 import {createGolfAudio} from './audio.mjs';
 import {ballRotationTrack,interpolatedBallRotation,STILL_BALL} from './ball3d.mjs';
 
@@ -35,7 +37,7 @@ let activeSwing=null,lastDistance=-1,viewMemory=null;
 let mpState=null,mpSelf=null,mpReplay=null,mpPlanKey='',mpBusy=false,mpOnline=false,mpJoining=false,mpSetup=null,mpError='',mpNetwork='';
 let mpResuming=false,mpSeenTurn=0,mpClockTick=-1;
 const inMatch=()=>Boolean(mpState&&mpState.phase!=='lobby');
-const mySkills=()=>inMatch()?mpSelf?.skills:profile?.skills;
+const mySkills=()=>inMatch()?mpSelf?.skills:careerSkills();
 const playerName=playerNameSetup({onName:name=>{
  $('menu-player-value').textContent=name;
  if(!mp.connected&&!mpState){mpResuming=mp.resume();if(mpResuming)showMenu('panel-multiplayer');}
@@ -51,8 +53,8 @@ const money=n=>n.toLocaleString('en-GB')+' SEK';
 function cash(){
  const n=Number(progressSave?.bank??read('bank',0));return Number.isFinite(n)&&n>=0?n:0;
 }
-function saveCareer(round,bank=cash()){
- progressSave={bank,round};save('career',progressSave);checkpoint=round;
+function saveCareer(round,bank=cash(),equipment=progressSave?.equipment,upgrades=progressSave?.upgrades){
+ progressSave={bank,round,equipment,upgrades};save('career',progressSave);checkpoint=round;
 }
 function saveStroke(number=currentHole.number,ball=from,count=strokes,bank=cash()){
  saveCareer({number,ball,count,results,length:roundLength,season,elapsed:Math.max(0,performance.now()-weatherStart)},bank);
@@ -79,6 +81,90 @@ function drawRoundScore(){
  ui['round-score'].textContent=results.length?scoreLabel(total.score):'—';
  ui['round-score'].title=results.map(h=>h.name+': '+h.strokes+' strokes ('+scoreLabel(h.score)+')').join(' · ');
 }
+function trainedSkills(){
+ return Object.fromEntries(skillNames.map(k=>{
+  const n=progressSave?.upgrades?.[k];
+  return [k,Number.isInteger(n)?cl(n,0,200):0];
+ }));
+}
+function careerSkills(){
+ if(!profile)return null;
+ const trained=trainedSkills();
+ return Object.fromEntries(skillNames.map(k=>[k,Math.min(200,profile.skills[k]+trained[k])]));
+}
+const trainingPrice=n=>100+Math.floor(n/5)*65;
+function renderTraining(){
+ const list=$('training-list'),trained=trainedSkills(),total=careerSkills(),bank=cash();
+ $('training-balance').value=money(bank);
+ list.hidden=!total;
+ if(!total)return;
+ list.replaceChildren(...skillNames.map(k=>{
+  const row=document.createElement('section'),info=document.createElement('div'),label=document.createElement('strong'),level=document.createElement('p'),buy=document.createElement('button');
+  row.className='shop-club-card';label.textContent=skillLabels[k];
+  level.textContent=pct(total[k])+' · '+trained[k]+' trained steps';
+  buy.className='mp-secondary';buy.type='button';
+  const cost=trainingPrice(trained[k]);
+  buy.textContent=total[k]>=200?'Maxed':'+0.5% · '+money(cost);
+  buy.disabled=total[k]>=200||inMatch()||bank<cost;
+  buy.onclick=()=>{
+   const snapshot=trainedSkills(),funds=cash(),price=trainingPrice(snapshot[k]);
+   if(inMatch()||!careerSkills()||careerSkills()[k]>=200||funds<price)return;
+   snapshot[k]++;saveCareer(checkpoint,funds-price,progressSave?.equipment,snapshot);renderTraining();
+  };
+  info.append(label,level);row.append(info,buy);return row;
+ }));
+}
+const ownedClubs=()=>new Set((Array.isArray(progressSave?.equipment?.owned)?progressSave.equipment.owned:[]).filter(id=>clubById(id)?.price>0));
+function equippedClubs(){
+ const owned=ownedClubs();
+ return normalizeBag(progressSave?.equipment?.bag).map(id=>clubById(id)).map(c=>c.price&&!owned.has(c.id)?starterClubs[starterClubIndex(c.id)]:c);
+}
+let soloBag=equippedClubs();
+const availableClubs=()=>inMatch()?clubs:soloBag;
+function plannerClubs(){
+ const current=ui.club.value,list=availableClubs();
+ ui.club.replaceChildren(...list.map((c,i)=>new Option(c.label??c.name,i)));
+ ui.club.value=list[Number(current)]?current||'0':'0';
+}
+function renderShop(){
+ const brand=$('shop-brand'),slot=$('shop-slot'),list=$('shop-list');
+ if(!brand.options.length){
+  brand.replaceChildren(...clubBrands.map(b=>new Option(b.name,b.id)));
+  slot.replaceChildren(new Option('All types',''),...starterBag.map(id=>new Option(clubById(id).name,clubById(id).slot)));
+ }
+ const owned=ownedClubs(),equipped=new Set(soloBag.map(c=>c.id)),bank=cash();
+ $('menu-balance').value=money(bank);
+ const products=shopClubs.filter(c=>(!slot.value||c.slot===slot.value)&&c.brandId===brand.value);
+ const selectedBrand=clubBrands.find(b=>b.id===brand.value);
+ const intro=document.createElement('p');intro.textContent=selectedBrand?.description??'';
+ list.replaceChildren(intro,...products.map(c=>{
+  const card=document.createElement('section'),info=document.createElement('div'),name=document.createElement('strong'),stats=document.createElement('p'),button=document.createElement('button');
+  card.className='shop-club-card';name.textContent=c.label;
+  stats.textContent=clubSummary(c).join(' · ');
+  button.type='button';button.className='mp-secondary';
+  const has=owned.has(c.id);
+  button.textContent=equipped.has(c.id)?'Equipped':has?'Equip':'Buy · '+money(c.price);
+  button.disabled=equipped.has(c.id)||!has&&bank<c.price;
+  button.onclick=()=>equipClub(c.id);
+  info.append(name,stats);card.append(info,button);return card;
+ }));
+ const changed=soloBag.filter(c=>c.price);
+ if(changed.length){
+  const button=document.createElement('button');button.type='button';button.className='mp-secondary';button.textContent='Equip all starter clubs';
+  button.onclick=()=>{saveCareer(checkpoint,cash(),{owned:[...ownedClubs()],bag:starterBag});soloBag=equippedClubs();plannerClubs();$('shop-status').textContent='Starter bag equipped.';renderShop();};
+  list.append(button);
+ }
+}
+function equipClub(id){
+ const c=clubById(id),owned=ownedClubs(),bank=cash();
+ if(!c||!c.price||inMatch()||soloBag.some(x=>x.id===id)||!owned.has(id)&&bank<c.price)return;
+ const cost=owned.has(id)?0:c.price;owned.add(id);
+ const bag=soloBag.map(x=>x.slot===c.slot?id:x.id);
+ saveCareer(checkpoint,bank-cost,{owned:[...owned],bag});
+ soloBag=equippedClubs();plannerClubs();
+ $('shop-status').textContent=cost?'Bought and equipped '+c.label+'.':'Equipped '+c.label+'.';
+ renderShop();
+}
 const zoomLevels=[.5,.75,1,1.5,2.25,3.4,5.1,7.6],fitZoom=2;
 let zoomIndex=fitZoom,zoomCentre=null,lastWheel=0;
 let muted=Boolean(read('mute',false));
@@ -93,7 +179,7 @@ function updateSound(){
 const plan=planner(ui.map);
 try{render=view3d(ui.scene);}catch(e){ui.fatal.hidden=false;ui.fatal.textContent=e.message;}
 function options(){
- ui.club.replaceChildren(...clubs.map((c,i)=>new Option(c.name,i)));
+ plannerClubs();
  ui.parts.textContent='';
  for(let i=0;i<4;i++){
    const line=document.createElement('div');line.className='part-line';
@@ -141,7 +227,7 @@ function showBuild(origin='round',startsRound=false){
  ui.start.firstChild.textContent=startsRound?'Start round ':'Save robot ';
  paintBuild();ui.build.showModal();syncPlanner();
 }
-const club=()=>clubs[Number(ui.club.value)]||clubs[0];
+const club=()=>availableClubs()[Number(ui.club.value)]||availableClubs()[0];
 const curve=()=>club().loft?Number(ui.curve.value):0;
 const spin=()=>club().loft?Number(ui.spin.value):0;
 const pace=()=>club().loft?1:Number(ui.pace.value)/100;
@@ -157,6 +243,32 @@ function changeZoom(index,anchor){
   zoomCentre=anchor?focus.map((v,i)=>v+(c[i]-v)*ratio):index>zoomIndex?focus:c;
  }
  zoomIndex=index;rangeUpdate();updateMap();
+}
+let forecastTimer,forecastAbort,lastForecastAt=-Infinity;
+function queueForecast(edit=true){
+ const out=$('shot-forecast'),can=phase==='plan'&&!ui['shot-planner'].hidden&&Boolean(mySkills())&&distance(from,target)>=minStroke();
+ out.hidden=!can;
+ if(!edit&&can&&(out.getAttribute('aria-busy')==='true'||performance.now()-lastForecastAt<2800))return;
+ clearTimeout(forecastTimer);forecastAbort?.abort();
+ if(!can){out.setAttribute('aria-busy','false');out.value='';return;}
+ const spec={from:[...from],target:[...target],club:club(),curve:curve(),spin:spin(),pace:pace(),skills:mySkills(),weather,rimCapture:!inMatch()};
+ const hole=currentHole.number;
+ const ctl=new AbortController();forecastAbort=ctl;
+ if(!out.textContent)out.textContent='Estimating shot success…';
+ out.setAttribute('aria-busy','true');
+ forecastTimer=setTimeout(async()=>{
+  try{
+   const r=await forecastShot(spec,{hole,signal:ctl.signal});
+   if(ctl.signal.aborted)return;
+   const pct=v=>v===0?'≤1%':v===100?'≥99%':v+'%';
+   const tolerance=r.tolerance?.toLocaleString('en-GB',{maximumFractionDigits:r.tolerance>=1?1:2});
+   const label=r.kind==='landing'?'Land within '+tolerance+' m of aim':r.kind==='cup'?'Hole this putt':'Finish within '+tolerance+' m of aim';
+   lastForecastAt=performance.now();
+   out.value=label+' · '+pct(r.chance)+(r.kind==='leave'?' · Cup '+pct(r.cupChance):'');
+   out.title='Estimate from simulated shots with the current club, skills, lie and weather. It is not a guarantee.';
+   out.setAttribute('aria-busy','false');
+  }catch(error){if(!ctl.signal.aborted){out.value='Shot estimate unavailable';out.setAttribute('aria-busy','false');}}
+ },140);
 }
 const max=()=>maxCarry(from,club(),mySkills()??{power:0},weather,curve());
 function rangeUpdate(){
@@ -208,17 +320,19 @@ function updateMap(){
  plan.draw({from,target,max:max(),curve:curve(),shot:putting?null:snapshot?.preview,hasAim:distance(from,target)>=minStroke(),enabled:true,green,putting,
    zoomLevel:zoomLevels[zoomIndex],centre:zoomCentre});
 }
-function adjust(raw=target){
+function adjust(raw=target,edit=true){
  target=limitTarget(from,raw,max());
- if(mySkills()&&phase==='plan')snapshot=club().loft&&distance(from,target)>=minStroke()?{preview:simulate({from,target,club:club(),curve:curve(),spin:spin(),skills:mySkills(),weather})}:null;
- rangeUpdate();updateMap();
+ if(mySkills()&&phase==='plan')snapshot=club().loft&&distance(from,target)>=minStroke()?{preview:simulate({from,target,club:club(),curve:curve(),spin:spin(),skills:mySkills(),weather,rimCapture:!inMatch()})}:null;
+ rangeUpdate();updateMap();queueForecast(edit);
 }
 function chooseAtBall(){
+ plannerClubs();
  zoomIndex=fitZoom;zoomCentre=null;ui.pace.value=100;
  const dist=distance(from,pin), lie=surface(...from);
  let i=lie==='green'?4:dist<60?3:dist<105?2:dist<175?1:0;
  ui.curve.value=0;ui.spin.value=0;
  if(lie==='sand')i=3;
+ if(!inMatch())i=soloBag.findIndex(c=>c.slot===['driver','iron-5','wedge-pw','wedge-sw','putter'][i]);
  ui.club.value=i;
  // A starter club saves clicks, but the game never supplies a landing target.
  adjust(from);
@@ -227,6 +341,7 @@ function syncPlanner(){
  const show=phase==='plan'&&!ui.build.open&&!ui.result.open&&!ui['main-menu'].open;
  ui['shot-planner'].hidden=!show;
  if(!show)drag=null;
+ queueForecast();
 }
 function enter(p,t=performance.now()){
  const fromPhase=phase;
@@ -261,7 +376,8 @@ const menuSections=['home','panel-multiplayer','panel-shop','panel-skills'];
 let menuReturn='single';
 function menuPanel(panel){
  for(const section of menuSections)ui['menu-'+section].hidden=section!==panel;
- if(panel==='panel-shop')$('menu-balance').value=money(cash());
+ if(panel==='panel-shop')renderShop();
+ if(panel==='panel-skills')renderTraining();
  if(ui['main-menu'].open){
   const focus=panel==='home'?ui['menu-'+menuReturn]:ui['menu-'+panel].querySelector('[data-menu-back]');
   focus?.focus();
@@ -371,7 +487,7 @@ function watchNext(){
  if(!p||!clubs[r.club]){mpReplay.at=performance.now();return;}
  mpReplay.player=p;mpReplay.current=r;from=r.from.slice();target=r.target.slice();weather=r.weather;
  audio.weather(weather);
- beginSwing({from,target,club:clubs[r.club],curve:r.curve,spin:r.spin,pace:r.pace,skills:p.skills,weather,seed:r.seed},'Watching '+p.name);
+ beginSwing({from,target,club:clubs[r.club],curve:r.curve,spin:r.spin,pace:r.pace,rimCapture:false,skills:p.skills,weather,seed:r.seed},'Watching '+p.name);
 }
 function acknowledgeReplay(){
  if(!mpReplay||mpReplay.sent||mpSelf.ready||mpSelf.active===false)return;
@@ -454,11 +570,13 @@ function beginSwing(spec,label){
  const type=spec.club.loft?'full':'putt';
  wakeAudio();audio.cue('servo');
  enter('swing');
- activeSwing={type,club:spec.club.name,duration:type==='putt'?1500:2450,start:phaseTime,whoosh:false,
+ const pickupDuration=inMatch()?0:CLUB_PICKUP_MS;
+ activeSwing={type,club:spec.club.name,selectedClub:spec.club,animation:swingAnimation(spec),pickupStart:phaseTime,pickupDuration,
+   duration:type==='putt'?1500:2450,start:phaseTime+pickupDuration,whoosh:false,
    nextEvent:0,rotation:ballRotationTrack(shot.frames,spec.spin,PHYSICAL_BALL_RADIUS),heading:null};
  lastDistance=-1;
  ui['scene-title'].textContent=label;
- ui['scene-detail'].textContent=spec.club.name+' · Executing planned shot';
+ ui['scene-detail'].textContent=(pickupDuration?'Selecting ':'')+(spec.club.label??spec.club.name)+(pickupDuration?'':' · Executing planned shot');
 }
 function lock(){
  if(phase!=='plan'||!render||distance(from,target)<minStroke())return;
@@ -467,7 +585,7 @@ function lock(){
   return;
  }
  strokes++;
- beginSwing({from,target,club:club(),curve:curve(),spin:spin(),skills:profile.skills,weather,pace:pace(),seed:(season%100003)+currentHole.number*1021+strokes+23},'Stroke '+strokes);
+ beginSwing({from,target,club:club(),curve:curve(),spin:spin(),skills:careerSkills(),weather,pace:pace(),seed:(season%100003)+currentHole.number*1021+strokes+23},'Stroke '+strokes);
 }
 function drawScorecard(final){
  const body=$('scorecard-body'),table=document.createElement('table');
@@ -560,13 +678,18 @@ function update(now){
  if(roundStarted&&!inMatch()&&now-lastWeather>=750){
   lastWeather=now;weather=readWeather(now);
   audio.weather(weather);
-  if(phase==='plan')adjust();
+  if(phase==='plan')adjust(target,false);
   else if(phase==='fly'||phase==='swing'||phase==='flight')rangeUpdate();
  }
  if(phase==='fly'&&now-phaseTime>=9200)ready(now);
  if(phase==='waiting'&&mpReplay?.at<=now)watchNext();
- let progress=0,swingClub=club().name==='Putter'?'putt':'full';
+ let progress=0,pickupProgress=null,swingClub=club().loft?'full':'putt';
  if(activeSwing&&(phase==='swing'||phase==='flight')){
+  if(phase==='swing'&&now<activeSwing.start&&activeSwing.pickupDuration){
+   pickupProgress=cl((now-activeSwing.pickupStart)/activeSwing.pickupDuration,0,1);
+  }else if(phase==='swing'&&ui['scene-detail'].textContent.startsWith('Selecting ')){
+   ui['scene-detail'].textContent=(activeSwing.selectedClub.label??activeSwing.club)+' · Executing planned shot';
+  }
   progress=cl((now-activeSwing.start)/activeSwing.duration,0,1);
   swingClub=activeSwing.type;
   if(swingClub==='full'&&!activeSwing.whoosh&&progress>=SWING_IMPACT-.065){
@@ -641,17 +764,23 @@ function update(now){
     }
     const pose=addressCamera(robot,a,b.y,phase==='swing'?progress:0,phase==='plan');
     eye=pose.eye;look=pose.look;
+    if(pickupProgress!==null){
+     const [x,z]=bagCameraFocus(robot,a,pickupProgress),dx=x-robot[0],dz=z-robot[1];
+     eye=[eye[0]+dx,eye[1],eye[2]+dz];look=[look[0]+dx,look[1],look[2]+dz];
+    }
  }
  if(viewMemory&&phase!=='fly'&&phase!=='setup'){
   const response=1-Math.exp(-cameraDt/(phase==='flight'?34:phase==='swing'?43:64));
   eye=mix3(viewMemory.eye,eye,response);look=mix3(viewMemory.look,look,response);
  }
  viewMemory={eye,look};
+ const holedAtRest=phase==='finished'&&!inMatch()&&shot?.result==='holed'||phase==='waiting'&&mpReplay?.current?.result==='holed';
  if(render&&(phase==='fly'||phase==='flight'||phase==='swing'||now-lastFrame>=40)){
    const strikeAge=(now-phaseTime)/1000;
    const turfStrike=phase==='flight'&&swingClub==='full'&&strikeAge>=0&&strikeAge<.55&&
      activeSwing.club!=='Driver'&&surface(...shotStart)!=='tee'?{from:shotStart,aim,age:strikeAge}:null;
-   render({turfStrike,eye,look,ball:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
+   const swingActive=phase==='swing'||phase==='flight';
+   render({pickupProgress,swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:club(),bagClubs:inMatch()?undefined:soloBag,turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
      wet:weather.wet,rain:weather.rain,wind:weather.side,windX:weather.side,windZ:weather.tail,clock:now,parts:mpReplay?.player?.parts??(inMatch()?mpSelf?.parts:profile?.parts)??defaultParts,fly});
    lastFrame=now;
  }
@@ -729,6 +858,7 @@ $('new-round').onclick=()=>{
  enter('setup');drawHoleCard();drawRoundScore();showMenu();
 };
 for(const name of ['multiplayer','shop','skills'])ui['menu-'+name].onclick=()=>{if(!playerName.requireName())return;menuReturn=name;menuPanel('panel-'+name);};
+$('shop-brand').onchange=$('shop-slot').onchange=renderShop;
 $('menu-player-name').onclick=()=>playerName.editName();
 $('mp-create').onclick=()=>{const length=Number($('mp-length').value);withRobot(()=>mp.create(namedPlayer(),length));};
 $('mp-join-form').onsubmit=e=>{
