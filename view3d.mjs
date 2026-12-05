@@ -118,10 +118,17 @@ float noise(vec2 p){
  return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
 }
 vec3 skyColor(vec3 ray,float sunHalo){
- float u=fract(.5+atan(ray.z,ray.x)/(2.*PI)+.81);
+ float u=.5+atan(ray.z,ray.x)/(2.*PI)+.81;
  float elevation=max(0.,ray.y);
- float v=acos(clamp(ray.y,-1.,1.))/PI;
- vec3 photo=mix(vec3(128.,155.,182.)/255.,texture(skyMap,vec2(u,clamp(.504+(v-.50)*1.32,.0,.501))).rgb,skyPhotoMix);
+ float v=clamp(.504+(acos(clamp(ray.y,-1.,1.))/PI-.50)*1.32,0.,.501);
+ // Longitude wraps; its direction vector does not. Differentiating atan
+ // or fract across a wrap picked an averaged mip for isolated pixel quads,
+ // leaving a dotted seam across the clouds. Keep repeat addressing and
+ // supply the continuous azimuth gradient instead.
+ vec2 azimuth=vec2(-ray.z,ray.x)/(2.*PI*max(dot(ray.xz,ray.xz),1.e-6));
+ vec2 skyDx=vec2(dot(azimuth,dFdx(ray.xz)),dFdx(v));
+ vec2 skyDy=vec2(dot(azimuth,dFdy(ray.xz)),dFdy(v));
+ vec3 photo=mix(vec3(128.,155.,182.)/255.,textureGrad(skyMap,vec2(u,v),skyDx,skyDy).rgb,skyPhotoMix);
  float luma=dot(photo,vec3(.21,.72,.07));
  vec3 cleanBlue=mix(vec3(.63,.77,.86),vec3(.18,.37,.61),pow(smoothstep(0.,.86,elevation),.44));
  float cloud=smoothstep(.35,.76,luma);
