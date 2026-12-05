@@ -48,12 +48,17 @@ export function clubLieProfile(club,lie,liePenalty=true){
  }
  return {carry:reach,spread,launch};
 }
-function carryFor(club,skills,curve,factor){
- return club.loft?Math.max(3,club.carry*(.61+.39*clamp(skills.power/200,0,1))*factor*(1-Math.abs(curve)/320)):
+function carryFor(club,skills,curve,factor,lie){
+ // More headroom from a tee without changing approach shots, accuracy,
+ // lie/shape penalties or the putting curve.
+ const power=clamp(skills.power/200,0,1);
+ const reach=lie==='tee'?.705+.395*power:.61+.39*power;
+ return club.loft?Math.max(3,club.carry*reach*factor*(1-Math.abs(curve)/320)):
    club.carry*(.84+.16*skills.power/200)*factor;
 }
 export function maxCarry(from,club,skills,_weather,curve=0,liePenalty=true){
- return carryFor(club,skills,curve,clubLieProfile(club,surface(...from),liePenalty).carry);
+ const lie=surface(...from);
+ return carryFor(club,skills,curve,clubLieProfile(club,lie,liePenalty).carry,lie);
 }
 export function limitTarget(from,target,r){
  const d=Math.hypot(target[0]-from[0],target[1]-from[1]),s=d>r?r/d:1;
@@ -154,7 +159,7 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
  const rand=n=>{const f=Math.sin((seed+n)*12.9898)*43758.5453;return (f-Math.floor(f))*2-1;};
  const air=club.loft>0, wet=clamp(weather.wet??0,0,1);
  const startLie=surface(...from),strike=clubLieProfile(club,startLie,liePenalty);
- const aimed=limitTarget(from,target,carryFor(club,skills,curve,strike.carry));
+ const aimed=limitTarget(from,target,carryFor(club,skills,curve,strike.carry,startLie));
  const dist=Math.hypot(aimed[0]-from[0],aimed[1]-from[1]);
  const mastery=clamp(skills.control/200,0,1);
  const scatter=(1-mastery)**1.55;

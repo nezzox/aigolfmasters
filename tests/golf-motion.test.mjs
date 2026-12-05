@@ -83,7 +83,8 @@ test('a centered green putt at slightly eager pace can drop, not a blasted or of
 });
 
 test('sub-frame contact keeps speed continuous in the actual replay timeline',()=>{
- const s=play({spin:-100}),hits=impacts(s);
+ // Aim explicitly at the three-hop patch, independent of maximum tee range.
+ const s=play({target:[0,150],spin:-100}),hits=impacts(s);
  assert(hits.length>=3);
  assert(s.frames.every((f,i)=>i===0?f.time===0:f.time>s.frames[i-1].time&&f.time<=s.frames[i-1].time+1));
  const fractional=hits.slice(1).map(h=>h.frame).filter(i=>s.frames[i].time-s.frames[i-1].time<.4);

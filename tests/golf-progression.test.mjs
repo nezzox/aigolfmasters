@@ -7,14 +7,21 @@ const calm={side:0,tail:0,wet:0},starter={power:13,control:13,curve:12,spin:12};
 const putter=clubs.at(-1),driver=clubs[0];
 const putt=(from,target,opts={})=>simulate({from,target,club:putter,spin:0,curve:0,skills:starter,weather:calm,...opts});
 
-test('balanced starter driver is meaningfully short and all-in power pays off',()=>{
+test('driver starts about 15% longer, grows smoothly to +10% at max; putting is unchanged',()=>{
+ const legacy=p=>driver.carry*(.61+.39*p/200);
+ const level=p=>({...starter,power:p});
  const balanced=maxCarry(tee,driver,starter,calm);
- const allIn=maxCarry(tee,driver,{...starter,power:50},calm);
- const trained=maxCarry(tee,driver,{...starter,power:150},calm);
- assert(balanced>=138&&balanced<=150);
+ const allIn=maxCarry(tee,driver,level(50),calm);
+ const trained=maxCarry(tee,driver,level(150),calm);
+ assert(Math.abs(maxCarry(tee,driver,level(0),calm)/legacy(0)-1.15)<.01);
+ assert.equal(+(balanced/legacy(13)).toFixed(2),1.15);
  assert(allIn>balanced+12);
  assert(trained>balanced+53);
- assert(maxCarry(tee,driver,{...starter,power:200},calm)<=driver.carry);
+ assert.equal(+(maxCarry(tee,driver,level(200),calm)/driver.carry).toFixed(2),1.10);
+ for(let p=1;p<=200;p++)assert(maxCarry(tee,driver,level(p),calm)>maxCarry(tee,driver,level(p-1),calm));
+ const result=simulate({from:tee,target:[tee[0],tee[1]+900],club:driver,spin:0,curve:0,skills:starter,weather:calm});
+ assert(Math.abs(Math.hypot(result.landing[0]-tee[0],result.landing[1]-tee[1])-balanced)<1e-6);
+ for(const p of [0,13,50,100,200])assert.equal(maxCarry(pin,putter,level(p),calm),putter.carry*(.84+.16*p/200));
 });
 
 test('control meaningfully tightens seeded club dispersion, with no bias added to the preview',()=>{

@@ -15,7 +15,10 @@ AGM_PORT=8793 AGM_HOST=127.0.0.1 AGM_ALLOWED_ORIGINS=http://127.0.0.1:8000 node 
 
 Use Node 22+ (tested with Node 24). Run from the desired checked-out release,
 including the root modules. Using the same commit for GitHub Pages and the API
-keeps deterministic playback compatible. Default bind is `127.0.0.1:8793`.
+keeps deterministic playback compatible. The live v9 route uses the expanded
+Power curve for lofted tee shots. The existing v8 route and its archived v33
+browser build retain their previous carry and serve in-progress v8 rooms
+without a restart. Default bind is `127.0.0.1:8793`.
 The only default browser origin is `https://nezzox.github.io`; extra comma
 separated *exact origins*, not URLs with paths or wildcards, can be supplied via
 `AGM_ALLOWED_ORIGINS`. No cookies or cross-origin credentials are used.
