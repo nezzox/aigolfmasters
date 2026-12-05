@@ -381,3 +381,6 @@ dialog::backdrop{background:#10241c9e;backdrop-filter:blur(4px)}
 #menu-update[data-available="true"]{background:var(--lime);color:#223026;border-color:#e3ec9a}
 .menu-update-status:empty{display:none}
 .menu-update-status{color:#dbe5b9;font-size:.75rem}
+
+.result-actions{display:flex;flex-wrap:wrap;gap:8px}
+.result-actions .text-btn{padding:8px 12px;font-size:inherit;font-weight:700}

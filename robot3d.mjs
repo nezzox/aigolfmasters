@@ -746,7 +746,7 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
  const t=sat(swingProgress),isPutt=swingClub==='putt';
  // Display distances in local metres without flattening the slope under the feet.
  const f=unit([aim[0]-robot[0],0,aim[1]-robot[1]],[0,0,1]),xAxis=[f[2],0,-f[0]];
- const y0=guideOnly?0:height(...robot),base=[robot[0],y0,robot[1]];
+ const y0=guideOnly?0:(studio?groundHeight:height)(...robot),base=[robot[0],y0,robot[1]];
  const at=(x,y,z)=>add(base,add(mul(xAxis,x),add(mul(up,y),mul(f,z))));
  const vec=v=>add(mul(xAxis,v[0]),add(mul(up,v[1]),mul(f,v[2])));
  const track=isPutt?putterTrack:shapedTracks[swingAnimation]??driverTrack;
@@ -814,7 +814,7 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
  const headSide=unit(cross(gaze,up),f);
  const headUp=unit(cross(headSide,gaze),up);
  const spine=guideOnly?null:spineFrames(hip,chest,hipLine,torsoSide,torsoUp,pelvisUp,lumbar);
- const stance=isPutt?.206:.266, footGround=studio?height:mirror?mirror.ground(groundHeight):groundHeight;
+ const stance=isPutt?.206:.266, footGround=mirror?mirror.ground(groundHeight):groundHeight;
  const arms=[],legs=[];
  const carry=isPutt||studio?0:smooth(.12,.44,t)*(1-smooth(.53,.70,t));
  const crossOver=isPutt||studio?0:smooth(.686,.86,t);
@@ -1639,7 +1639,8 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
  const neutralArm=smooth(.025,.30,Math.max(...as.hue));
  const trimArm=mix(as.hue,[.88,.91,.92],.06*neutralArm),handArmor=mix(trimArm,[.91,.92,.92],.035*neutralArm),fingerPads=mix(trimArm,seal,.38);
  const legShell=ls.hue;
- const footGround=state.studio?height:mirror?mirror.ground(state.groundHeight??height):(state.groundHeight??height);
+ const groundHeight=state.groundHeight??height;
+ const footGround=mirror?mirror.ground(groundHeight):groundHeight;
  for(let i=0;i<2;i++){
    const a=p.arms[i], sign=i===0?1:-1;
    const centre=sign>0?0:16,ring=bodyRings[socketMid],upper=bodyRings[socketHigh][centre].p,lower=bodyRings[socketLow][centre].p;

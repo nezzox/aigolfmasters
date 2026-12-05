@@ -41,7 +41,7 @@ if(surveyRequest){
 let soloCourse=getCourse(soloCourseId);
 const savePrefix=surveyRequest?'agm.survey.'+(draftId==='pebble-beach'?'pebble':draftId)+'.':'agm.';
 const $=id=>document.getElementById(id);
-const ui=Object.fromEntries(['scene','map','view-label','scene-title','scene-detail','skip-fly','replay-fly','fatal','weather-bar','map-weather','weather-text','open-build','club','curve','spin','curve-value','spin-value','yards','lie','swing','strokes','build','close-build','portrait','parts','skills','steps-left','balance','robot-form','start','result','rating','result-line','purse','again','shot-planner','fullscreen','sound','green-tools','zoom-in','zoom-out','zoom-fit','zoom-value','putt-tools','pace','pace-value','green-read','aim-legend','rest-legend','aim-hint','main-menu','open-menu','menu-home','menu-single','menu-multiplayer','menu-shop','menu-skills','menu-panel-multiplayer','menu-panel-courses','menu-panel-shop','menu-panel-skills','menu-workshop','menu-close','hole-card','hole-par','hole-length','hole-icon','hole-sketch','round-score','result-kicker'].map(id=>[id,$(id)]));
+const ui=Object.fromEntries(['scene','map','view-label','scene-title','scene-detail','skip-fly','replay-fly','fatal','weather-bar','map-weather','weather-text','open-build','club','curve','spin','curve-value','spin-value','yards','lie','swing','strokes','build','close-build','portrait','parts','skills','steps-left','balance','robot-form','start','result','rating','result-line','purse','again','result-main-menu','shot-planner','fullscreen','sound','green-tools','zoom-in','zoom-out','zoom-fit','zoom-value','putt-tools','pace','pace-value','green-read','aim-legend','rest-legend','aim-hint','main-menu','open-menu','menu-home','menu-single','menu-multiplayer','menu-shop','menu-skills','menu-panel-multiplayer','menu-panel-courses','menu-panel-shop','menu-panel-skills','menu-workshop','menu-close','hole-card','hole-par','hole-length','hole-icon','hole-sketch','round-score','result-kicker'].map(id=>[id,$(id)]));
 const cl=(n,a,b)=>Math.max(a,Math.min(n,b)), distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const lieNames={tee:'Tee',fairway:'Fairway',green:'Green',rough:'Rough',heavy:'Deep rough',sand:'Bunker',gravel:'Path / hardpan',water:'Water',out:'Out of bounds'};
 const skillLabels={power:'Power',control:'Control',curve:'Curve',spin:'Spin'};
@@ -847,6 +847,7 @@ function multiplayerResult(){
  if(payout.length)payout.push('Balance: '+money(cash()));
  ui.purse.textContent=payout.length?payout.join(' · '):'Par '+par+' · Lobby '+mpState.code;
  ui.again.firstChild.textContent='Back to multiplayer ';
+ ui['result-main-menu'].hidden=true;
  ui['main-menu'].close();enter('finished');
  if(!ui.result.open)ui.result.showModal();
 }
@@ -1002,6 +1003,7 @@ function finish(t){
   drawScorecard(final);
   const breakdown='Score bonus: '+money(result.reward-result.landingRewards)+' · Landing bonuses: '+money(result.landingRewards);
   ui.purse.textContent=(final?'Round rewards: '+money(total.reward)+' · Last hole: ':'Hole rewards: '+money(result.reward)+' · ')+breakdown+' · Balance: '+money(bank);
+  ui['result-main-menu'].hidden=!final;
   ui.again.firstChild.textContent=final?'Play round again ':'Continue to hole '+(currentHole.number+1)+' ';
   ui['scene-title'].textContent='Holed';
   ui['scene-detail'].textContent='Hole '+currentHole.number+' complete';
@@ -1299,6 +1301,16 @@ ui.again.onclick=()=>{
  ui.result.close();
  if(inMatch()){void leaveMultiplayer();return;}
  if(results.length===roundLength)startRound();else startHole(currentHole.number+1);
+};
+ui['result-main-menu'].onclick=()=>{
+ if(!ui.result.open||ui['result-main-menu'].hidden||inMatch()||results.length!==roundLength)return;
+ // The last hole already saved the payout and cleared this course's checkpoint.
+ ui.result.close();roundStarted=false;results=[];
+ selectHole(1,soloCourseId);render?.setCourse();
+ from=[...tee];target=[...tee];strokes=0;landingRewards=0;
+ activeSwing=null;shot=null;snapshot=null;offscreenSandTrails=[];
+ enter('setup');drawHoleCard();drawRoundScore();showMenu('home');
+ ui['menu-single'].focus();
 };
 ui['open-menu'].onclick=()=>showMenu();
 ui['menu-close'].onclick=()=>ui['main-menu'].close();

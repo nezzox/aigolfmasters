@@ -1,5 +1,4 @@
-import {height,tee} from './course.mjs';
-import {drawRobot} from './robot3d.mjs';
+import {drawRobot,robotPose} from './robot3d.mjs';
 import {makeProgram,lookAxes} from './view3d.mjs';
 
 const vert=`#version 300 es
@@ -50,6 +49,9 @@ const finishes={lacquer:0,ceramic:1,rubber:2,metal:3,emissive:4,matte:5};
 function triSurface(a,c,finish,points,normals){
  for(let i=0;i<points.length;i++)a.push(...points[i],...c,...(normals?.[i]??[0,0,0]),finishes[finish]??3);
 }
+// A workshop model lives on its own level floor, not the current hole's tee.
+const studioPose={robot:[0,0],aim:[0,100],groundHeight:()=>0,studio:true,phase:'studio'};
+const faceCenter=robotPose(studioPose).head;
 const studioArt={
  triSurface,
  tri:(a,c,...pts)=>triSurface(a,c,'metal',pts),
@@ -71,14 +73,14 @@ export function robotStudio(canvas){
   const scale=Math.min(2,window.devicePixelRatio||1);
   const w=Math.ceil(canvas.clientWidth*scale),h=Math.ceil(canvas.clientHeight*scale);
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-  const key=JSON.stringify(parts),base=height(...tee);
+  const key=JSON.stringify(parts);
   if(key!==modelKey){
    const data=[];
-   drawRobot(data,{robot:tee,aim:[tee[0],tee[1]+100],parts,studio:true,phase:'studio'},studioArt);
+   drawRobot(data,{...studioPose,parts},studioArt);
    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
    count=data.length/10;modelKey=key;
   }
-  const center=[tee[0]-.75,base+(faceCloseUp?1.57:.953),tee[1]],rad=2.6;
+  const center=faceCloseUp?faceCenter:[-.75,.953,0],rad=2.6;
   const eye=[center[0]+Math.cos(angle)*rad,center[1]+.28,center[2]+Math.sin(angle)*rad];
   const {r,k,u}=lookAxes(eye,center),fit=Math.min(.93,w/h*2.35)*(faceCloseUp?3.2:1);
   gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
