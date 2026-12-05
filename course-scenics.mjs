@@ -225,6 +225,25 @@ export function footprintRoof({out,outline,holes=[],tri,quad,triangulate,MAT,y,c
   }
   return;
  }
+ if(desert&&rectangle&&finish==='shade'){
+  const first=Math.hypot(...outlineSides[0])>=Math.hypot(...outlineSides[1])?0:1;
+  const [a,b,c,d]=Array.from({length:4},(_,i)=>outline[(first+i)%4]);
+  const w=Math.min(near(a,b),near(c,d)),depth=Math.min(near(a,d),near(b,c));
+  if(w>6.2&&depth>3.6){
+   const variant=r(),size=.23+r()*.20,offset=.13+r()*(.65-size);
+   const v0=.19+r()*.22,v1=v0+.27+r()*.14,base=y+.054;
+   const bodyY=y+(variant>.30?.90+r()*.53:.59+r()*.20);
+   const p=(u,v,h)=>at(blend(blend(a,b,u),blend(d,c,u),v),h);
+   const square=[[offset,v0],[offset+size,v0],[offset+size,v1],[offset,v1]];
+   const plaster=color.map((x,j)=>Math.min(.95,x*1.08+[.17,.16,.13][j]));
+   for(let i=0;i<4;i++){
+    const u=square[i],v=square[(i+1)%4],wall=shade(plaster,i%2===0?.97:.87);
+    quad(out,wall,MAT.stone,p(...u,base),p(...v,base),p(...v,bodyY-.07),p(...u,bodyY-.07));
+    quad(out,plaster,MAT.stone,p(...u,bodyY-.07),p(...v,bodyY-.07),p(...v,bodyY+.02),p(...u,bodyY+.02));
+   }
+   quad(out,shade(color,1.08),MAT.roof,...square.map(q=>p(...q,bodyY+.026)));
+  }
+ }
  const edges=[outline,...holes].flatMap(ring=>ring.map((a,i)=>[a,ring[(i+1)%ring.length]]));
  const place=q=>{
   if(desert)return at(q,y+.061);

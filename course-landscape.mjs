@@ -437,7 +437,7 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
    return true;
  }
 
- let facadeBudget=8200;
+ let facadeBudget=env.code===1?11600:8200;
  function building(p,bounds,routeDist){
    if(clubLandmark(p))return;
    const a=p.outline,size=footprintArea(a);
@@ -448,12 +448,12 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
    const lowest=a.map(v=>groundHeight(...v)),roofY=Math.max(
     lowest.slice().sort((a,b)=>a-b)[lowest.length>>1]+levels*(desert?2.68:2.49)+.31,Math.max(...lowest)+.47);
    const pStyle=architecturePalette(env.code,h.courseId,p.id);
-   const detail=facadeBudget>380&&routeDist<54?2:facadeBudget>80&&routeDist<106?1:0;
+   const detail=facadeBudget>380&&routeDist<(desert?66:54)?2:facadeBudget>80&&routeDist<(desert?124:106)?1:0;
    const start=built.length;
    architectureFacade({out:built,quad,MAT,outline:a,floor:lowest,eave:roofY,storeys:levels,profile:pStyle,detail,seed:p.id});
    if(detail)facadeBudget-=Math.max(0,(built.length-start)/21-a.length*2);
    footprintRoof({out:built,outline:a,holes:p.holes,tri,quad,triangulate:roofTriangles,MAT,y:roofY,
-    code:env.code,color:pStyle.roof,seed:p.id,finish:detail===2?pStyle.finish:null});
+    code:env.code,color:pStyle.roof,seed:p.id,finish:detail===2||desert&&detail?pStyle.finish:null});
  }
  const builtPolys=shape.polygons.filter(p=>p.kind==='building').map(p=>{
    const b=extents(p.outline),dist=distanceToRoute(h,(b[0]+b[1])*.5,(b[2]+b[3])*.5);
