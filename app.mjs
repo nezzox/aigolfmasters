@@ -804,16 +804,15 @@ function displayMPLobbyPlayers(state){
  });
  replaceMPList($('mp-players'),rows);
 }
-// The right scoreboard and the left challenge card can wrap independently.
-const matchHUD=$('mp-hud'),courseIdentity=$('course-title').parentElement;
-const matchShell=matchHUD.closest('.game-shell');
+// On wide screens the planner only needs to clear the facts on the right.
+const matchHUD=$('mp-hud'),matchPlayers=$('mp-player-list');
+const matchShell=matchHUD.closest('.game-shell'),matchHeader=matchHUD.closest('.course-head'),matchFacts=matchHUD.parentElement;
 const measureMatchHUD=new ResizeObserver(()=>{
- matchShell.style.setProperty('--mp-left-stack',Math.ceil(courseIdentity.getBoundingClientRect().height+6)+'px');
- const bottom=Math.max(matchHUD.getBoundingClientRect().bottom,courseIdentity.getBoundingClientRect().bottom);
- matchShell.style.setProperty('--mp-leaderboard-bottom',Math.ceil(bottom)+'px');
+ const top=matchShell.getBoundingClientRect().top;
+ matchShell.style.setProperty('--mp-right-bottom',Math.ceil(matchFacts.getBoundingClientRect().bottom-top)+'px');
+ matchShell.style.setProperty('--mp-header-bottom',Math.ceil(matchHeader.getBoundingClientRect().bottom-top)+'px');
 });
-measureMatchHUD.observe(matchHUD);
-measureMatchHUD.observe(courseIdentity);
+for(const node of [matchHeader,matchFacts,matchShell])measureMatchHUD.observe(node);
 function drawMultiplayer(){
  const selectedCourse=mpState?getCourse(multiplayerCourseId()):COURSE_CATALOG.find(c=>c.id===selectedMultiplayerCourse());
  const details=selectedCourse??getCourse(OLD_COURSE_ID);
@@ -826,7 +825,7 @@ function drawMultiplayer(){
  $('mp-entry').hidden=connected;
  $('mp-lobby').hidden=!connected;
  $('mp-back').textContent=match?'← Back to round':connected?'← Leave lobby':'← Main menu';
- $('mp-hud').hidden=!match;
+ matchHUD.hidden=matchPlayers.hidden=!match;
  $('mp-lobby-code').textContent=mpState?.code??'Connecting…';
  $('mp-copy').disabled=!has;
  $('mp-leave').textContent=match?'Leave round':'Leave lobby';
