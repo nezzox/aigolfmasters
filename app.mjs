@@ -1,3 +1,4 @@
+import {dronePlayerPosition,mountGallery} from './gallery-feed.mjs';
 import {shotDistanceNotice,shotDistanceMeters,lastShotLabel,shotRecap,shotRecapText} from './shot-distance.mjs';
 import {faceNames,fixedRobotModels,normalizeRobotParts,robotFaceModel,robotFaceMood} from './robot-face.mjs';
 import {mountBuildUpdate} from './build-update.mjs';
@@ -81,6 +82,34 @@ let mpResuming=false,mpSeenTurn=0,mpClockTick=-1,mpStrokeRewards=null,selectingC
 let lastShotRoundId=null,mpLastShots=new Map();
 const lastShotKey='agm.mpLastShots';
 const inMatch=()=>Boolean(mpState&&mpState.phase!=='lobby');
+const gallery=mountGallery($('drone-gallery'));
+const galleryRound=()=>inMatch()?'mp:'+String(mpState.prize?.roundId??mpState.code):'solo:'+soloCourseId+':'+season;
+function galleryOpening(){
+ const hole=currentHole.number,key='hole:'+hole;
+ if(!inMatch()){
+   gallery.react(galleryRound(),key,results.length?{type:'standing',hole,score:roundTotal(results).score}:{type:'opening',hole});
+   return;
+ }
+ const players=mpState.players.filter(p=>p.active!==false||p.id===mpSelf.id);
+ const complete=players.length?Math.min(...players.map(p=>p.score?.filter(x=>x!=null).length??0)):0;
+ if(!complete){gallery.react(galleryRound(),key,{type:'opening',hole});return;}
+ const scores=players.map(p=>({id:p.id,strokes:p.score.slice(0,complete).reduce((a,b)=>a+(b??0),0)}));
+ const mine=scores.find(p=>p.id===mpSelf.id)?.strokes;
+ if(!Number.isFinite(mine))return;
+ const lows=scores.map(p=>p.strokes),low=Math.min(...lows);
+ const par=multiplayerHoles().slice(0,complete).reduce((sum,h)=>sum+h.par,0);
+ gallery.react(galleryRound(),key,{type:'standing',hole,score:mine-par,
+   position:1+lows.filter(x=>x<mine).length,tied:lows.filter(x=>x===mine).length>1,behind:mine-low});
+}
+function galleryStroke(key,recap,completedStrokes){
+ const lie=activeSwing?.startLie??surface(...shotStart);
+ const score=shot.result==='holed'?completedStrokes-currentHole.par:undefined;
+ gallery.react(galleryRound(),key,{type:shot.result==='holed'?'holed':'shot',hole:currentHole.number,lie,
+   surface:shot.result==='stopped'?surface(...shot.end):undefined,result:shot.result,score,loft:recap?.airborne,
+   ace:shot.result==='holed'&&completedStrokes===1,final:shot.result==='holed'&&currentHole.number===roundLength,
+   carry:recap?.carry,rollout:recap?.rollout,total:recap?.total,
+   pinDistance:distance(shot.end,pin),miss:recap?.comparison?Math.hypot(recap.comparison.ahead,recap.comparison.right):undefined});
+}
 const mySkills=()=>inMatch()?mpSelf?.skills:careerSkills();
 const playerName=playerNameSetup({onName:name=>{
  $('menu-player-value').textContent=name;
@@ -602,6 +631,7 @@ function enter(p,t=performance.now(),paint=true){
 }
 function startFly(){
  flyoverElapsed=0;flyoverClock={};
+ if(roundStarted||inMatch())galleryOpening();
  ui['scene-title'].textContent=currentHole.name;
  ui['scene-detail'].textContent=courseLabel()+' · Hole '+currentHole.number+' of '+roundLength+' · Par '+currentHole.par;
  enter('fly');
@@ -1071,6 +1101,7 @@ function finish(t,quiet=false){
  const recap=shotRecap({from:shotStart,aim,shot,planned:activeSwing?.reference,ring:activeSwing?.ring,loft});
  if(inMatch()&&mpReplay?.current){
   const r=mpReplay.current;
+  if(r.playerId===mpSelf.id)galleryStroke('stroke:'+mpReplay.turn,recap,r.strokes);
   recordLastShot(r.playerId,shotStart,shot);
   drawMPLeaderboard(mpState);
   from=r.end.slice();target=from.slice();activeSwing=null;
@@ -1082,6 +1113,7 @@ function finish(t,quiet=false){
   if(recap&&!quiet)showShotToast((r.playerId===mpSelf.id?'':mpReplay.player.name+' · ')+heading,recap);
   mpReplay.at=t+730;return;
  }
+ galleryStroke('stroke:'+currentHole.number+':'+strokes,recap,strokes);
  const end=shot.end.slice(),outcome=shot.result,carry=distance(shotStart,shot.landing);
  const touchdown=shotTouchdownReward(shot,activeSwing?.selectedClub,shotStart,surface);
  const landingCredit=touchdown?.amount??0;
@@ -1216,6 +1248,8 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
  }
  // Offscreen ticks still settle shots, save progress and acknowledge the
  // shared replay. The opaque menu does not need a moving WebGL backdrop.
+ const galleryVisible=(roundStarted||inMatch())&&phase!=='setup'&&!ui.result.open&&!ui.build.open&&!sceneCovered;
+ gallery.tick(now,galleryVisible&&!hidden,ui.result.open&&!hidden?$('result-gallery-slot'):null);
  if(hidden||sceneCovered){lastCameraTime=undefined;viewMemory=null;presentation.reset();return;}
  // Game state, clock, sound and replay acknowledgments above are never
  // throttled along with the camera. Moving scenes always present at rAF
@@ -1318,8 +1352,18 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
   const impact=activeSwing.start+SWING_IMPACT*activeSwing.duration;
   flagLift=flagLiftProgress((playbackTime-impact)*MOTION_FPS/1000,activeSwing.flagApproach,.27*MOTION_FPS);
  }
- render({pickupProgress,flagLift,sandTrail:offscreenSandTrails.shift()??sandTrail,peerBalls,planningIdle,idleTime:now/1000,hideBag:!fly&&surface(...robot)==='green',swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:waitingClub??club(),bagClubs:waitingBag??(inMatch()?playerBag(renderedGolfer):soloBag),turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
+ const aperture=galleryVisible?gallery.rect(now,ui.scene):null;
+ const ownSubject=!inMatch()||renderedGolfer?.id===mpSelf?.id;
+ let drone=null;
+ if(aperture){
+   const own=ownSubject?robot:dronePlayerPosition(mpSelf,mpReplay);
+   const sight=ownSubject&&!planningIdle&&!fly?a:bagFacing(own);
+   drone={rect:aperture,robot:own,aim:sight,self:ownSubject,
+     parts:mpSelf?.parts??profile?.parts??defaultParts,pickupProgress:ownSubject?pickupProgress:null};
+ }
+ render({drone,pickupProgress,flagLift,sandTrail:offscreenSandTrails.shift()??sandTrail,peerBalls,planningIdle,idleTime:now/1000,hideBag:!fly&&surface(...robot)==='green',swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:waitingClub??club(),bagClubs:waitingBag??(inMatch()?playerBag(renderedGolfer):soloBag),turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
    wet:appearance.wet,rain:appearance.rain,wind:appearance.side,windX:appearance.side,windZ:appearance.tail,clock:now,parts:renderedGolfer?.parts??profile?.parts??defaultParts,fly});
+ gallery.signal(Boolean(render.droneLive));
 }
 function inputMap(e){return plan.inverse(plan.screen(e));}
 ui.map.addEventListener('contextmenu',e=>{if(phase==='plan')e.preventDefault();});

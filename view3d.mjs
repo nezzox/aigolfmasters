@@ -1,3 +1,4 @@
+import {dronePose,droneViewport,makeDroneTarget} from './drone-cam.mjs';
 import {referenceLight} from './reference-light.mjs';
 import {shorelineSegments,localShorePatches,interpolatedGround} from './shore-detail.mjs';
 import {makeFlagClothMesh,stepFlagWind} from './flag-cloth.mjs';
@@ -1562,9 +1563,10 @@ export function view3d(canvas){
      makeOldCourseFlyover(start,end,renderedGround,layout.fairway,flightObstacles);
    return flight(progress);
  };
+ const shotOccluders=makeShotOccluders(aesthetics.foliage,aesthetics.built);
  return {staticMeshes:{
    terrain:[land,landNormal],structures:[aesthetics.built],teeMarks:[aesthetics.teeMarks],plants:[plantTiles.packed,plantTiles.normals],water:[aesthetics.water],sea:[sea]
- },renderedGround,guardShot:gameplayCameraGuard(makeShotOccluders(aesthetics.foliage,aesthetics.built),renderedGround),flyover,ranges:plantTiles.ranges,terrainRanges,hy,sm,tm,gm,solar,lighting,monterey,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
+ },renderedGround,guardShot:gameplayCameraGuard(shotOccluders,renderedGround),guardDrone:gameplayCameraGuard(shotOccluders,renderedGround),flyover,ranges:plantTiles.ranges,terrainRanges,hy,sm,tm,gm,solar,lighting,monterey,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
  }
  let hole=makeHoleGeometry();
  const flagMesh=makeFlagClothMesh(MAT.flag),flagWind={},pole=[];
@@ -1572,7 +1574,7 @@ export function view3d(canvas){
  const geometry={
    flag:mesh(flagMesh.pos,gl.DYNAMIC_DRAW,flagMesh.normal),pole:mesh([],gl.DYNAMIC_DRAW),
    ...Object.fromEntries(Object.entries(hole.staticMeshes).map(([name,[positions,normals]])=>[name,mesh(positions,gl.STATIC_DRAW,normals)])),
-   robot:mesh([],gl.DYNAMIC_DRAW,[]),bag:mesh([],gl.DYNAMIC_DRAW,[]),actors:mesh([],gl.DYNAMIC_DRAW),sandTrace:mesh([],gl.DYNAMIC_DRAW),
+   robot:mesh([],gl.DYNAMIC_DRAW,[]),droneGolfer:mesh([],gl.DYNAMIC_DRAW,[]),droneModel:mesh([],gl.DYNAMIC_DRAW),bag:mesh([],gl.DYNAMIC_DRAW,[]),actors:mesh([],gl.DYNAMIC_DRAW),sandTrace:mesh([],gl.DYNAMIC_DRAW),
    backdrop:mesh([-1,-1,0,0,0,0,0,3,-1,0,0,0,0,0,-1,3,0,0,0,0,0]),
  };
  function shadowPass(t,v,g){
@@ -1605,7 +1607,7 @@ export function view3d(canvas){
  delete hole.staticMeshes;
 
  const ballMesh=mesh(ballSphere().flatMap(p=>[...p,.98,.98,.95,MAT.ball]));
- const agent=[],misc=[];
+ const agent=[],misc=[],droneAgent=[],droneModel=[];
  const sandTraces=makeSandTraces(surface);
  function drawTurfStrike({from,aim,age}){
    const [x,z]=from,h=hole.renderedGround(x,z),dx=aim[0]-x,dz=aim[1]-z,mag=Math.hypot(dx,dz)||1;
@@ -1743,8 +1745,80 @@ export function view3d(canvas){
 
  let lastShadowRobot=null,lastShadowProgress=NaN,lastShadowKind='',lastShadowPose=null,lastBagKey=null,rm=ident;
  let swingFitKey=null,swingFit=null;
+ let droneTarget,droneView=null,droneEye,lastDroneTick=-Infinity;
+ function drawDroneView(subject,clock,{fly,ball,windX,windZ,flagLift}){
+   const {self,robot,aim}=subject,ground=hole.renderedGround;
+   // About 15 Hz over one shared render context. Reuse the main rig,
+   // textures and baked shadows instead of rebuilding the golf scene.
+   droneView=dronePose(robot,aim,clock,ground,droneView,subject.pickupProgress);
+   const look=droneView.look;
+   const eye=hole.guardDrone(droneView.eye,[look,[look[0],look[1]+.5,look[2]]],clock);
+   droneEye=eye;
+   const ownMain=self&&!fly;
+   if(!ownMain){
+     droneAgent.length=0;robotSurfaceData.length=0;
+     drawRobot(droneAgent,{robot,aim,parts:subject.parts,clock,windX,windZ,groundHeight:ground,
+       swingProgress:0,swingClub:'full',hideBag:true,phase:'waiting',planningIdle:true,idleTime:clock/1000},characterArt);
+     upload(geometry.droneGolfer,droneAgent);
+     uploadArray(geometry.droneGolfer,'normalStage',geometry.droneGolfer.normalBuffer,robotSurfaceData,geometry.droneGolfer.count*4,true);
+   }
+   droneTarget.begin();
+   const w=droneTarget.width,h=droneTarget.height;
+   const {v,k,r,u}=lookAxes(eye,look,true),half=Math.tan(.71/2),wide=half*w/h,q=1/half,n=.12,g=260;
+   const p=[q*h/w,0,0,0,0,q,0,0,0,0,(g+n)/(n-g),-1,0,0,2*g*n/(n-g),0];
+   gl.useProgram(scene);
+   gl.uniform3fv(loc.eye,eye);gl.uniform2f(loc.size,w,h);gl.uniform2f(loc.rayScale,wide,half);
+   gl.uniform3fv(loc.rightDir,r);gl.uniform3fv(loc.upDir,u);gl.uniform3fv(loc.forwardDir,k.map(x=>-x));
+   gl.uniform4f(loc.golfBallShadow,0,0,1,0);
+   gl.uniform1f(loc.robotShadowOn,ownMain?1:0);
+   gl.disable(gl.DEPTH_TEST);gl.uniform1f(loc.skyPass,1);gl.uniformMatrix4fv(loc.vp,false,ident);draw(geometry.backdrop);
+   gl.enable(gl.DEPTH_TEST);gl.frontFace(gl.CW);
+   gl.uniform1f(loc.skyPass,0);gl.uniformMatrix4fv(loc.vp,false,mul(p,v));
+   gl.bindVertexArray(geometry.terrain.vao);
+   const planes=terrainClipPlanes(k,r,u,wide,half);
+   for(const tile of hole.terrainRanges){
+     if(Math.hypot(...sub(tile.center,eye))>g+Math.hypot(...tile.half)||!terrainTileVisible(tile,eye,planes))continue;
+     gl.drawArrays(gl.TRIANGLES,tile.start,tile.count);
+   }
+   draw(geometry.structures);draw(geometry.water);draw(geometry.sea);
+   gl.bindVertexArray(geometry.plants.vao);
+   const planeX=Math.hypot(1,wide),planeY=Math.hypot(1,half);
+   for(const tile of hole.ranges){
+     const d=sub(tile.center,eye),forward=-dot(d,k),reach=tile.radius;
+     if(forward+reach<=0||Math.abs(dot(d,r))>forward*wide+reach*planeX||
+        Math.abs(dot(d,u))>forward*half+reach*planeY||Math.hypot(...d)-reach>(tile.detail?24:130))continue;
+     gl.drawArrays(gl.TRIANGLES,tile.start,tile.count);
+   }
+   if(ownMain&&geometry.bag.count)draw(geometry.bag);
+   draw(ownMain?geometry.robot:geometry.droneGolfer);
+   if(ownMain&&ball&&Math.hypot(ball.x-robot[0],ball.z-robot[1])<10){
+     const y=ground(ball.x,ball.z)+PHYSICAL_BALL_RADIUS+ball.y-height(ball.x,ball.z)-MOTION_BALL_RADIUS;
+     gl.uniform4f(loc.golfBall,ball.x,y,ball.z,PHYSICAL_BALL_RADIUS);
+     gl.uniform3f(loc.golfBallTint,1,1,1);draw(ballMesh);
+   }
+   if(flagLift<1){draw(geometry.pole);draw(geometry.flag);}
+   gl.frontFace(gl.CCW);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+   lastDroneTick=clock;
+ }
+ function drawDroneBody(clock){
+   if(!droneEye)return;
+   droneModel.length=0;
+   const [x,y,z]=droneEye,color=[.13,.18,.21],tip=[.33,.43,.46];
+   box(droneModel,x,y+.095,z,.23,.115,.19,color,MAT.metal);
+   box(droneModel,x,y+.022,z,.090,.062,.083,[.035,.053,.061],MAT.metal);
+   for(const [a,b] of [[-1,-1],[-1,1],[1,-1],[1,1]]){
+     const q=x+a*.20,s=z+b*.17,l=y+.131;
+     bar(droneModel,[x,y+.10,z],[q,l,s],.029,color,MAT.metal);
+     box(droneModel,q,l,s,.065,.05,.065,tip,MAT.metal);
+     const t=clock*.042+a*b,d=.075;
+     bar(droneModel,[q+d*Math.sin(t),l+.034,s+d*Math.cos(t)],[q-d*Math.sin(t),l+.034,s-d*Math.cos(t)],.012,color,MAT.metal);
+     box(droneModel,q,l-.025,s,.025,.012,.025,a<0?[.8,.24,.14]:[.22,.71,.51],MAT.paint);
+   }
+   upload(geometry.droneModel,droneModel);draw(geometry.droneModel);
+ }
  function setCourse(){
-   swingFitKey=null;swingFit=null;
+   swingFitKey=null;swingFit=null;droneView=null;droneEye=null;lastDroneTick=-Infinity;
    const next=makeHoleGeometry();
    for(const [name,[positions,normals]] of Object.entries(next.staticMeshes)){
      const obj=geometry[name];
@@ -1761,7 +1835,7 @@ export function view3d(canvas){
    sandTraces.reset();geometry.sandTrace.count=0;
    hole=next;resetRoughQueue();bakeStaticShadow=true;lastShadowRobot=null;previousFlagLift=-1;lastBagKey=null;
  }
- function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,rain=Math.max(0,(wet-.58)/.42),wind=0,windX=wind,windZ=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',swingAnimation,selectedClub,bagClubs,pickupProgress=null,hideBag=false,sandTrail=null,peerBalls=[],phase='plan',planningIdle=false,idleTime=0,flagLift=0}){
+ function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,rain=Math.max(0,(wet-.58)/.42),wind=0,windX=wind,windZ=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',swingAnimation,selectedClub,bagClubs,pickupProgress=null,hideBag=false,sandTrail=null,peerBalls=[],phase='plan',planningIdle=false,idleTime=0,flagLift=0,drone=null}){
    const [w,h]=sceneResolution(canvas.clientWidth,canvas.clientHeight,devicePixelRatio,clock,phase);
    if(w<1||h<1)return;
    if(!fly&&ball&&robot){
@@ -1938,9 +2012,19 @@ export function view3d(canvas){
 
    upload(geometry.actors,misc);draw(geometry.actors);
    if(flagLift<1){draw(geometry.pole);draw(geometry.flag);}
+   const aperture=droneViewport(drone?.rect,w,h);
+   if(aperture)drawDroneBody(clock);
    gl.frontFace(gl.CCW);
    resolveEdges(w,h);
    drawRain({width:w,height:h,rain,clock,crosswind:windX*r[0]+windZ*r[2]});
+   if(aperture&&(droneTarget??=(makeDroneTarget(gl,makeProgram)??false))){
+     if(clock-lastDroneTick>=66)drawDroneView(drone,clock,{fly,ball,windX,windZ,flagLift});
+     droneTarget.present(aperture);
+     gl.viewport(0,0,w,h);
+     render.droneLive=true;
+   }else{
+     droneView=null;droneEye=null;lastDroneTick=-Infinity;render.droneLive=false;
+   }
  }
  render.setCourse=setCourse;
  render.flyover=progress=>hole.flyover(progress);

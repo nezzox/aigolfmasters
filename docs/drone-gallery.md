@@ -1,0 +1,5 @@
+# Drone Cam and the Gallery
+
+Drone Cam films the local golfer from an independent in-game perspective, including during another player's replay. The camera reuses the live meshes, terrain and shadows from the main scene, refreshes to a small GPU texture at a capped rate, and performs no screen recording, video encoding or network transfer. Collapsing the camera pauses this extra render work; compact layouts start collapsed. The main shot planner and ball follow camera are independent.
+
+The Gallery is explicitly simulated. Its 262,144 possible fictional handles and 1,310,720 authored text combinations come from compositions selected for the actual event. Round/shot keys keep distinct bursts seeded by public outcomes; most distances are drawn from the actual shot recap. Players in multiplayer see reactions to their own shown strokes and standings based on the same completed holes, without using unpublished shots or predicting their results. Each active trigger queues 3–5 distinct lines about 1.45 seconds apart. No idle chatter is generated. The visible log has a short bounded history. No backend or gameplay changes are required.

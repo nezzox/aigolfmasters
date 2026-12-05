@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-42">
+  <meta name="agm-build" content="true-courses-43">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-42">
+  <link rel="stylesheet" href="./style.css?v=true-courses-43">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./game-entry.mjs?v=true-courses-42"></script>
+  <script type="module" src="./game-entry.mjs?v=true-courses-43"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -33,6 +33,22 @@
       <div>
         <p class="eyebrow"><span class="live-dot"></span> <span id="scene-round-status">SOLO ROUND · SCOTLAND</span></p>
         <h1 id="course-title">Old Course <em>St Andrews</em></h1>
+        <section id="drone-gallery" class="drone-gallery" aria-label="Drone camera and simulated spectators" hidden>
+          <button type="button" class="drone-toggle" aria-controls="drone-gallery-body" aria-expanded="false">
+            <span class="drone-toggle-icon" aria-hidden="true">⌖</span> Drone Cam
+            <span class="drone-signal">STANDBY</span><span class="drone-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div class="drone-gallery-body" id="drone-gallery-body" hidden>
+            <div class="drone-monitor" aria-label="Live in-game camera of your golfer">
+              <div class="drone-screen" aria-hidden="true"></div>
+              <span class="drone-screen-tag" aria-hidden="true">CAM 01 <i></i> YOUR GOLFER</span>
+            </div>
+            <div class="drone-chat">
+              <div class="drone-chat-title"><span>Gallery</span><small>SIMULATED SPECTATORS</small></div>
+              <div role="log" class="drone-chat-log" aria-label="Simulated spectator comments" tabindex="0"></div>
+            </div>
+          </div>
+        </section>
       </div>
       <div class="course-info">
       <dl class="facts">
@@ -332,6 +348,7 @@
       <p id="result-line"></p>
       <p id="result-shot-distance"></p>
       <p class="purse" id="purse"></p>
+      <div id="result-gallery-slot"></div>
       <details class="scorecard" id="scorecard">
         <summary>Round scorecard</summary>
         <div class="scorecard-scroll" id="scorecard-body"></div>
