@@ -1652,10 +1652,12 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
    const extent=mul(unit(cross(front,unit(sub(upper,lower))),p.torsoSide),sign);
    const sleeve=limbSkin(a.shoulder,a.elbow,a.wrist,'arm',as,front,!!a.glove,a.skinRoll?.roll??0,{front,extent});
    shoulderBridge(sign,a,sleeve);
-   const armPanelSide=unit(reject(mul(p.torsoSide,sign),unit(sub(a.wrist,a.elbow))),p.f);
+   // The plate rides the same sleeve vertices through elbow flex and
+   // forearm roll, rather than snapping toward the world-facing side.
+   const plateColumn=sleeve.rings[0].length*(sign>0?.25:.75);
    const armInset=trimFor(as.hue);
-   fittedPanel(sleeve.rings,armPanelSide,[[12.5,.34],[14.5,1.6],[16.4,2.3],[18.4,1.95],[20.7,.8]],(r,e)=>
-     [mix(as.hue,armInset,Math.max(.25,.78*smooth(.62,.95,e),r>18.8?.76:0))],.0023);
+   fittedPanel(sleeve.rings,plateColumn,[[12.5,.34],[14.5,1.6],[16.4,2.3],[18.4,1.95],[20.7,.8]],(r,e)=>
+     [mix(as.hue,armInset,Math.max(.25,.78*smooth(.62,.95,e),r>18.8?.76:0))],.0032,0,true);
 
    if(a.glove){
      const {palmFrame,palmBase,heel,knuckles,fingers,thumb}=a.glove;

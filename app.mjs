@@ -1,4 +1,4 @@
-import {shotDistanceNotice} from './shot-distance.mjs';
+import {shotDistanceNotice,shotDistanceMeters,lastShotLabel} from './shot-distance.mjs';
 import {faceNames,fixedRobotModels,normalizeRobotParts,robotFaceModel,robotFaceMood} from './robot-face.mjs';
 import {mountBuildUpdate} from './build-update.mjs';
 import {localMultiplayerPrizeTotal,multiplayerPrizePool,recordMultiplayerPrize} from './multiplayer-prizes.mjs';
@@ -78,6 +78,8 @@ let results=[],landingRewards=0,roundStarted=false,workshopOrigin='round',worksh
 let activeSwing=null,lastDistance=-1,viewMemory=null,waitingViewKey=null,offscreenSandTrails=[];
 let mpState=null,mpSelf=null,mpReplay=null,mpPlanKey='',mpBusy=false,mpOnline=false,mpJoining=false,mpSetup=null,mpError='',mpNetwork='';
 let mpResuming=false,mpSeenTurn=0,mpClockTick=-1,mpStrokeRewards=null,selectingCourse=false;
+let lastShotRoundId=null,mpLastShots=new Map();
+const lastShotKey='agm.mpLastShots';
 const inMatch=()=>Boolean(mpState&&mpState.phase!=='lobby');
 const mySkills=()=>inMatch()?mpSelf?.skills:careerSkills();
 const playerName=playerNameSetup({onName:name=>{
@@ -715,11 +717,30 @@ function replaceMPList(node,rows){
  const sig=JSON.stringify(rows.map(row=>[row.textContent,row.hasAttribute('data-self')]));
  if(node.dataset.sig!==sig){node.replaceChildren(...rows);node.dataset.sig=sig;}
 }
+function syncLastShotRound(roundId){
+ if(lastShotRoundId===roundId)return;
+ lastShotRoundId=roundId;mpLastShots=new Map();
+ if(!roundId)return;
+ try{
+  const saved=JSON.parse(mpStorage()?.getItem(lastShotKey)??'null');
+  if(saved?.roundId===roundId&&Array.isArray(saved.shots))mpLastShots=new Map(saved.shots);
+ }catch{/* Fresh session or unavailable browser storage. */}
+}
+function recordLastShot(playerId,from,shot){
+ const meters=shotDistanceMeters(from,shot);
+ if(meters===null)return;
+ mpLastShots.set(playerId,meters);
+ if(lastShotRoundId)try{
+   mpStorage()?.setItem(lastShotKey,JSON.stringify({roundId:lastShotRoundId,shots:[...mpLastShots]}));
+ }catch{/* The live scoreboard still works. */}
+}
 function drawMPLeaderboard(state){
  const rows=(state?.players??[]).map(p=>{
    const row=document.createElement('tr'),name=document.createElement('th');
    name.scope='row';name.dir='auto';name.title=name.textContent=p.name;
    if(p.id===mpSelf?.id)row.dataset.self='';
+   const last=row.insertCell();
+   last.textContent=lastShotLabel(mpLastShots.get(p.id));
    row.append(name);
    const {strokes,par}=totalMP(p);
    const status=p.active===false?'Left':p.connected===false?'Offline':p.done?(p.holeReason==='stroke_limit'?'Limit':'Holed'):state.phase==='planning'?(p.submitted?'Locked':'Planning'):state.phase==='finished'?'Done':p.ready?'Ready':'Watching';
@@ -858,6 +879,7 @@ function multiplayerResult(){
 function syncMultiplayer(state,id){
  const wasMatch=inMatch(),firstStart=mpState?.phase==='lobby'&&state?.phase==='planning'&&state.turn===1;
  mpState=state;mpSelf=state?.players.find(p=>p.id===id)??null;mpResuming=false;
+ syncLastShotRound(mpSelf?(state.prize?.roundId??null):null);
  if(!state||!mpSelf){
   const leaveDialog=$('confirm-leave-multiplayer');
   if(leaveDialog.open)leaveDialog.close('cancel');
@@ -984,6 +1006,8 @@ function finish(t,quiet=false){
  const notice=shotDistanceNotice({lie:activeSwing?.startLie,from:shotStart,shot,loft:activeSwing?.selectedClub?.loft});
  if(inMatch()&&mpReplay?.current){
   const r=mpReplay.current;
+  recordLastShot(r.playerId,shotStart,shot);
+  drawMPLeaderboard(mpState);
   from=r.end.slice();target=from.slice();activeSwing=null;
   enter('waiting',t);
   ui['scene-title'].textContent=mpReplay.player.name;
