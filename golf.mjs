@@ -5,6 +5,7 @@ import {pacificTreeCollision} from './pebble-world.mjs';
 import {makeTreeSweep,reboundFromTrunk,respondToCrown} from './shot-tree-contact.mjs';
 import {oldCourseTreeCollision} from './old-course-trees.mjs';
 import {starterClubs} from './equipment.mjs';
+import {dryRollingResistance,rollingResistance,shotBackspinRimSpeed,turfImpact} from './turf-contact.mjs';
 export const clubs=[
  {name:'Driver',carry:231,roll:23,loft:20},{name:'5-iron',carry:169,roll:12,loft:25},
  {name:'Pitching wedge',carry:105,roll:6,loft:28},{name:'Sand wedge',carry:65,roll:3.2,loft:25},
@@ -80,18 +81,6 @@ export function cupCaptureRadius(speed,speedLimit=CUP_SPEED_LIMIT){
  const pace=clamp(speed/speedLimit,0,1);
  return (CUP_RADIUS-PHYSICAL_BALL_RADIUS)*Math.sqrt(1-pace*pace);
 }
-// Grass and sand deform at impact. Normal restitution is separate from
-// the frictional impulse and how quickly the surface absorbs a fast skid.
-// At putting speeds the low-speed rolling resistance dominates instead.
-const turf={
- tee:{rebound:.18,grip:.34,absorb:.13,retain:.35,drag:2.6,skid:.66},
- fairway:{rebound:.18,grip:.34,absorb:.11,retain:.38,drag:2.7,skid:.52},
- green:{rebound:.122,grip:.23,absorb:.11,fastAbsorb:.27,retain:.24,drag:.79,skid:.75},
- rough:{rebound:.077,grip:.47,absorb:.29,retain:.35,drag:4.7,skid:1.05},
- heavy:{rebound:.038,grip:.59,absorb:.44,retain:.27,drag:7.7,skid:1.75},
- sand:{rebound:.026,grip:.64,absorb:.58,retain:.40,drag:10,skid:2.30},
- gravel:{rebound:.35,grip:.16,absorb:.07,retain:.43,drag:1.55,skid:.25},
-};
 const clubRun=new Map(starterClubs.map(c=>[c.slot,c.roll]));
 const frameTime=(frames,i)=>frames[i].time??i;
 // Contact can occur partway through a sample. Return a fractional array
@@ -188,7 +177,7 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
  const spinApplied=air?clamp(spin/100*(club.spinResponse??1),-1,1)*(.36+.64*clamp(skills.spin/200,0,1)):0;
  const runProfile=air?clamp((club.roll??1)/(clubRun.get(club.slot)||clubs.find(c=>c.name===club.name)?.roll||club.roll||1),.68,1.35):1;
  let x=from[0],z=from[1],y=groundY(x,z),vx=0,vz=0,vy=0,safe=from.slice(),result='stopped',landing=from.slice(),hop=0,firstTouchdown=false;
- let time=0,remainingSpin=spinApplied;
+ let time=0,rimSpin=air?shotBackspinRimSpeed(loftClub,effort,spinApplied):0;
  const push=(phase,span=1)=>{
    if(frames.length)time+=Math.max(.0001,span);
    frames.push({x,y,z,phase,time});
@@ -247,26 +236,14 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
    const [gx,gz]=grade(x,z),inverseLength=1/Math.hypot(gx,1,gz);
    const nx=-gx*inverseLength,ny=inverseLength,nz=-gz*inverseLength;
    const entry=vx*nx+vy*ny+vz*nz;
-   const impact=Math.max(0,-entry),s=turf[lie]??turf.rough;
+   const impact=Math.max(0,-entry);
    record('impact',impact,lie);
-   // Remove the normal component, dissipate tangent momentum separately,
-   // then reapply a much smaller outgoing normal velocity. Never give
-   // the ball a new horizontal speed simply because it starts rolling.
    const tx=vx-nx*entry,ty=vy-ny*entry,tz=vz-nz*entry,speed=Math.hypot(tx,ty,tz);
-   const bite=Math.max(.55,1+.94*remainingSpin)*(1+.22*wet);
-   // Compact hard ground loses less tangential energy than long grass
-   // and soft sand. Spin is consumed by that first mechanical contact.
-   const compression=s.absorb+(s.fastAbsorb??0)*clamp((speed-8)/15,0,1);
-   const loss=(speed*compression+impact*s.grip)*bite/runProfile;
-   // The contact is brief; preserve some tangential momentum even on a
-   // steep wedge impact. Soft lies then dissipate it over the first roll.
-   const retained=speed?Math.max(s.retain,1-loss/speed):0;
-   const tangent=clippedTee?Math.min(retained,.32):retained;
-   let rebound=impact*s.rebound*(1-.38*wet)*(1-.14*Math.max(0,remainingSpin));
-   const lastHop=clippedTee||rebound<.48||hop>=4;
-   if(lastHop)rebound=0;else hop++;
+   const response=turfImpact({lie,normalSpeed:impact,tangentSpeed:speed,backspin:rimSpin,wet,hop,runProfile,clippedTee});
+   const tangent=speed?response.tangent/speed:0,rebound=response.normal;
+   if(rebound)hop++;
    vx=tx*tangent+nx*rebound;vz=tz*tangent+nz*rebound;vy=ty*tangent+ny*rebound;
-   remainingSpin*=.44;
+   rimSpin=response.tangent<0?-response.spinAfter:response.spinAfter;
  }
  push(air?'air':'roll');
  if(dist<=1e-8){
@@ -329,7 +306,7 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
      push('air');
    }
  }else{
-   const drag=(turf[startLie]??turf.rough).drag;
+   const drag=dryRollingResistance(startLie);
    const p=clamp(Number.isFinite(pace)?pace:1,.65,1.35);
    const [dx,dz]=[actual[0]-x,actual[1]-z];
    const nominal=Math.hypot(dx,dz);
@@ -377,18 +354,16 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
      airborne=hop>oldHop;
      continue;
    }
-   const lie=surface(x,z),s=turf[lie]??turf.rough;
+   const lie=surface(x,z);
    const [gx,gz]=grade(x,z),slope=ROLL_GRAVITY/(1+gx*gx+gz*gz);
-   const ax=-gx*slope,az=-gz*slope,base=s.drag*(1+.27*wet);
+   const ax=-gx*slope,az=-gz*slope,base=rollingResistance(lie,0,wet);
    if(speed<REST_SPEED&&Math.hypot(ax,az)<=base*1.03){vx=vz=0;break;}
-   const fast=air?s.skid*speed*(1+.065*speed)/runProfile:0;
-   const drag=base+(1+.25*wet)*fast*(1+.5*remainingSpin);
+   const drag=air?rollingResistance(lie,speed,wet,true,runProfile):base;
    // A real slope can break or even roll a slowing ball back, but rolling
    // resistance is always opposed to travel; it never reverses the ball.
    const wx=vx+ax*DT,wz=vz+az*DT,forced=Math.hypot(wx,wz);
    const f=forced?Math.max(0,1-drag*DT/forced):0;
    const nx=wx*f,nz=wz*f;
-   remainingSpin*=Math.exp(-1.35*DT);
    if(treeSweep){
      const x1=x+(vx+nx)*DT*.5,z1=z+(vz+nz)*DT*.5;
      if(tryTree([x,y,z],[x1,groundY(x1,z1),z1],[(vx+nx)*.5,0,(vz+nz)*.5],'roll')){

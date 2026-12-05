@@ -31,8 +31,12 @@ test('pressing to the limit worsens normalized miss while high Control still hel
  assert(controlledWidth/.8<fullWidth);
  assert(simulate({...full,skills:{...skills,control:200}}).dispersion.lateral<fullWidth*.5);
  assert.equal(maxCarry(full.from,full.club,skills,weather),previousRange(full.from,full.club,skills,weather));
- const {dispersion:_new,...nominal}=simulate(full),{dispersion:_old,...previous}=before(full);
- assert.deepEqual(nominal,previous);
+ const nominal=simulate(full),previous=before(full);
+ // Club effort remains a scatter feature. The separately calibrated turf
+ // can change the run, but not the trajectory through first contact.
+ const toContact=s=>s.frames.slice(0,s.frames.findIndex(f=>f.phase==='contact')+1);
+ assert.deepEqual(nominal.landing,previous.landing);
+ assert.deepEqual(toContact(nominal),toContact(previous));
 });
 
 test('nominal putt dispersion and ball movement are unchanged',()=>{

@@ -47,7 +47,7 @@ test('forecast factors in carry limits, hazards, lie and prevailing crosswind',a
  assert.equal(surface(-48,168),'heavy');
  assert(fairway.chance>rough.chance);
  assert(fairway.chance>crosswind.chance);
- const water=await forecast({from:[0,265],target:[0,333],club:clubs[2],skills:{...skills,control:200}});
+ const water=await forecast({from:[0,270],target:[0,334],club:clubs[2],skills:{...skills,control:200}});
  assert.equal(water.hits,0);
  assert.equal(water.high,0); // Every legal draw was enumerated.
 });

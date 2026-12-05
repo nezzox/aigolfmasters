@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMultiplayer,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,hasPreviousGolfSeat,joinPreviousGolfRoom,PREVIOUS_SESSION_KEY,V4_SESSION_KEY,V5_SESSION_KEY,V6_SESSION_KEY,V7_SESSION_KEY,V8_SESSION_KEY,V9_SESSION_KEY,V10_SESSION_KEY,previousGolfPage,SESSION_KEY} from '../multiplayer-client.mjs';
+import {createMultiplayer,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,hasPreviousGolfSeat,joinPreviousGolfRoom,PREVIOUS_SESSION_KEY,V4_SESSION_KEY,V5_SESSION_KEY,V6_SESSION_KEY,V7_SESSION_KEY,V8_SESSION_KEY,V9_SESSION_KEY,V10_SESSION_KEY,V11_SESSION_KEY,previousGolfPage,SESSION_KEY} from '../multiplayer-client.mjs';
 
 const base='https://test.invalid/new',legacyBase='https://test.invalid/old';
 const state={players:[],revision:1},seat={code:'QATEST',token:'example-token',playerId:'player',state};
@@ -99,15 +99,16 @@ test('a live prior room retains its old seat and join by code selects the compat
  }),true);
  assert.equal(hasPreviousGolfSeat(store),true);
  assert.deepEqual(JSON.parse(saved.get(PREVIOUS_SESSION_KEY)),{code:seat.code,token:seat.token,playerId:seat.playerId,legacy:true});
- assert(calls[0][0].endsWith('/ai-golf-v10/api/join'));
- assert(calls[1][0].endsWith('/ai-golf-v9/api/join'));
- assert(calls[2][0].endsWith('/ai-golf-v8/api/join'));
- assert(calls[3][0].endsWith('/ai-golf-v7/api/join'));
- assert(calls[4][0].endsWith('/ai-golf-v6/api/join'));
- assert(calls[5][0].endsWith('/ai-golf-v5/api/join'));
- assert(calls[6][0].endsWith('/ai-golf-v4/api/join'));
- assert(calls[7][0].endsWith('/ai-golf-v3/api/join'));
- assert(calls[8][0].endsWith('/ai-golf-v2/api/join'));
+ assert(calls[0][0].endsWith('/ai-golf-v11/api/join'));
+ assert(calls[1][0].endsWith('/ai-golf-v10/api/join'));
+ assert(calls[2][0].endsWith('/ai-golf-v9/api/join'));
+ assert(calls[3][0].endsWith('/ai-golf-v8/api/join'));
+ assert(calls[4][0].endsWith('/ai-golf-v7/api/join'));
+ assert(calls[5][0].endsWith('/ai-golf-v6/api/join'));
+ assert(calls[6][0].endsWith('/ai-golf-v5/api/join'));
+ assert(calls[7][0].endsWith('/ai-golf-v4/api/join'));
+ assert(calls[8][0].endsWith('/ai-golf-v3/api/join'));
+ assert(calls[9][0].endsWith('/ai-golf-v2/api/join'));
  assert.equal(previousGolfPage(store),'./compat-v3.html');
 });
 
@@ -192,9 +193,20 @@ test('v9 retained rooms join and resume with the pre-effort simulator',async()=>
 test('v10 retained rooms preserve their original unrestricted strike outcomes',async()=>{
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  assert(await joinPreviousGolfRoom('QATEST',{name:'Next'},storage,async url=>{
+  if(url.endsWith('/ai-golf-v11/api/join'))return json({errorCode:'room_not_found'},404);
   assert(url.endsWith('/ai-golf-v10/api/join'));return json(seat);
  }));
  assert.equal(previousGolfPage(storage),'./compat-v10.html');
  assert(saved.has(V10_SESSION_KEY));
+ assert(!saved.has(SESSION_KEY));
+});
+
+test('v11 stays on v41 when new rooms use calibrated terrain physics',async()=>{
+ const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
+ assert(await joinPreviousGolfRoom('QATEST',{name:'Next'},storage,async url=>{
+  assert(url.endsWith('/ai-golf-v11/api/join'));return json(seat);
+ }));
+ assert.equal(previousGolfPage(storage),'./compat-v11.html');
+ assert(saved.has(V11_SESSION_KEY));
  assert(!saved.has(SESSION_KEY));
 });

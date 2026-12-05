@@ -21,7 +21,8 @@ test('the 17th at Sawgrass requires carry over water, with a reachable island an
   assert.equal(short.events.at(-1)?.kind,'water');
   assert.deepEqual(short.end,from);
   assert.equal(C.surface(...short.landing),'water');
-  const carry=shot(from,pin,starterClubs[5]); // stock 3-wood is in range
+  const carry=shot(from,pin,starterClubs[8]); // stock 6-iron holds the island; shallow 3-wood releases long
+  assert.equal(shot(from,pin,starterClubs[5]).result,'water');
   assert.equal(carry.result,'stopped');
   assert.equal(C.surface(...carry.landing),'green');
   assert.equal(C.surface(...carry.end),'green');
