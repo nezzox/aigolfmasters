@@ -15,28 +15,19 @@ export function galleryBatch(round,key,event){
  return batch;
 }
 
-// The public room state may already know the whole turn. Until your own
-// replay has been shown, film where that shot began, not where it will end.
-export function dronePlayerPosition(self,replay){
- const pending=replay?.queue?.slice(Math.max(0,replay.index-(replay.current?1:0))).find(s=>s.playerId===self.id);
- return pending?.from??self.ball;
-}
-
 export function mountGallery(root){
- const button=root.querySelector('button'),body=root.querySelector('.drone-gallery-body'),screen=root.querySelector('.drone-screen');
- const log=root.querySelector('[role=log]'),live=root.querySelector('.drone-signal'),chat=root.querySelector('.drone-chat');
+ const button=root.querySelector('button'),body=root.querySelector('.fan-chat-body');
+ const log=root.querySelector('[role=log]'),chat=root.querySelector('.fan-chat-panel');
  const compact=matchMedia('(max-width: 700px), (max-height: 640px)');
- let userOpen=null,round=null,queue=[],active=null,next=0,keys=new Set(),lastRect=null,measureAt=-Infinity;
+ let userOpen=null,round=null,queue=[],active=null,next=0,keys=new Set();
  function show(){
    const opened=userOpen??!compact.matches;
    body.hidden=!opened;
    button.setAttribute('aria-expanded',String(opened));
    root.dataset.open=String(opened);
-   measureAt=-Infinity;
  }
  button.addEventListener('click',()=>{userOpen=body.hidden;show();});
  compact.addEventListener('change',show);
- addEventListener('resize',()=>{measureAt=-Infinity;});
  show();
  function reset(id){
    if(id===round)return;
@@ -54,7 +45,7 @@ export function mountGallery(root){
  function tick(now,visible,resultSlot=null){
    const host=resultSlot??body;
    if(chat.parentElement!==host)host.append(chat);
-   if(root.hidden===visible){root.hidden=!visible;measureAt=-Infinity;}
+   if(root.hidden===visible)root.hidden=!visible;
    if(!resultSlot&&(!visible||body.hidden))return;
    if(now<next)return;
    if(!active?.length)active=queue.shift();
@@ -66,18 +57,5 @@ export function mountGallery(root){
    log.append(row);
    next=now+1450;
  }
- function rect(now,canvas){
-   if(root.hidden||body.hidden)return null;
-   if(now-measureAt>=180){
-     measureAt=now;
-     const r=screen.getBoundingClientRect(),c=canvas.getBoundingClientRect();
-     lastRect={left:r.left-c.left,top:r.top-c.top,width:r.width,height:r.height,viewWidth:c.width,viewHeight:c.height};
-   }
-   return lastRect;
- }
- function signal(on){
-   const value=on?'LIVE':'STANDBY';
-   if(live.textContent!==value){live.textContent=value;root.dataset.live=String(on);}
- }
- return {react,tick,rect,signal};
+ return {react,tick};
 }

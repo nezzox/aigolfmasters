@@ -1,4 +1,4 @@
-import {dronePlayerPosition,mountGallery} from './gallery-feed.mjs';
+import {mountGallery} from './gallery-feed.mjs';
 import {shotDistanceNotice,shotDistanceMeters,lastShotLabel,shotRecap,shotRecapText} from './shot-distance.mjs';
 import {faceNames,fixedRobotModels,normalizeRobotParts,robotFaceModel,robotFaceMood} from './robot-face.mjs';
 import {mountBuildUpdate} from './build-update.mjs';
@@ -82,7 +82,7 @@ let mpResuming=false,mpSeenTurn=0,mpClockTick=-1,mpStrokeRewards=null,selectingC
 let lastShotRoundId=null,mpLastShots=new Map();
 const lastShotKey='agm.mpLastShots';
 const inMatch=()=>Boolean(mpState&&mpState.phase!=='lobby');
-const gallery=mountGallery($('drone-gallery'));
+const gallery=mountGallery($('fan-chat'));
 const galleryRound=()=>inMatch()?'mp:'+String(mpState.prize?.roundId??mpState.code):'solo:'+soloCourseId+':'+season;
 function galleryOpening(){
  const hole=currentHole.number,key='hole:'+hole;
@@ -1352,18 +1352,8 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
   const impact=activeSwing.start+SWING_IMPACT*activeSwing.duration;
   flagLift=flagLiftProgress((playbackTime-impact)*MOTION_FPS/1000,activeSwing.flagApproach,.27*MOTION_FPS);
  }
- const aperture=galleryVisible?gallery.rect(now,ui.scene):null;
- const ownSubject=!inMatch()||renderedGolfer?.id===mpSelf?.id;
- let drone=null;
- if(aperture){
-   const own=ownSubject?robot:dronePlayerPosition(mpSelf,mpReplay);
-   const sight=ownSubject&&!planningIdle&&!fly?a:bagFacing(own);
-   drone={rect:aperture,robot:own,aim:sight,self:ownSubject,
-     parts:mpSelf?.parts??profile?.parts??defaultParts,pickupProgress:ownSubject?pickupProgress:null};
- }
- render({drone,pickupProgress,flagLift,sandTrail:offscreenSandTrails.shift()??sandTrail,peerBalls,planningIdle,idleTime:now/1000,hideBag:!fly&&surface(...robot)==='green',swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:waitingClub??club(),bagClubs:waitingBag??(inMatch()?playerBag(renderedGolfer):soloBag),turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
+ render({pickupProgress,flagLift,sandTrail:offscreenSandTrails.shift()??sandTrail,peerBalls,planningIdle,idleTime:now/1000,hideBag:!fly&&surface(...robot)==='green',swingAnimation:swingActive?activeSwing?.animation:undefined,selectedClub:swingActive?activeSwing?.selectedClub:waitingClub??club(),bagClubs:waitingBag??(inMatch()?playerBag(renderedGolfer):soloBag),turfStrike,eye,look,ball:holedAtRest?null:b,rotation,robot,aim:a,swingProgress:phase==='swing'||phase==='flight'?progress:0,swingClub,phase,
    wet:appearance.wet,rain:appearance.rain,wind:appearance.side,windX:appearance.side,windZ:appearance.tail,clock:now,parts:renderedGolfer?.parts??profile?.parts??defaultParts,fly});
- gallery.signal(Boolean(render.droneLive));
 }
 function inputMap(e){return plan.inverse(plan.screen(e));}
 ui.map.addEventListener('contextmenu',e=>{if(phase==='plan')e.preventDefault();});
