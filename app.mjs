@@ -2,7 +2,8 @@ import {shotDistanceNotice,shotDistanceMeters,lastShotLabel,shotRecap,shotRecapT
 import {faceNames,fixedRobotModels,normalizeRobotParts,robotFaceModel,robotFaceMood} from './robot-face.mjs';
 import {mountBuildUpdate} from './build-update.mjs';
 import {localMultiplayerPrizeTotal,multiplayerPrizePool,recordMultiplayerPrize} from './multiplayer-prizes.mjs';
-import {localShotRewardTotal,recordMultiplayerShotRewards,shotTouchdownReward} from './shot-rewards.mjs';
+import {HOLE_GOAL_REWARD,getHoleGoal} from './multiplayer-hole-goals.mjs';
+import {hasMultiplayerHoleGoalReward,localShotRewardTotal,recordMultiplayerShotRewards,shotTouchdownReward} from './shot-rewards.mjs';
 import {tee,pin,bounds,height,surface,currentHole,currentCourse,selectHole,holes,loadCourse,getCourse,OLD_COURSE_ID,COURSE_CATALOG} from './course.mjs';
 import {addressCamera,planningCamera,cinematicFrameDelta,ballChasePose} from './course-camera.mjs';
 import {makePresentationPacer,startGameLoop} from './game-loop.mjs';
@@ -585,7 +586,7 @@ function chooseAtBall(){
  adjust(from);
 }
 function syncPlanner(paint=true){
- const show=phase==='plan'&&!ui.build.open&&!ui.result.open&&!ui['main-menu'].open;
+ const show=phase==='plan'&&!ui.build.open&&!ui.result.open&&!ui['main-menu'].open&&!$('hole-goal-dialog').open;
  ui['shot-planner'].hidden=!show;
  if(!show){drag=null;previewRequest?.abort?.abort();previewRequest=null;}
  else if(!paint)return;
@@ -841,6 +842,39 @@ function multiplayerWait(title,detail,t){
  ui['scene-title'].textContent=title;
  ui['scene-detail'].textContent=detail;
 }
+const holeGoalDialog=$('hole-goal-dialog'),holeGoalReminder=$('hole-goal-reminder');
+let mpHoleGoal=null,mpBonusRound=null,seenHoleGoals=new Set();
+function hasEarnedHoleGoal(){
+ return hasMultiplayerHoleGoalReward(prizeStorage(),savePrefix,progressSave?.prizeEpoch,
+  mpBonusRound,mpSelf?.id,currentHole.number);
+}
+function refreshHoleGoal(){
+ const shown=Boolean(inMatch()&&mpHoleGoal);
+ holeGoalReminder.hidden=!shown;
+ if(!shown)return;
+ const earned=hasEarnedHoleGoal();
+ holeGoalReminder.dataset.earned=String(earned);
+ holeGoalReminder.textContent=(earned?'Bonus earned':'Hole bonus')+' · '+money(HOLE_GOAL_REWARD)+' · '+mpHoleGoal.title;
+}
+function showHoleGoal(){
+ if(!inMatch()||!mpHoleGoal||phase!=='plan'||mpSelf.submitted||mpSelf.done||holeGoalDialog.open)return;
+ $('hole-goal-kicker').textContent='HOLE '+numberLabel()+' / BONUS CHALLENGE';
+ $('hole-goal-title').textContent=mpHoleGoal.title;
+ $('hole-goal-detail').textContent=mpHoleGoal.detail;
+ $('hole-goal-reward').textContent=hasEarnedHoleGoal()?money(HOLE_GOAL_REWARD)+' earned':'Earn '+money(HOLE_GOAL_REWARD)+' · No entry fee';
+ holeGoalDialog.showModal();
+ syncPlanner();
+}
+holeGoalReminder.onclick=showHoleGoal;
+holeGoalDialog.addEventListener('close',()=>{syncPlanner();rangeUpdate();updateMap();});
+function resetHoleGoal(state){
+ if(holeGoalDialog.open)holeGoalDialog.close();
+ const round=state?.prize?.roundId??null;
+ if(round!==mpBonusRound)seenHoleGoals.clear();
+ mpBonusRound=round;
+ mpHoleGoal=state?getHoleGoal(round,{...currentHole,pin}):null;
+ refreshHoleGoal();
+}
 function applyPlanning(t=performance.now()){
  if(mpState?.phase!=='planning')return;
  from=mpSelf.ball.slice();
@@ -852,6 +886,11 @@ function applyPlanning(t=performance.now()){
  enter('plan',t,false);chooseAtBall();
  ui['scene-title'].textContent='Plan your shot';
  ui['scene-detail'].textContent=mpSelf.name+' · Lock in when you are ready.';
+ refreshHoleGoal();
+ if(mpHoleGoal&&mpSelf.strokes===0&&!seenHoleGoals.has(currentHole.number)){
+  seenHoleGoals.add(currentHole.number);
+  showHoleGoal();
+ }
 }
 function switchMultiplayerHole(number){
  offscreenSandTrails=[];
@@ -923,7 +962,7 @@ function multiplayerResult(){
  if(bonuses)payout.push('Shot and hole bonuses: '+money(bonuses));
  if(payout.length)payout.push('Balance: '+money(cash()));
  ui.purse.textContent=payout.length?payout.join(' · '):'Par '+par+' · Lobby '+mpState.code;
- ui.again.firstChild.textContent='Back to multiplayer ';
+ ui.again.firstChild.textContent='Main Menu ';
  ui['result-main-menu'].hidden=true;
  ui['main-menu'].close();enter('finished');
  if(!ui.result.open)ui.result.showModal();
@@ -936,6 +975,7 @@ function syncMultiplayer(state,id){
   const leaveDialog=$('confirm-leave-multiplayer');
   if(leaveDialog.open)leaveDialog.close('cancel');
   mpState=null;mpSelf=null;mpReplay=null;mpStrokeRewards=null;mpSeenTurn=0;mpPlanKey='';
+  resetHoleGoal(null);
   if(wasMatch){
    if(ui.result.open)ui.result.close();
    if(currentHole.number!==1||currentCourse.id!==soloCourseId){selectHole(1,soloCourseId);render?.setCourse();}from=[...tee];target=[...tee];activeSwing=null;shot=null;
@@ -947,11 +987,11 @@ function syncMultiplayer(state,id){
  roundStarted=false;roundLength=state.length;
  const holeChanged=!wasMatch||currentHole.number!==state.hole||currentCourse.id!==multiplayerCourseId();
  if(holeChanged&&state.weather)setHoleWeather(state.weather,wasMatch||firstStart);
- if(holeChanged){switchMultiplayerHole(state.hole);startFly();}
+ if(holeChanged){switchMultiplayerHole(state.hole);resetHoleGoal(state);startFly();}
  // Apply the points as soon as the authenticated server publishes the
  // shot, even when this golfer already acknowledged the replay.
  if(state.phase==='replay'){
-  const awards=recordMultiplayerShotRewards(prizeStorage(),savePrefix,progressSave?.prizeEpoch,state,id,{hole:currentHole,clubById,lieAt:surface});
+  const awards=recordMultiplayerShotRewards(prizeStorage(),savePrefix,progressSave?.prizeEpoch,state,id,{hole:{...currentHole,pin},clubById,lieAt:surface,goal:mpHoleGoal});
   mpStrokeRewards={turn:state.turn,awards};
  }
  const score=totalMP(mpSelf);
@@ -1005,7 +1045,7 @@ function beginSwing(spec,label,t=performance.now(),silent=false,prepared=null,re
  ui['scene-detail'].textContent=(pickupDuration?'Selecting ':'')+(spec.club.label??spec.club.name)+(pickupDuration?'':' · Executing planned shot');
 }
 function lock(){
- if(phase!=='plan'||committingSolo||!render||distance(from,target)<minStroke())return;
+ if(holeGoalDialog.open||phase!=='plan'||committingSolo||!render||distance(from,target)<minStroke())return;
  if(inMatch()){
   if(!mpBusy&&mpOnline&&!mpSelf?.submitted){
    const intent={turn:mpState.turn,club:Number(ui.club.value),target:[...target],curve:curve(),spin:spin(),pace:pace()};
@@ -1110,6 +1150,7 @@ function finish(t,quiet=false){
   const detail={holed:'Holed',water:'Water · 1 penalty stroke',out:'Out of bounds · 1 penalty stroke',stopped:'Ball at rest'}[r.result]??'Shot complete';
   const awards=r.playerId===mpSelf.id&&mpStrokeRewards?.turn===mpReplay.turn?mpStrokeRewards.awards:[];
   ui['scene-detail'].textContent=[detail,...awards.map(b=>b.label+': +'+money(b.amount)+(b.saved?'':' (not saved)'))].join(' · ');
+  refreshHoleGoal();
   const completed=r.result==='holed'?{hole:currentHole.number,name:mpReplay.player.name,par:currentHole.par,strokes:r.strokes}:null;
   if(!quiet&&(recap||completed))showShotToast((r.playerId===mpSelf.id?'':mpReplay.player.name+' · ')+heading,recap,completed);
   mpReplay.at=t+730;return;

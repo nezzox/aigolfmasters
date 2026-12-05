@@ -448,3 +448,14 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
  .hole-score-badge,#result .result-wrap h2[data-hole-score]{animation:hole-score-in .24s ease-out both}
  @keyframes hole-score-in{from{opacity:0;transform:translateY(4px) scale(.97)}to{opacity:1;transform:none}}
 }
+
+.hole-goal-reminder{width:100%;text-align:left;padding:5px 8px;line-height:1.2;font-size:.73rem;font-weight:780;color:#f6dfa2;border:1px solid #d5b45c80;background:#cda54b19;border-radius:4px;overflow-wrap:anywhere}
+.hole-goal-reminder[data-earned="true"]{color:#b6f2c6;border-color:#76cc9690;background:#65b78820}
+.hole-goal-reminder:hover{filter:brightness(1.2)}
+.hole-goal-dialog{width:min(420px,calc(100% - 24px));background:#142a27;border-color:#be9e54;color:#f9f2da}
+.hole-goal-card{display:grid;gap:12px;padding:clamp(17px,5vw,33px)}
+.hole-goal-card p,.hole-goal-card h2{margin:0}
+.hole-goal-card h2{font-size:clamp(1.5rem,5vw,2.4rem);line-height:1.04}
+.hole-goal-card .eyebrow,.hole-goal-reward{color:#f4d681}
+.hole-goal-reward{font-weight:850;font-variant-numeric:tabular-nums}
+.hole-goal-card .primary{justify-self:start;margin-top:3px}

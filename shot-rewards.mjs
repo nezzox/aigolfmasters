@@ -1,3 +1,5 @@
+import {getHoleGoal,HOLE_GOAL_REWARD,shotMeetsHoleGoal} from './multiplayer-hole-goals.mjs';
+
 export function scoringReward(par,strokes){
  return Number.isInteger(par)&&Number.isSafeInteger(strokes)&&strokes>0&&strokes<=par?200+100*(par-strokes):0;
 }
@@ -22,14 +24,21 @@ export function validLandingRewards(amount,strokes){
 const epochPattern=/^[a-zA-Z0-9_-]{1,48}$/;
 const roundPattern=/^[0-9a-f]{32}$/;
 const seatPattern=/^[0-9a-f]{16}$/;
-const receiptSuffix=/^[0-9a-f]{32}\.[0-9a-f]{16}\.(?:[1-9]|1[0-8])\.(?:landing\.[1-9]\d{0,4}|score)$/;
+const receiptSuffix=/^[0-9a-f]{32}\.[0-9a-f]{16}\.(?:[1-9]|1[0-8])\.(?:landing\.[1-9]\d{0,4}|score|challenge)$/;
 const root=(savePrefix,epoch)=>savePrefix+'shot-reward.'+(typeof epoch==='string'&&epochPattern.test(epoch)?epoch:'legacy')+'.';
 const seatKey=(roundId,seatId)=>roundPattern.test(roundId??'')&&seatPattern.test(seatId??'')?roundId+'.'+seatId+'.':null;
+
+export function hasMultiplayerHoleGoalReward(storage,savePrefix,epoch,roundId,playerId,holeNumber){
+ const key=seatKey(roundId,playerId);
+ try{return Boolean(key&&Number.isInteger(holeNumber)&&holeNumber>=1&&holeNumber<=18&&
+  Number(storage?.getItem(root(savePrefix,epoch)+key+holeNumber+'.challenge'))===HOLE_GOAL_REWARD);}
+ catch{return false;}
+}
 
 // No change to the multiplayer protocol. A live authoritative v8 replay
 // already identifies the seat, course, hole, turn, confirmed club and
 // touchdown. Older rounds aren't backfilled from cumulative scoreboards.
-export function recordMultiplayerShotRewards(storage,savePrefix,epoch,state,playerId,{hole,clubById,lieAt}){
+export function recordMultiplayerShotRewards(storage,savePrefix,epoch,state,playerId,{hole,clubById,lieAt,goal}){
  const key=seatKey(state?.prize?.roundId,playerId);
  const onCorrectHole=typeof hole?.courseId==='string'&&hole.courseId===state?.courseId&&hole.number===state.hole;
  if(state?.phase!=='replay'||!onCorrectHole||!key||!Number.isInteger(state.hole)||state.hole<1||state.hole>18||
@@ -38,10 +47,15 @@ export function recordMultiplayerShotRewards(storage,savePrefix,epoch,state,play
  const shot=state.shots.find(s=>s?.playerId===playerId);
  if(!shot)return [];
  const result=[];
- const land=touchdownReward(shot.landing,shot.from,clubById(shot.clubId),lieAt);
+ const club=clubById(shot.clubId);
+ const land=touchdownReward(shot.landing,shot.from,club,lieAt);
  if(land)result.push({kind:'landing',suffix:'landing.'+state.turn,...land});
  const score=shot.result==='holed'?scoringReward(hole.par,shot.strokes):0;
  if(score)result.push({kind:'score',suffix:'score',amount:score,label:'Hole scoring bonus'});
+ const challenge=goal===undefined?getHoleGoal(state.prize.roundId,hole):goal;
+ if(shotMeetsHoleGoal(challenge,shot,hole,club,lieAt)){
+  result.push({kind:'challenge',suffix:'challenge',amount:HOLE_GOAL_REWARD,label:'Hole challenge complete'});
+ }
  return result.map(({suffix,...award})=>{
    const receipt=root(savePrefix,epoch)+key+state.hole+'.'+suffix;
    try{
@@ -68,7 +82,7 @@ export function localShotRewardTotal(storage,savePrefix,epoch,roundId,playerId){
      const suffix=item.slice(prefix.length);
      if(!receiptSuffix.test(suffix)||(only&&!suffix.startsWith(only)))continue;
      const value=Number(storage.getItem(item));
-     const valid=suffix.endsWith('.score')
+     const valid=suffix.endsWith('.challenge')?value===HOLE_GOAL_REWARD:suffix.endsWith('.score')
        ?Number.isSafeInteger(value)&&value>=200&&value<=1000&&value%100===0
        :value===25||value===50;
      if(valid)sum+=value;
