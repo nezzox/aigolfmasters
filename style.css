@@ -166,7 +166,9 @@ dialog::backdrop{background:#10241c9e;backdrop-filter:blur(4px)}
 
 /* The main menu keeps its own visual treatment outside the in-round HUD. */
 #main-menu{width:min(650px,calc(100% - 24px));max-width:none;--menu-ink:#f7f4e3;--menu-muted:#b8c5b0;--menu-line:#b5c5a64d;border-color:#cdd7ae6b;border-radius:16px;background:#172b23;color:var(--menu-ink);box-shadow:0 28px 95px #06120de0}
-#main-menu::backdrop{background:#10241c9c;backdrop-filter:blur(5px)}
+/* Keep the menu in a stable layer, separate from the live 3D framebuffer. */
+body:has(#main-menu[open]) #scene{visibility:hidden}
+#main-menu::backdrop{background:radial-gradient(ellipse at 50% 65%,#263e31 0%,#101d18 72%);backdrop-filter:none}
 #main-menu :focus-visible{outline:2px solid #ecf797;outline-offset:3px}
 .menu-header,.menu-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px clamp(16px,4vw,36px);background:#15271f}
 .menu-header{min-height:47px;border-bottom:1px solid var(--menu-line)}

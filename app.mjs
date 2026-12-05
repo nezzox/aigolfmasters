@@ -1035,6 +1035,7 @@ function shotEvents(track,events,index,audible){
 }
 function update(now,{hidden,catchUp,staleCues},stamp=now){
  if(startingCareer)return;
+ const sceneCovered=ui['main-menu'].open;
  const clock=Math.floor(Date.now()/1000);
  if(inMatch()&&clock!==mpClockTick){
   mpClockTick=clock;
@@ -1094,7 +1095,7 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
   const ends=phaseTime+((shot.frames.at(-1)?.time??shot.frames.length-1)+26)/MOTION_FPS*1000;
   if(phase!=='flight'||playbackTime<ends)break;
   const trail={frames:shot.frames,index:shot.frames.length-1,courseId:currentCourse.id,hole:currentHole.number};
-  if(hidden||catchUp){
+  if(hidden||catchUp||sceneCovered){
    offscreenSandTrails.push(trail);
    if(offscreenSandTrails.length>12)offscreenSandTrails.shift();
   }else sandTrail=trail;
@@ -1108,8 +1109,8 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
   shotEvents(activeSwing,shot.events??[],Math.floor(frameIndex),!staleCues);
  }
  // Offscreen ticks still settle shots, save progress and acknowledge the
- // shared replay. No scene geometry/GL or camera work while truly hidden.
- if(hidden){lastCameraTime=undefined;viewMemory=null;presentation.reset();return;}
+ // shared replay. The opaque menu does not need a moving WebGL backdrop.
+ if(hidden||sceneCovered){lastCameraTime=undefined;viewMemory=null;presentation.reset();return;}
  // Game state, clock, sound and replay acknowledgments above are never
  // throttled along with the camera. Moving scenes always present at rAF
  // cadence; prepare the 3D view only when the standing scene is due.
