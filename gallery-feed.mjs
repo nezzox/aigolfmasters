@@ -59,12 +59,11 @@ export function mountGallery(root){
    if(now<next)return;
    if(!active?.length)active=queue.shift();
    if(!active?.length)return;
-   const nearBottom=log.scrollHeight-log.scrollTop-log.clientHeight<24;
    const item=active.shift(),row=document.createElement('p'),name=document.createElement('b');
    name.textContent=item.name;
-   row.append(name,document.createTextNode(' '+item.text));log.append(row);
-   while(log.children.length>18)log.firstElementChild.remove();
-   if(nearBottom)log.scrollTop=log.scrollHeight;
+   row.append(name,document.createTextNode(' '+item.text));
+   while(log.children.length>=5)log.firstElementChild.remove();
+   log.append(row);
    next=now+1450;
  }
  function rect(now,canvas){
