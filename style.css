@@ -52,7 +52,8 @@ h1 em{font-size:.5em;display:inline-block;font-weight:400;letter-spacing:-.035em
  color:var(--panel-ink);background:radial-gradient(ellipse at 93% 0%,#1d3d4d,#101e2c 46%,#0d1622 100%);
  box-shadow:0 12px 40px #071421b5,inset 0 2px #84d9e78f;
 }
-.planner-scroll{flex:1 1 auto;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#466779 #101d2a;scrollbar-gutter:stable;padding-right:2px}
+.planner-scroll{flex:1 1 auto;min-height:0;min-width:0;position:relative;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;scrollbar-color:#466779 #101d2a}
+.planner-scroll > :not(.paper-map){flex:none}
 .planner>.shot-footer{flex:none}
 .planner header{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .planner .eyebrow{font:650 .7625rem ui-monospace,monospace;letter-spacing:.14em;color:var(--panel-cyan);margin:0 0 4px}
@@ -480,13 +481,14 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
  --planner-ui:clamp(.8rem,min(calc(.37rem + .92vw),calc(.36rem + 1.14dvh)),1rem);
  --planner-scale:.85;
  font-size:var(--planner-ui);width:calc(min(32.66em,46.25vw) * var(--planner-scale));
- max-height:calc(var(--planner-ceiling) * var(--planner-scale));
+ /* Give the canvas real leftover space after layout, not a second viewport-based height. */
+ height:min(max(calc(var(--planner-ceiling) * var(--planner-scale)),min(var(--planner-ceiling),410px)),50em);
+ container:shot-planner / size;
  padding:.86em 1em;
 }
 .game-shell:has(#mp-hud:not([hidden])) .planner{--planner-ceiling:calc(100% - var(--planner-top) - var(--bottom) - 8px)}
-.planner #map{
- height:max(100px,calc(clamp(100px,min(47.5dvh,27.34375em,calc(100dvh - var(--planner-top,115px) - var(--bottom) - 20em)),437.5px) * var(--planner-scale)));
-}
+.planner .paper-map{flex:1 1 0;min-height:124px}
+.planner #map{position:absolute;inset:0;height:100%}
 .planner h2{font-size:clamp(1.65rem,2.52em,2.5625rem)}
 .planner .eyebrow{font-size:.7625em}
 .planner .map-weather,.planner .aim-hint{font-size:.875em}
@@ -506,7 +508,8 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .planner .club-label select{font-size:1.025em;padding:.3em .43em;min-width:0;width:70%}
 .planner .range-label input{min-height:1.44em}
 .planner .putt-tools small{font-size:.825em}
-.planner .shot-forecast{font-size:.9125em}
+.planner .shot-forecast{font-size:.9125em;min-height:calc(1lh + 10px)}
+.planner .shot-forecast[hidden]{display:block!important;visibility:hidden}
 .planner .shot-footer{background:#101d2a;padding:.5em 0 0;margin-top:3px;border-top:1px solid var(--panel-line)}
 .planner .shot-footer strong{font-size:1.15em}
 .planner .shot-footer small{font-size:.8625em}
@@ -514,17 +517,47 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 @media(max-width:700px){
  /* Keep enough width for the controls on the narrowest screens. */
  .planner{left:auto;width:min(calc(100% - 2*var(--left)),max(280px,calc((100% - 2*var(--left)) * var(--planner-scale))));padding:.62em .72em}
- .planner-scroll{scrollbar-gutter:auto}
- .planner #map{height:max(100px,calc(clamp(100px,min(37dvh,calc(100dvh - var(--planner-top,150px) - var(--bottom) - 19em)),325px) * var(--planner-scale)))}
  .planner h2{font-size:1.95em}
  .course-info:has(#mp-hud:not([hidden])) .facts dt{font-size:.58rem}
  .course-info:has(#mp-hud:not([hidden])) .facts dd{font-size:1.12rem}
 }
-@media(max-height:760px){
- .planner .shot-footer small{-webkit-line-clamp:1;block-size:1lh}
- .planner .legend{padding-block:3px}
- .planner .plan-controls{padding:4px 6px;gap:4px 10px}
- .planner .paper-map{margin-top:5px}
+/* Keep the zoom and club controls compact so the canvas gets the space they save. */
+.planner .eyebrow,.planner .plan-instrument{display:none}
+.planner header{min-height:32px;gap:4px}
+.planner h2{font-size:clamp(1rem,6.1cqw,1.58rem)}
+.planner .green-tools{flex:none;gap:3px;padding:0}
+.planner .green-tools>span{display:none}
+.planner .green-tools output{min-width:26px}
+.planner .legend{padding-block:3px;column-gap:8px}
+.planner .plan-controls{padding:4px 6px;gap:4px 10px}
+.planner .plan-controls:has(#putt-tools:not([hidden])) :is(.club-label,.putt-tools){grid-column:auto;min-width:0}
+.planner .plan-controls:has(#putt-tools:not([hidden])) .club-label{display:grid;grid-template-columns:1fr;gap:0}
+.planner .plan-controls:has(#putt-tools:not([hidden])) select{width:100%;max-width:none;padding:.16em .18em}
+.planner .shot-footer small{-webkit-line-clamp:1;block-size:1lh}
+.planner .paper-map{margin-top:5px;min-height:102px}
+@container shot-planner (max-height:560px){
+ .planner header{min-height:29px}
+ .planner .green-tools button{height:28px;min-width:29px}
+ .planner .map-weather,.planner .aim-hint,.planner .putt-tools small{display:none}
+ .planner .green-grade-key,.planner .legend{padding-block:2px}
+ .planner .map-player-balls{font-size:.76em;gap:2px 6px;padding-bottom:2px}
+ .planner .plan-controls{margin-top:2px}
+ .planner .range-label input{margin-block:0}
+ .planner .shot-forecast{margin-top:2px;padding:3px 5px;min-height:calc(1lh + 6px)}
+ .planner .shot-footer strong{-webkit-line-clamp:1;block-size:1lh}
+ .planner #swing{font-size:1.04em;min-height:36px}
+ .planner .paper-map{min-height:86px}
+}
+@container shot-planner (max-height:335px){
+ .planner .paper-map{min-height:82px;margin-top:2px}
+ .planner .shot-footer{padding-top:2px;margin-top:1px}
+ .planner .shot-forecast{margin-top:1px;padding-block:2px;min-height:calc(1lh + 4px)}
+ .planner .green-grade-key,.planner .map-player-balls{display:none}
+ .planner .legend{font-size:.76em;line-height:1.15;gap:2px 6px}
+ .planner .map-wind{inset:4px auto auto 4px;padding:2px 4px}
+ .planner .map-wind[data-corner="tr"]{inset:4px 4px auto auto}
+ .planner .map-wind[data-corner="br"]{inset:auto 4px 4px auto}
+ .planner .map-wind svg{width:18px;height:18px}
 }
 @media(max-width:1140px){
  .mp-strokes-full{display:none}
