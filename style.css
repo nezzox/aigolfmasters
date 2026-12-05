@@ -25,7 +25,7 @@ body{background:#121d18;overflow:hidden}
 h1,h2{font-family:Georgia,Cambria,serif;font-weight:400;line-height:1;margin:0;letter-spacing:-.05em}
 h1{font-size:clamp(1.7rem,3.8vw,3.7rem)}
 h1 em{font-size:.5em;display:inline-block;font-weight:400;letter-spacing:-.035em;color:#e3e9ce;margin-left:.28em}
-.facts{display:flex;gap:clamp(10px,2.1vw,27px);margin:0;padding:8px 11px;background:#10251c70;border:1px solid #e3edd044;border-radius:6px;font-variant-numeric:tabular-nums}
+.facts{display:flex;justify-content:space-between;gap:clamp(5px,1vw,12px);margin:0;padding:8px 11px;background:#10251c70;border:1px solid #e3edd044;border-radius:6px;font-variant-numeric:tabular-nums}
 .facts div{min-width:26px}.facts dt{font-size:.54rem;text-transform:uppercase;letter-spacing:.12em;font-weight:800;color:#e4eed0c9}.facts dd{font:1.19rem/1.1 Georgia,serif;margin:3px 0 0;white-space:nowrap}.facts small{font:600 .58rem var(--font);color:#e0e9ce}
 .scene-hud{bottom:var(--bottom);left:var(--left);max-width:min(500px,48vw);display:grid;gap:8px;align-items:start;pointer-events:none}
 .scene-hud button,.scene-hud select{pointer-events:auto}
@@ -219,8 +219,8 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
  .masthead .brand{letter-spacing:.075em}
  .masthead .small{padding-inline:5px}
  .course-head{top:49px;gap:8px}
- .course-head h1{font-size:1.26rem;white-space:nowrap}
- .course-head .eyebrow{font-size:.47rem;letter-spacing:.02em;white-space:nowrap}
+ .course-head h1{font-size:1.26rem}
+ .course-head .eyebrow{font-size:.47rem;letter-spacing:.02em}
  .course-head .live-dot{width:4px;height:4px;margin-right:3px}
  .facts{gap:4px;padding-inline:5px}
  .facts dt{letter-spacing:.08em}
@@ -316,12 +316,20 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
  .mp-entry-card button{margin:0;padding:6px 8px;min-height:36px}
  .mp-hud{font-size:.56rem}
  #mp-turn-status,#mp-clock{padding:2px 3px}
- .course-info:has(#mp-hud:not([hidden])){flex-basis:248px;max-width:61vw}
+ .course-head>div:first-child{min-width:0;overflow-wrap:anywhere}
+ .course-info{flex-shrink:0}
+ .course-info:has(#mp-hud:not([hidden])){flex:0 0 min(49vw,190px);max-width:61vw}
  .mp-leaderboard th,.mp-leaderboard td{padding:2px 3px}
  .mp-leaderboard th:nth-child(3){width:4.2em}
  .mp-leaderboard th:nth-child(4){width:4.6em}
  .mp-leaderboard th:nth-child(5){width:2em}
  #mp-turn-status{max-width:100%}
+}
+@media(max-width:360px){
+ .mp-leaderboard th:nth-child(1){width:23%}
+ .mp-leaderboard th:nth-child(3){width:20%}
+ .mp-leaderboard th:nth-child(4){width:21%}
+ .mp-leaderboard th:nth-child(5){width:10%}
 }
 @media(max-width:415px){
  #main-menu:has(#menu-panel-multiplayer:not([hidden])) .menu-hero{padding-block:14px}

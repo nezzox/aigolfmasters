@@ -128,7 +128,7 @@ function resumeRound(){
 }
 function drawHoleCard(){
  $('scene-round-status').textContent=(inMatch()?'MULTIPLAYER':'SOLO ROUND')+' · '+currentCourse.location.toUpperCase();
- ui['hole-card'].replaceChildren(numberLabel()+' ',Object.assign(document.createElement('small'),{textContent:currentHole.name}));
+ ui['hole-card'].textContent=numberLabel();
  ui['hole-par'].textContent=currentHole.par;
  ui['hole-length'].replaceChildren(currentHole.length+' ',Object.assign(document.createElement('small'),{textContent:'m'}));
  ui['hole-icon'].textContent=numberLabel();
