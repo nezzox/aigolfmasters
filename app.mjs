@@ -341,7 +341,7 @@ function changeZoom(index,anchor=null,reset=false){
  updateMap();mapMotionTimer=setTimeout(()=>{motionMap=false;updateMap();},110);
 }
 let forecastTimer,forecastAbort,lastForecastAt=-Infinity,previewRequest,previewBusy=false;
-let motionMap=false,mapMotionTimer;
+let motionMap=false,mapMotionTimer,dispersionRing=null;
 let shotOddsWorker,shotOddsId=0;
 async function estimateWorkerShot(spec,hole,signal,kind='forecast',course=currentCourse.id){
  shotOddsWorker??=new Worker(new URL('./survey-forecast-worker.mjs',import.meta.url),{type:'module'});
@@ -395,6 +395,8 @@ function queueForecast(edit=true){
    out.value=label+' · '+pct(r.chance)+(r.kind==='leave'?' · Cup '+pct(r.cupChance):'');
    out.title='Estimate from simulated shots with the current club, skills, lie and weather. A controlled swing with a longer club can be more accurate than a full swing. It is not a guarantee.';
    out.setAttribute('aria-busy','false');
+   dispersionRing=r.ring;
+   updateMap();
   }catch(error){if(!ctl.signal.aborted){out.value='Shot estimate unavailable';out.setAttribute('aria-busy','false');}}
  },140);
 }
@@ -482,9 +484,22 @@ function updateMap(){
    return player;
   }));
  }
- if(otherBalls.length)ui.map.setAttribute('aria-describedby',key.id);
+ const legend=$('dispersion-legend'),ring=dispersionRing;
+ const active=Boolean(ring&&Number.isFinite(ring.radius));
+ legend.dataset.active=String(active);
+ if(active){
+  const radius=ring.radius>0&&ring.radius<.01?'<0.01':ring.radius.toLocaleString('en-GB',{maximumFractionDigits:ring.radius<1?2:1});
+  const label=ring.coverage+'% of simulated '+(putting?'putt finishes':'landings')+' are within '+radius+' m of the '+(putting?'predicted resting point.':'blue landing marker.');
+  legend.title=label;
+  legend.setAttribute('aria-label',label);
+ }else{
+  legend.removeAttribute('title');
+  legend.removeAttribute('aria-label');
+ }
+ const described=[otherBalls.length?key.id:null,active?legend.id:null].filter(Boolean).join(' ');
+ if(described)ui.map.setAttribute('aria-describedby',described);
  else ui.map.removeAttribute('aria-describedby');
- const badges=plan.draw({from,target,max:max(),curve:curve(),shot:snapshot?.preview,hasAim:distance(from,target)>=minStroke(),enabled:true,green,putting,greenProjection:viewportGreen??green,
+ const badges=plan.draw({from,target,max:max(),curve:curve(),shot:snapshot?.preview,ring:active?ring:null,hasAim:distance(from,target)>=minStroke(),enabled:true,green,putting,greenProjection:viewportGreen??green,
    zoomLevel:zoomLevels[zoomIndex],centre:zoomCentre,panning:Boolean(mapPan),moving:motionMap,otherBalls});
  const w=ui.map.width,h=ui.map.height;
  const [cx,cy]=plan.tx(pin),cup=green?cupMarkerPosition(cx,cy,w,h):{x:cx,y:cy};
@@ -528,7 +543,7 @@ function queuePreview(){
 }
 function adjust(raw=target,edit=true){
  target=limitTarget(from,raw,max());
- snapshot=null;
+ snapshot=null;dispersionRing=null;
  rangeUpdate();updateMap();queueForecast(edit);queuePreview();
 }
 function chooseAtBall(){

@@ -10,6 +10,13 @@ const seeds=Array.from({length:384},(_,i)=>{
  return ((n^(n>>>16))>>>2)+1;
 });
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+// Report the smallest radius covering the chosen share of sampled outcomes.
+export const SHOT_RING_COVERAGE=.8;
+export function shotRingRadius(missDistances){
+ if(!missDistances.length)return null;
+ const ordered=missDistances.toSorted((a,b)=>a-b);
+ return ordered[Math.ceil(ordered.length*SHOT_RING_COVERAGE)-1];
+}
 const yieldToPage=()=>new Promise(resolve=>setTimeout(resolve,0));
 const abort=()=>new DOMException('The planned shot is no longer current.','AbortError');
 // 90% Wilson interval: a sample with zero hits does not prove impossibility.
@@ -44,11 +51,21 @@ export async function forecastShot(spec,{hole=currentHole.number,signal,samples=
  const air=inputs.club.loft>0;
  const kind=air?'landing':distance(cup,inputs.target)<=.30?'cup':'leave';
  const tolerance=kind==='landing'?Math.max(2,reach*.05):kind==='leave'?Math.max(.10,reach*.07):null;
+ const nominal=simulate({...inputs,seed:0});
+ // Use the same zero-error outcome as the blue preview marker. Wind can
+ // shift the center without pretending that the same shift is random error.
+ const center=air?nominal.landing:nominal.end;
+ const misses=[];
  let hits=0,holed=0,sliceStart=performance.now();
  for(let i=0;i<count;i++){
   const result=simulate({...inputs,seed:seeds[i]});
   const dropped=result.result==='holed',legal=result.result==='stopped'||dropped;
   if(dropped)holed++;
+  const last=result.frames.at(-1),physicalEnd=legal?result.end:[last.x,last.z];
+  // Include hazards as physical outcomes, never the relief position.
+  // If an interrupted flight never touched the ground, use its terminal point.
+  const point=air&&result.frames.some(f=>f.phase==='contact')?result.landing:physicalEnd;
+  misses.push(distance(point,center));
   if(kind==='cup'?dropped:legal&&distance(kind==='landing'?result.landing:result.end,inputs.target)<=tolerance)hits++;
   if(i+1<count&&performance.now()-sliceStart>=budgetMs){
    await yieldToPage();check();sliceStart=performance.now();
@@ -56,6 +73,6 @@ export async function forecastShot(spec,{hole=currentHole.number,signal,samples=
  }
  check();
  const [low,high]=interval(hits,count);
- return {chance:Math.round(100*hits/count),low,high,tolerance,kind,hits,samples:count,
+ return {ring:{center,radius:shotRingRadius(misses),coverage:Math.round(SHOT_RING_COVERAGE*100)},chance:Math.round(100*hits/count),low,high,tolerance,kind,hits,samples:count,
    cupChance:air?null:Math.round(100*holed/count)};
 }

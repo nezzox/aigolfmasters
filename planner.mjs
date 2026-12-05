@@ -117,7 +117,7 @@ export function planner(canvas){
  const screen=e=>{
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
- function draw({from,target,max,curve,shot,actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,otherBalls=[]}){
+ function draw({from,target,max,curve,shot,ring,actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,otherBalls=[]}){
    const w=canvas.width,h=canvas.height,old=currentHole.courseId===OLD_COURSE_ID,dyke=old&&currentHole.number===2,burn=old&&currentHole.number===1;
    const [x0,x1,z0,z1]=bounds;
    const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||greenProjection;
@@ -215,6 +215,11 @@ export function planner(canvas){
    }
    if(enabled&&hasAim){
      const landing=tx(target);
+     const drawRing=ring?.radius>0;
+     if(drawRing){
+      ctx.beginPath();ctx.arc(...tx(ring.center),ring.radius*scale,0,Math.PI*2);
+      ctx.fillStyle='#74d4ec28';ctx.fill();
+     }
      if(shot&&!putting){
        ctx.strokeStyle=instrument.trace;ctx.lineWidth=1.45;ctx.setLineDash([4,3]);ctx.beginPath();
        ctx.moveTo(...tx(from));
@@ -249,6 +254,13 @@ export function planner(canvas){
        ctx.moveTo(landing[0]+dx*4,landing[1]+dy*4);ctx.lineTo(landing[0]+dx*9,landing[1]+dy*9);
       }
       ctx.strokeStyle=instrument.aim;ctx.lineWidth=1.1;ctx.stroke();
+     }
+     if(drawRing){
+      // Keep the true-scale boundary visible even when the aim marker overlaps it.
+      ctx.save();ctx.beginPath();ctx.arc(...tx(ring.center),ring.radius*scale,0,Math.PI*2);
+      ctx.strokeStyle='#13243abe';ctx.lineWidth=3.1;ctx.stroke();
+      ctx.strokeStyle='#a1ecfbea';ctx.lineWidth=1.5;ctx.setLineDash([5,3]);ctx.stroke();
+      ctx.restore();
      }
    }
    if(green){

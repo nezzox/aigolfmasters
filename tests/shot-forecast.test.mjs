@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {tee,pin,selectHole,surface} from '../course.mjs';
-import {clubs} from '../golf.mjs';
-import {forecastShot} from '../shot-forecast.mjs';
+import {clubs,maxCarry,simulate} from '../golf.mjs';
+import {starterClubs} from '../equipment.mjs';
+import {forecastShot,shotRingRadius} from '../shot-forecast.mjs';
 
 const calm={side:0,tail:0,wet:0};
 const skills={power:20,control:15,curve:10,spin:5};
@@ -82,4 +83,27 @@ test('rejects invalid budgets and no target',async()=>{
  selectHole(1);
  await assert.rejects(forecast({from:tee,target:[0,110],club:clubs[0]},{samples:NaN}),RangeError);
  await assert.rejects(forecast({from:tee,target:tee,club:clubs[0]}),RangeError);
+});
+
+test('ring uses the measured radius covering at least 80% of misses, not an inverse score',()=>{
+ assert.equal(shotRingRadius([80,4,0,10,7]),10);
+ assert.equal(shotRingRadius([0,0,0,0,1]),0);
+ assert.equal(shotRingRadius([]),null);
+});
+
+test('the ring shrinks for greater Control and less swing effort, and follows the blue landing point in a strong crosswind',async()=>{
+ selectHole(1);
+ const shorter=starterClubs.find(c=>c.slot==='iron-7'),longer=starterClubs.find(c=>c.slot==='iron-6');
+ const reach=maxCarry(tee,shorter,skills,calm),target=[tee[0],tee[1]+reach];
+ const spec={from:tee,target,club:shorter};
+ const weak=await forecast(spec),high=await forecast({...spec,skills:{...skills,control:170}});
+ const smooth=await forecast({...spec,club:longer});
+ const crosswind=await forecast({...spec,weather:{...calm,side:24}});
+ assert.equal(weak.ring.coverage,80);
+ assert(high.ring.radius<weak.ring.radius*.5);
+ assert(smooth.ring.radius<weak.ring.radius*.85);
+ assert.notDeepEqual(crosswind.ring.center,weak.ring.center);
+ assert.deepEqual(crosswind.ring.center,simulate({...spec,skills,curve:0,spin:0,weather:{...calm,side:24}}).landing);
+ const putt=await forecast({from:[pin[0],pin[1]-3],target:pin,club:clubs[4]});
+ assert(putt.ring.radius>=0&&putt.ring.radius<2);
 });

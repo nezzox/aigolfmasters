@@ -83,6 +83,9 @@ h1 em{font-size:.5em;display:inline-block;font-weight:400;letter-spacing:-.035em
 .legend-ball{background:#edfaff;box-shadow:0 0 0 1px #8be8ec}
 .legend-carry{background:var(--panel-gold)}
 .legend-stop{border:1px solid #89e2fa}
+.legend-dispersion{border:1px dashed #a1ecfb;background:#74d4ec28}
+.dispersion-legend{white-space:nowrap}
+.dispersion-legend[data-active="false"]{visibility:hidden}
 .plan-controls{margin-top:5px;padding:6px 7px;display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;border:1px solid var(--panel-line);background:#0b152266;border-radius:5px}
 .club-label{grid-column:span 2;display:flex;align-items:center;justify-content:space-between;gap:6px}
 .club-label span,.range-label>span{font:650 .65rem ui-monospace,monospace;letter-spacing:.07em;color:#d1e4ee}
