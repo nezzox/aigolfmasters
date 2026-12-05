@@ -1,3 +1,4 @@
+import {shotNoiseSeed} from './shot-outcomes.mjs';
 import {surface,height,pin,tee,bounds,currentHole,currentCourse,OLD_COURSE_ID} from './course.mjs';
 import {surveyTreeCollision} from './course-landscape.mjs';
 import {pacificTreeCollision} from './pebble-world.mjs';
@@ -154,9 +155,10 @@ function clearCupTap(from,target,club){
  }
  return true;
 }
-export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace=1,rimCapture=true,liePenalty=true}){
+export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outcomeIndex,pace=1,rimCapture=true,liePenalty=true}){
  const frames=[],events=[],treeSweep=clearCupTap(from,target,club)?null:activeTreeSweep(),crownContacts=new Set();
- const rand=n=>{const f=Math.sin((seed+n)*12.9898)*43758.5453;return (f-Math.floor(f))*2-1;};
+ const noise=shotNoiseSeed(seed,outcomeIndex);
+ const rand=n=>{const f=Math.sin((noise+n)*12.9898)*43758.5453;return (f-Math.floor(f))*2-1;};
  const air=club.loft>0, wet=clamp(weather.wet??0,0,1);
  const startLie=surface(...from),strike=clubLieProfile(club,startLie,liePenalty);
  const range=carryFor(club,skills,curve,strike.carry,startLie);
@@ -178,11 +180,11 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
  const effort=clamp(dist/range,0,1);
  const effortSpread=air?.84+.16*effort+.42*clamp((effort-.8)/.2,0,1)**2:1;
  const spread=(club.forgiveness??1)*effortSpread;
- const missSide=seed?rand(1)*lateral*spread:0,missLength=seed?rand(2)*length*spread:0;
+ const missSide=noise?rand(1)*lateral*spread:0,missLength=noise?rand(2)*length*spread:0;
  const actual=[aimed[0]+missSide*uz+missLength*ux,
                aimed[1]-missSide*ux+missLength*uz];
  const curveSkill=clamp(skills.curve/200,0,1);
- const shaped=(air?curve*(.65+.35*curveSkill)+(seed?rand(3)*Math.abs(curve)*.20*(1-curveSkill):0):0)*(club.workability??1);
+ const shaped=(air?curve*(.65+.35*curveSkill)+(noise?rand(3)*Math.abs(curve)*.20*(1-curveSkill):0):0)*(club.workability??1);
  const spinApplied=air?clamp(spin/100*(club.spinResponse??1),-1,1)*(.36+.64*clamp(skills.spin/200,0,1)):0;
  const runProfile=air?clamp((club.roll??1)/(clubRun.get(club.slot)||clubs.find(c=>c.name===club.name)?.roll||club.roll||1),.68,1.35):1;
  let x=from[0],z=from[1],y=groundY(x,z),vx=0,vz=0,vy=0,safe=from.slice(),result='stopped',landing=from.slice(),hop=0,firstTouchdown=false;

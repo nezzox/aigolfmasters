@@ -400,3 +400,15 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .shot-distance:empty{opacity:0}
 #result-shot-distance:empty{display:none}
 #result-shot-distance{font-weight:750;color:#36533e}
+
+.bag-list{max-height:min(53vh,440px)}
+.bag-slot{display:grid;grid-template-columns:minmax(5.4em,.77fr) minmax(0,1.3fr);gap:10px;align-items:center;padding:8px 10px;border:1px solid #b5c77d40;border-radius:7px;background:#d0df7810}
+.bag-slot select{min-width:0;width:100%;padding:5px}
+#shot-distance strong,#shot-distance small,#result-shot-distance strong,#result-shot-distance small{display:block}
+#shot-distance small,#result-shot-distance small{font-size:.77rem}
+#shot-distance svg,#result-shot-distance svg{width:104px;height:50px;display:block;margin:2px auto}
+.recap-grid{fill:none;stroke:#9cbbaa70;stroke-width:1}
+.recap-link{stroke:#99daf9;stroke-width:1;stroke-dasharray:3 2}
+.recap-plan{fill:none;stroke:#d2a84e;stroke-width:2}
+.recap-actual{fill:#51bfe9;stroke:#174c65;stroke-width:1}
+.recap-legend{font-weight:500}

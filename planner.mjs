@@ -1,3 +1,4 @@
+import {shotPhysicalPoint} from './shot-distance.mjs';
 import {peerBallInk} from './ball3d.mjs';
 import {surface,height,burnZ,tee,pin,bounds,currentHole,OLD_COURSE_ID} from './course.mjs';
 import {dykeBunkers,dryStoneEdge} from './hole-two.mjs';
@@ -221,14 +222,15 @@ export function planner(canvas){
       ctx.fillStyle='#74d4ec28';ctx.fill();
      }
      if(shot&&!putting){
+       const touchdown=shotPhysicalPoint(shot,true);
        ctx.strokeStyle=instrument.trace;ctx.lineWidth=1.45;ctx.setLineDash([4,3]);ctx.beginPath();
        ctx.moveTo(...tx(from));
        const landingFrame=shot.frames.findIndex(f=>f.phase==='contact');
        const stop=landingFrame>=0?landingFrame:shot.frames.length-1;
        for(let i=3;i<stop;i+=3){const f=shot.frames[i];ctx.lineTo(...tx([f.x,f.z]));}
-       ctx.lineTo(...tx(shot.landing));ctx.stroke();
-       ctx.beginPath();ctx.moveTo(...tx(shot.landing));ctx.lineTo(...tx(shot.result==='water'||shot.result==='out'?shot.landing:shot.end));ctx.stroke();ctx.setLineDash([]);
-       dot(shot.landing,3.8,instrument.trace,shot.result==='water'||shot.result==='out'?'#d99252':instrument.board);
+       ctx.lineTo(...tx(touchdown));ctx.stroke();
+       ctx.beginPath();ctx.moveTo(...tx(touchdown));ctx.lineTo(...tx(shot.result==='water'||shot.result==='out'?touchdown:shot.end));ctx.stroke();ctx.setLineDash([]);
+       dot(touchdown,3.8,instrument.trace,shot.result==='water'||shot.result==='out'?'#d99252':instrument.board);
        if(shot.result==='stopped')dot(shot.end,3,instrument.trace);
      }
      const reach=Math.hypot(target[0]-from[0],target[1]-from[1]);

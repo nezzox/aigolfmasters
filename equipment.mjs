@@ -116,3 +116,13 @@ export function clubSummary(club){
    ['Sand carry',signed(delta('bunkerRecovery'))],['Roll',signed(Math.round((club.roll/base.roll-1)*100))]];
  return fields.map(([label,value])=>label+' '+value);
 }
+
+// One club per standard slot; surface only the original and earned choices.
+export function golfBagOptions(owned){
+ const bySlot=new Map(starterClubs.map(c=>[c.slot,[c]]));
+ for(const id of new Set(owned)){
+  const c=clubById(id);
+  if(c?.price>0)bySlot.get(c.slot)?.push(c);
+ }
+ return bagSlots.map(slot=>bySlot.get(slot));
+}

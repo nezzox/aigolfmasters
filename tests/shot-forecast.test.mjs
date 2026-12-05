@@ -18,7 +18,7 @@ test('long-shot forecast is reproducible and independent of the actual shot seed
  assert.equal(a.tolerance,5);
  assert.equal(a.samples,96);
  assert(a.hits>0&&a.hits<a.samples);
- assert(a.low<a.chance&&a.high>a.chance);
+ assert.equal(a.low,a.chance);assert.equal(a.high,a.chance);
  assert.equal(a.cupChance,null);
 });
 
@@ -49,7 +49,7 @@ test('forecast factors in carry limits, hazards, lie and prevailing crosswind',a
  assert(fairway.chance>crosswind.chance);
  const water=await forecast({from:[0,265],target:[0,333],club:clubs[2],skills:{...skills,control:200}});
  assert.equal(water.hits,0);
- assert(water.high>0); // Sample size doesn't justify saying "impossible".
+ assert.equal(water.high,0); // Every legal draw was enumerated.
 });
 
 test('putt forecast counts actual drops, uses pace and separately estimates intentional leaves',async()=>{
@@ -85,9 +85,9 @@ test('rejects invalid budgets and no target',async()=>{
  await assert.rejects(forecast({from:tee,target:tee,club:clubs[0]}),RangeError);
 });
 
-test('ring uses the measured radius covering at least 80% of misses, not an inverse score',()=>{
- assert.equal(shotRingRadius([80,4,0,10,7]),10);
- assert.equal(shotRingRadius([0,0,0,0,1]),0);
+test('ring uses the measured outer radius, not an inverse score',()=>{
+ assert.equal(shotRingRadius([80,4,0,10,7]),80);
+ assert.equal(shotRingRadius([0,0,0,0,1]),1);
  assert.equal(shotRingRadius([]),null);
 });
 
@@ -99,11 +99,35 @@ test('the ring shrinks for greater Control and less swing effort, and follows th
  const weak=await forecast(spec),high=await forecast({...spec,skills:{...skills,control:170}});
  const smooth=await forecast({...spec,club:longer});
  const crosswind=await forecast({...spec,weather:{...calm,side:24}});
- assert.equal(weak.ring.coverage,80);
+ assert.equal(weak.ring.exact,true);
  assert(high.ring.radius<weak.ring.radius*.5);
  assert(smooth.ring.radius<weak.ring.radius*.85);
  assert.notDeepEqual(crosswind.ring.center,weak.ring.center);
  assert.deepEqual(crosswind.ring.center,simulate({...spec,skills,curve:0,spin:0,weather:{...calm,side:24}}).landing);
  const putt=await forecast({from:[pin[0],pin[1]-3],target:pin,club:clubs[4]});
  assert(putt.ring.radius>=0&&putt.ring.radius<2);
+});
+
+test('every executable strike lands inside the exact blue ring, including tree and hazard outcomes',async()=>{
+ const {shotPhysicalPoint}=await import('../shot-distance.mjs');
+ for(const spec of [
+  {from:tee,target:[0,125],club:clubs[0],curve:25,spin:40,weather:{...calm,side:7}},
+  {from:[0,265],target:[0,333],club:clubs[2]},
+  {from:[pin[0],pin[1]-3],target:pin,club:clubs[4],pace:1.13},
+ ]){
+  const input={skills,curve:0,spin:0,pace:1,weather:calm,...spec};
+  const {ring}=await forecast(input);
+  let edge=0;
+  for(let i=0;i<96;i++){
+   const strike=simulate({...input,outcomeIndex:i});
+   const point=shotPhysicalPoint(strike,input.club.loft>0);
+   edge=Math.max(edge,Math.hypot(point[0]-ring.center[0],point[1]-ring.center[1]));
+  }
+  assert.equal(edge,ring.radius);
+  for(let seed=1;seed<220;seed++){
+   const point=shotPhysicalPoint(simulate({...input,seed:seed*104729}),input.club.loft>0);
+   assert(Math.hypot(point[0]-ring.center[0],point[1]-ring.center[1])<=ring.radius+1e-8);
+  }
+  assert.equal((await forecast(input,{samples:24})).ring.exact,false);
+ }
 });

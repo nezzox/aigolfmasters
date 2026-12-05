@@ -19,7 +19,7 @@ self.addEventListener('message',async event=>{
   await loadCourse(course,{allowDraft:true});
   if(task!==latest[kind]||task.abort.signal.aborted)return;
   if(currentHole.number!==hole||currentHole.courseId!==course)selectHole(hole,course);
-  const result=kind==='preview'||kind==='committed'?simulate(spec):await forecastShot(spec,{hole,signal:task.abort.signal,budgetMs:14});
+  const result=kind==='preview'||kind==='committed'||kind==='recap'?simulate(spec):await forecastShot(spec,{hole,signal:task.abort.signal,budgetMs:14});
   if(task===latest[kind]&&!task.abort.signal.aborted)self.postMessage({id,result});
  }catch(error){
   if(task===latest[kind]&&!task.abort.signal.aborted)self.postMessage({id,error:error?.message??'Estimate unavailable'});

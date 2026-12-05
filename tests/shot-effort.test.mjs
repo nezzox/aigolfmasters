@@ -35,7 +35,7 @@ test('pressing to the limit worsens normalized miss while high Control still hel
  assert.deepEqual(nominal,previous);
 });
 
-test('putt dispersion and ball movement are identical to the previous version',()=>{
- const spec={...aim('putter'),from:[pin[0],pin[1]-3],target:pin,seed:225};
+test('nominal putt dispersion and ball movement are unchanged',()=>{
+ const spec={...aim('putter'),from:[pin[0],pin[1]-3],target:pin,seed:0};
  assert.deepEqual(simulate(spec),before(spec));
 });

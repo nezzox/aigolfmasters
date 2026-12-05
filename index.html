@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-37">
+  <meta name="agm-build" content="true-courses-38">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-37">
+  <link rel="stylesheet" href="./style.css?v=true-courses-38">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./game-entry.mjs?v=true-courses-37"></script>
+  <script type="module" src="./game-entry.mjs?v=true-courses-38"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -82,7 +82,7 @@
             <span aria-hidden="true"><b>WIND</b><span id="map-wind-speed"></span></span>
           </div>
         </div>
-        <div class="legend"><span><i class="legend-ball"></i>Ball</span><span><i class="legend-carry"></i><span id="aim-legend">Aim point</span></span><span id="dispersion-legend" class="dispersion-legend" data-active="false"><i class="legend-dispersion"></i>80% ring</span><span id="rest-legend"><i class="legend-stop"></i><span id="rest-legend-label">Estimated rest</span></span></div>
+        <div class="legend"><span><i class="legend-ball"></i>Ball</span><span><i class="legend-carry"></i><span id="aim-legend">Aim point</span></span><span id="dispersion-legend" class="dispersion-legend" data-active="false"><i class="legend-dispersion"></i><span id="dispersion-legend-label">Landing limit</span></span><span id="rest-legend"><i class="legend-stop"></i><span id="rest-legend-label">Estimated rest</span></span></div>
         <div id="map-player-balls" class="map-player-balls" aria-label="Other players’ balls" hidden></div>
         <div id="aim-hint" class="aim-hint"></div>
         <div id="green-tools" class="green-tools" role="group" aria-label="Shot map zoom" hidden>
@@ -157,6 +157,10 @@
           <button id="menu-shop" class="menu-choice" type="button">
             <span class="menu-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 8h14l2 12H3L5 8Zm4 1V6a3 3 0 0 1 6 0v3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
             <span><strong>Shop</strong><small>Buy and equip clubs</small></span><span class="menu-arrow" aria-hidden="true">↗</span>
+          </button>
+          <button id="menu-bag" class="menu-choice" type="button" aria-controls="menu-panel-bag">
+            <span class="menu-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 9h8l2 12H6L8 9Zm2 0L8 3H4m10 6 2-7h4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span><strong>Golf Bag</strong><small>Choose your 14 clubs</small></span><span class="menu-arrow" aria-hidden="true">↗</span>
           </button>
           <button id="menu-skills" class="menu-choice" type="button">
             <span class="menu-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 20v-6m7 6V9m7 11V4" stroke-linecap="round"/><circle cx="5" cy="11" r="1"/><circle cx="12" cy="6" r="1"/><circle cx="19" cy="3" r="1"/></svg></span>
@@ -237,6 +241,14 @@
         </div>
         <div id="shop-status" role="status" class="shop-status"></div>
         <div id="shop-list" class="shop-list" aria-label="Available clubs"></div>
+      </section>
+      <section id="menu-panel-bag" class="menu-page menu-detail" aria-labelledby="menu-bag-title" hidden>
+        <button class="menu-back" type="button" data-menu-back>← Main menu</button>
+        <p class="menu-status">YOUR EQUIPMENT</p>
+        <h3 id="menu-bag-title">Golf Bag</h3>
+        <p>Pick one club per slot from your starter set and purchases. Changes are saved automatically and apply to the next multiplayer lobby you join.</p>
+        <div id="bag-status" role="status" class="shop-status"></div>
+        <div id="bag-list" class="shop-list bag-list" aria-label="Equipped clubs"></div>
       </section>
       <section id="menu-panel-skills" class="menu-page menu-detail" aria-labelledby="menu-skills-title" hidden>
         <button class="menu-back" type="button" data-menu-back>← Main menu</button>

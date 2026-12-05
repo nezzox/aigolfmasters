@@ -1,4 +1,4 @@
-import {shotDistanceNotice,shotDistanceMeters,lastShotLabel} from './shot-distance.mjs';
+import {shotDistanceNotice,shotDistanceMeters,lastShotLabel,shotRecap,shotRecapText} from './shot-distance.mjs';
 import {faceNames,fixedRobotModels,normalizeRobotParts,robotFaceModel,robotFaceMood} from './robot-face.mjs';
 import {mountBuildUpdate} from './build-update.mjs';
 import {localMultiplayerPrizeTotal,multiplayerPrizePool,recordMultiplayerPrize} from './multiplayer-prizes.mjs';
@@ -10,7 +10,7 @@ import {flagApproachTime,flagLiftProgress} from './flag-cloth.mjs';
 import {greenPaletteRamp} from './green-relief.mjs';
 import {skillNames,validBuild,maxCarry,clubLieProfile,limitTarget,pathPoint,simulate,shotTimelineIndex,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
 import {view3d} from './view3d.mjs?v=bag2';
-import {starterClubs,starterBag,clubBrands,shopClubs,clubById,starterClubIndex,normalizeBag,clubSummary} from './equipment.mjs';
+import {starterClubs,starterBag,clubBrands,shopClubs,clubById,starterClubIndex,normalizeBag,clubSummary,golfBagOptions} from './equipment.mjs';
 import {forecastShot} from './shot-forecast.mjs';
 import {robotStudio} from './robot-studio.mjs';
 import {planner,cupMarkerPosition,panMapCentre,zoomMapCentre} from './planner.mjs?v=mapzoom1';
@@ -42,7 +42,7 @@ if(surveyRequest){
 let soloCourse=getCourse(soloCourseId);
 const savePrefix=surveyRequest?'agm.survey.'+(draftId==='pebble-beach'?'pebble':draftId)+'.':'agm.';
 const $=id=>document.getElementById(id);
-const ui=Object.fromEntries(['scene','map','view-label','scene-title','scene-detail','skip-fly','replay-fly','fatal','weather-bar','map-weather','weather-text','open-build','club','curve','spin','curve-value','spin-value','yards','lie','swing','strokes','build','close-build','portrait','parts','skills','steps-left','balance','robot-form','start','result','rating','result-line','purse','again','result-main-menu','shot-planner','fullscreen','sound','green-tools','zoom-in','zoom-out','zoom-fit','zoom-value','putt-tools','pace','pace-value','green-read','aim-legend','rest-legend','aim-hint','main-menu','open-menu','menu-home','menu-single','menu-multiplayer','menu-shop','menu-skills','menu-panel-multiplayer','menu-panel-courses','menu-panel-shop','menu-panel-skills','menu-workshop','menu-close','hole-card','hole-par','hole-length','hole-icon','hole-sketch','round-score','result-kicker'].map(id=>[id,$(id)]));
+const ui=Object.fromEntries(['scene','map','view-label','scene-title','scene-detail','skip-fly','replay-fly','fatal','weather-bar','map-weather','weather-text','open-build','club','curve','spin','curve-value','spin-value','yards','lie','swing','strokes','build','close-build','portrait','parts','skills','steps-left','balance','robot-form','start','result','rating','result-line','purse','again','result-main-menu','shot-planner','fullscreen','sound','green-tools','zoom-in','zoom-out','zoom-fit','zoom-value','putt-tools','pace','pace-value','green-read','aim-legend','rest-legend','aim-hint','main-menu','open-menu','menu-home','menu-single','menu-multiplayer','menu-shop','menu-bag','menu-skills','menu-panel-multiplayer','menu-panel-courses','menu-panel-shop','menu-panel-bag','menu-panel-skills','menu-workshop','menu-close','hole-card','hole-par','hole-length','hole-icon','hole-sketch','round-score','result-kicker'].map(id=>[id,$(id)]));
 const cl=(n,a,b)=>Math.max(a,Math.min(n,b)), distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const lieNames={tee:'Tee',fairway:'Fairway',green:'Green',rough:'Rough',heavy:'Deep rough',sand:'Bunker',gravel:'Path / hardpan',water:'Water',out:'Out of bounds'};
 const skillLabels={power:'Power',control:'Control',curve:'Curve',spin:'Spin'};
@@ -231,6 +231,27 @@ function renderShop(){
   list.append(button);
  }
 }
+function renderGolfBag(){
+ const list=$('bag-list'),locked=mp.connected||Boolean(mpState);
+ list.replaceChildren(...golfBagOptions(ownedClubs()).map(choices=>{
+  const [base]=choices,selected=soloBag.find(c=>c.slot===base.slot)??base;
+  const row=document.createElement('label'),name=document.createElement('strong'),pick=document.createElement('select');
+  row.className='bag-slot';
+  name.textContent=base.name;
+  pick.replaceChildren(...choices.map(c=>new Option(c.price?c.label:'Original '+c.name,c.id)));
+  pick.value=selected.id;pick.disabled=locked||choices.length<2;
+  pick.onchange=()=>{
+   const owned=ownedClubs(),c=clubById(pick.value);
+   if(mp.connected||mpState||!c||c.slot!==base.slot||c.price&&!owned.has(c.id)){pick.value=selected.id;return;}
+   saveCareer(checkpoint,cash(),{owned:[...owned],bag:soloBag.map(x=>x.slot===c.slot?c.id:x.id)});
+   soloBag=equippedClubs();plannerClubs();
+   if(phase==='plan'){snapshot=null;dispersionRing=null;}
+   $('bag-status').textContent=(c.price?c.label:'Original '+c.name)+' equipped.';
+  };
+  row.append(name,pick);return row;
+ }));
+ $('bag-status').textContent=locked?'Leave the current lobby to change your bag.':'';
+}
 function equipClub(id){
  const c=clubById(id),owned=ownedClubs(),bank=cash();
  if(!c||!c.price||inMatch()||soloBag.some(x=>x.id===id)||!owned.has(id)&&bank<c.price)return;
@@ -388,14 +409,14 @@ function queueForecast(edit=true){
     return forecastShot(spec,{hole,signal:ctl.signal});
    });
    if(ctl.signal.aborted)return;
-   const pct=v=>v===0?'≤1%':v===100?'≥99%':v+'%';
+   const pct=v=>r.ring?.exact?v+'%':v===0?'≤1%':v===100?'≥99%':v+'%';
    const tolerance=r.tolerance?.toLocaleString('en-GB',{maximumFractionDigits:r.tolerance>=1?1:2});
    const label=r.kind==='landing'?'Land within '+tolerance+' m of aim':r.kind==='cup'?'Hole this putt':'Finish within '+tolerance+' m of aim';
    lastForecastAt=performance.now();
    out.value=label+' · '+pct(r.chance)+(r.kind==='leave'?' · Cup '+pct(r.cupChance):'');
    out.title='Estimate from simulated shots with the current club, skills, lie and weather. A controlled swing with a longer club can be more accurate than a full swing. It is not a guarantee.';
    out.setAttribute('aria-busy','false');
-   dispersionRing=r.ring;
+   dispersionRing=r.ring?.exact?r.ring:null;
    updateMap();
   }catch(error){if(!ctl.signal.aborted){out.value='Shot estimate unavailable';out.setAttribute('aria-busy','false');}}
  },140);
@@ -489,7 +510,8 @@ function updateMap(){
  legend.dataset.active=String(active);
  if(active){
   const radius=ring.radius>0&&ring.radius<.01?'<0.01':ring.radius.toLocaleString('en-GB',{maximumFractionDigits:ring.radius<1?2:1});
-  const label=ring.coverage+'% of simulated '+(putting?'putt finishes':'landings')+' are within '+radius+' m of the '+(putting?'predicted resting point.':'blue landing marker.');
+  const label='Outer limit: '+radius+' m from the blue marker. '+(putting?'The putt stops within this circle.':'First contact is within this circle. The ball can bounce or roll beyond it.');
+  $('dispersion-legend-label').textContent=putting?'Putt limit':'Landing limit';
   legend.title=label;
   legend.setAttribute('aria-label',label);
  }else{
@@ -652,11 +674,12 @@ function resetCareer(){
  enter('setup');drawHoleCard();drawRoundScore();
  ui['main-menu'].close();showBuild('menu',true);
 }
-const menuSections=['home','panel-courses','panel-multiplayer','panel-shop','panel-skills'];
+const menuSections=['home','panel-courses','panel-multiplayer','panel-shop','panel-bag','panel-skills'];
 let menuReturn='single',coursePickerOrigin='home',multiplayerCourseChoice=null;
 function menuPanel(panel){
  for(const section of menuSections)ui['menu-'+section].hidden=section!==panel;
  if(panel==='panel-shop')renderShop();
+ if(panel==='panel-bag')renderGolfBag();
  if(panel==='panel-skills')renderTraining();
  if(panel==='panel-multiplayer')drawMultiplayer();
  if(ui['main-menu'].open){
@@ -947,7 +970,7 @@ function ready(t){
  ui['scene-title'].textContent='Plan your shot';
  ui['scene-detail'].textContent=club().loft?'Click the map to aim. Drag the line to shape the shot.':'Read the green, then choose a line and pace.';
 }
-function beginSwing(spec,label,t=performance.now(),silent=false,prepared=null){
+function beginSwing(spec,label,t=performance.now(),silent=false,prepared=null,reference=null,ring=null){
  aim=spec.target.slice();shotStart=spec.from.slice();
  shot=prepared??simulate({...spec,liePenalty:newLieRules()});
  const type=spec.club.loft?'full':'putt';
@@ -956,7 +979,13 @@ function beginSwing(spec,label,t=performance.now(),silent=false,prepared=null){
  const startLie=surface(...spec.from),pickupDuration=startLie==='green'?0:CLUB_PICKUP_MS;
  activeSwing={type,startLie,club:spec.club.name,selectedClub:spec.club,animation:swingAnimation(spec),pickupStart:phaseTime,pickupDuration,
    duration:type==='putt'?1500:2450,start:phaseTime+pickupDuration,whoosh:false,servoPickup:-.01,servoSwing:-.01,
-   nextEvent:0,spin:spec.spin,rotation:null,heading:null,playbackTime:phaseTime,playbackClock:{}};
+   nextEvent:0,spin:spec.spin,rotation:null,heading:null,playbackTime:phaseTime,playbackClock:{},reference,ring};
+ if(!reference&&!silent){
+  const swing=activeSwing,controller=new AbortController();
+  void estimateWorkerShot({...spec,seed:0,liePenalty:newLieRules()},currentHole.number,controller.signal,'recap').then(value=>{
+   if(activeSwing===swing)swing.reference=value;
+  },()=>{});
+ }
  lastDistance=-1;
  ui['scene-title'].textContent=label;
  ui['scene-detail'].textContent=(pickupDuration?'Selecting ':'')+(spec.club.label??spec.club.name)+(pickupDuration?'':' · Executing planned shot');
@@ -967,7 +996,7 @@ function lock(){
   if(!mpBusy&&mpOnline&&!mpSelf?.submitted)void doMultiplayer(()=>mp.send('shot',{turn:mpState.turn,club:Number(ui.club.value),target:[...target],curve:curve(),spin:spin(),pace:pace()}));
   return;
  }
- const lie=from,hole=currentHole,n=strokes+1;
+ const lie=from,hole=currentHole,n=strokes+1,reference=snapshot?.preview,ring=dispersionRing;
  const spec={from:[...from],target:[...target],club:club(),curve:curve(),spin:spin(),skills:careerSkills(),weather,pace:pace(),
   seed:(season%100003)+hole.number*1021+n+23,liePenalty:newLieRules()};
  committingSolo=true;
@@ -987,7 +1016,7 @@ function lock(){
    committingSolo=false;
    if(phase!=='plan'||currentHole!==hole||from!==lie||inMatch()||!value){rangeUpdate();return;}
    strokes=n;
-   beginSwing(spec,'Stroke '+n,performance.now(),false,value);
+   beginSwing(spec,'Stroke '+n,performance.now(),false,value,reference,ring);
   },()=>{
    committingSolo=false;rangeUpdate();
    if(phase==='plan'&&currentHole===hole&&from===lie)ui['scene-detail'].textContent='The stroke could not be calculated. Please try again.';
@@ -1011,14 +1040,35 @@ function drawScorecard(final){
 function clearShotToast(){
  clearTimeout(shotToastTimer);$('shot-distance').textContent='';
 }
-function showShotToast(notice,player){
+function paintRecap(container,heading,recap){
+ container.replaceChildren();
+ if(!recap)return;
+ const title=document.createElement('strong'),details=document.createElement('small');
+ title.textContent=heading;details.textContent=shotRecapText(recap);
+ container.append(title,details);
+ if(!recap.comparison)return;
+ const {right,ahead}=recap.comparison,r=Math.max(Math.hypot(right,ahead),.12);
+ const x=52+right/r*20,y=25-ahead/r*20;
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ const mk=(name,attrs)=>{const el=document.createElementNS(svg.namespaceURI,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
+ svg.setAttribute('viewBox','0 0 104 50');svg.setAttribute('aria-hidden','true');
+ svg.append(mk('path',{d:'M11 25H93 M52 5V45',class:'recap-grid'}),
+  mk('line',{x1:52,y1:25,x2:x,y2:y,class:'recap-link'}),
+  mk('circle',{cx:52,cy:25,r:6,class:'recap-plan'}),
+  mk('circle',{cx:x,cy:y,r:3.3,class:'recap-actual'}));
+ const legend=document.createElement('small');legend.className='recap-legend';legend.textContent='○ Planned  ·  ● Actual';
+ container.append(svg,legend);
+}
+function showShotToast(heading,recap){
  const toast=$('shot-distance');
- clearShotToast();
- toast.textContent=(player?player+' · ':'')+notice.label+' · '+notice.meters+' m total';
- shotToastTimer=setTimeout(clearShotToast,3900);
+ clearShotToast();paintRecap(toast,heading,recap);
+ shotToastTimer=setTimeout(clearShotToast,5600);
 }
 function finish(t,quiet=false){
- const notice=shotDistanceNotice({lie:activeSwing?.startLie,from:shotStart,shot,loft:activeSwing?.selectedClub?.loft});
+ const loft=activeSwing?.selectedClub?.loft;
+ const notice=shotDistanceNotice({lie:activeSwing?.startLie,from:shotStart,shot,loft});
+ const heading=notice?.label??(loft?'Shot recap':'Putt');
+ const recap=shotRecap({from:shotStart,aim,shot,planned:activeSwing?.reference,ring:activeSwing?.ring,loft});
  if(inMatch()&&mpReplay?.current){
   const r=mpReplay.current;
   recordLastShot(r.playerId,shotStart,shot);
@@ -1029,7 +1079,7 @@ function finish(t,quiet=false){
   const detail={holed:'Holed',water:'Water · 1 penalty stroke',out:'Out of bounds · 1 penalty stroke',stopped:'Ball at rest'}[r.result]??'Shot complete';
   const awards=r.playerId===mpSelf.id&&mpStrokeRewards?.turn===mpReplay.turn?mpStrokeRewards.awards:[];
   ui['scene-detail'].textContent=[detail,...awards.map(b=>b.label+': +'+money(b.amount)+(b.saved?'':' (not saved)'))].join(' · ');
-  if(notice&&!quiet)showShotToast(notice,r.playerId===mpSelf.id?null:mpReplay.player.name);
+  if(recap&&!quiet)showShotToast((r.playerId===mpSelf.id?'':mpReplay.player.name+' · ')+heading,recap);
   mpReplay.at=t+730;return;
  }
  const end=shot.end.slice(),outcome=shot.result,carry=distance(shotStart,shot.landing);
@@ -1061,11 +1111,11 @@ function finish(t,quiet=false){
   ui.again.firstChild.textContent=final?'Play round again ':'Continue to hole '+(currentHole.number+1)+' ';
   ui['scene-title'].textContent='Holed';
   ui['scene-detail'].textContent='Hole '+currentHole.number+' complete';
-  $('result-shot-distance').textContent=notice?notice.label+' · '+notice.meters+' m total':'';
+  paintRecap($('result-shot-distance'),heading,recap);
   ui.result.showModal();
  }else{
   from=end;
-  if(notice&&!quiet)showShotToast(notice);
+  if(recap&&!quiet)showShotToast(heading,recap);
   const penalty=outcome==='water'||outcome==='out';
   if(penalty)strokes++;
   saveStroke(currentHole.number,from,strokes,strokeBank);
@@ -1372,7 +1422,7 @@ ui['result-main-menu'].onclick=()=>{
 ui['open-menu'].onclick=()=>showMenu();
 ui['menu-close'].onclick=()=>ui['main-menu'].close();
 ui['main-menu'].addEventListener('cancel',e=>{if(!roundStarted&&!inMatch()){e.preventDefault();menuPanel(mp.connected?'panel-multiplayer':'home');}});
-ui['main-menu'].addEventListener('close',()=>{syncPlanner();updateMap();});
+ui['main-menu'].addEventListener('close',()=>{syncPlanner();if(phase==='plan'&&!snapshot&&!inMatch())adjust(target);else updateMap();});
 ui['menu-single'].onclick=()=>{
  if(careerBusy()||!playerName.requireName())return;
  ui['main-menu'].close();
@@ -1397,7 +1447,7 @@ $('new-career').onclick=()=>{
  },{once:true});
  dialog.showModal();
 };
-for(const name of ['multiplayer','shop','skills'])ui['menu-'+name].onclick=()=>{if(!playerName.requireName())return;menuReturn=name;menuPanel('panel-'+name);};
+for(const name of ['multiplayer','shop','bag','skills'])ui['menu-'+name].onclick=()=>{if(!playerName.requireName())return;menuReturn=name;menuPanel('panel-'+name);};
 const pickableCourses=()=>COURSE_CATALOG.filter(c=>c.status==='published'||surveyRequest);
 function selectedMultiplayerCourse(){
  const candidate=multiplayerCourseChoice??soloCourseId;
