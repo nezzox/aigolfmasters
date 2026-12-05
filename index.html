@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-31">
+  <meta name="agm-build" content="true-courses-32">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-31">
+  <link rel="stylesheet" href="./style.css?v=true-courses-32">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./game-entry.mjs?v=true-courses-31"></script>
+  <script type="module" src="./game-entry.mjs?v=true-courses-32"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -63,6 +63,7 @@
       </div>
       <footer class="terrain-credit"><span id="terrain-source">Scottish LiDAR terrain</span><span class="terrain-separator"> · </span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></footer>
     </section>
+    <div id="shot-distance" class="shot-distance" role="status" aria-atomic="true"></div>
     <output id="update-status" class="update-status" aria-live="polite"></output>
     <div id="fatal" class="fatal" role="alert" hidden></div>
     <aside id="shot-planner" class="planner" aria-labelledby="planner-title" hidden>
@@ -317,6 +318,7 @@
       <p id="result-kicker" class="eyebrow">OLD COURSE · HOLE 01</p>
       <h2 id="rating">Par.</h2>
       <p id="result-line"></p>
+      <p id="result-shot-distance"></p>
       <p class="purse" id="purse"></p>
       <details class="scorecard" id="scorecard">
         <summary>Round scorecard</summary>

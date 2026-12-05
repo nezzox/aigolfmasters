@@ -62,6 +62,20 @@ void main(){
  gl_Position=vp*vec4(pos,1.);
 }
 `;
+// Share a non-jittered sampling footprint between turf and instanced
+// grass. Calculate derivatives before entering shadow/terrain branches.
+const shadowFilterGLSL=`
+vec3 shadowPixelX,shadowPixelY;
+float shadowKernel(mat4 light,float base){
+ vec2 x=(light*vec4(shadowPixelX,0.)).xy;
+ vec2 y=(light*vec4(shadowPixelY,0.)).xy;
+ return clamp(max(base,.42*max(length(x),length(y))),base,base*2.5);
+}
+float shadowCoverage(vec3 point){
+ vec3 edge=abs(point-.5);
+ return 1.-smoothstep(.475,.498,max(edge.x,max(edge.y,edge.z)));
+}
+`;
 const fragment=`#version 300 es
 precision highp float;
 in vec3 c;
@@ -135,18 +149,20 @@ vec3 skyColor(vec3 ray,float sunHalo){
  return mix(fair,overcast,max(wet*.92,smoothstep(.025,.69,rain)*.91));
 }
 vec3 skyColor(vec3 ray){return skyColor(ray,1.);}
+${shadowFilterGLSL}
 float visibilityUV(highp sampler2DShadow map,vec3 uvz,float stepSize,float bias){
- if(any(lessThan(uvz,vec3(.004)))||any(greaterThan(uvz,vec3(.996))))return 1.;
+ float edge=shadowCoverage(uvz);
+ if(edge<=0.)return 1.;
  float d=uvz.z-bias;
  vec2 k=uvz.xy;
  vec2 a=vec2(-.76,-.28)*stepSize,b=vec2(.36,-1.03)*stepSize,c=vec2(1.11,.48)*stepSize,e=vec2(-.41,1.04)*stepSize;
  // Bilinear comparison filters four depth tests per tap in hardware.
  // Interpolating raw depths first would produce false contact shadows.
- return .20*(texture(map,vec3(k,d))+texture(map,vec3(k+a,d))+texture(map,vec3(k+b,d))
-       +texture(map,vec3(k+c,d))+texture(map,vec3(k+e,d)));
+ return mix(1.,.20*(texture(map,vec3(k,d))+texture(map,vec3(k+a,d))+texture(map,vec3(k+b,d))
+       +texture(map,vec3(k+c,d))+texture(map,vec3(k+e,d))),edge);
 }
 float visibility(highp sampler2DShadow map,mat4 camera,float stepSize,float bias){
- return visibilityUV(map,(camera*vec4(pos,1.)).xyz*.5+.5,stepSize,bias);
+ return visibilityUV(map,(camera*vec4(pos,1.)).xyz*.5+.5,shadowKernel(camera,stepSize),bias);
 }
 float groundedShade(float incidence,float softness){
  float broadBias=.00032+.0010*(1.-incidence);
@@ -156,10 +172,10 @@ float groundedShade(float incidence,float softness){
  float blend=1.-smoothstep(.355,.485,max(reach.z,max(reach.x,reach.y)));
  // Stable world-space shadows. At the green map boundary, fade to the
  // whole-hole map instead of introducing a step as the camera moves.
- if(blend>.998)return visibilityUV(greenShadow,fine,softness/1536.,.00031+.00066*(1.-incidence));
+ if(blend>.998)return visibilityUV(greenShadow,fine,shadowKernel(greenLight,softness/1536.),.00031+.00066*(1.-incidence));
  float coarse=visibility(staticShadow,staticLight,1.32/1536.,broadBias);
  if(blend<.002)return coarse;
- return mix(coarse,visibilityUV(greenShadow,fine,softness/1536.,.00031+.00066*(1.-incidence)),blend);
+ return mix(coarse,visibilityUV(greenShadow,fine,shadowKernel(greenLight,softness/1536.),.00031+.00066*(1.-incidence)),blend);
 }
 float ballDimples(vec2 uv){
  vec2 p=uv*7.5;
@@ -187,7 +203,8 @@ void main(){
    outColor=vec4(bg*vignette,1.);
    return;
  }
- vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
+ shadowPixelX=dFdx(pos);shadowPixelY=dFdy(pos);
+ vec3 n=normalize(cross(shadowPixelX,shadowPixelY));
  if(!gl_FrontFacing)n=-n;
  vec3 toEye=eye-pos;float dist=length(toEye);
  vec2 groundDx=fwidth(pos.xz);float footprint=max(groundDx.x,groundDx.y);
@@ -765,8 +782,9 @@ void main(){
  float shadow=groundedShade(NoL,mix(1.05,2.20,cloud));
  // The whole-hole map cannot resolve 15 cm tee blocks. Only sample their
  // tighter map for ground immediately around the tee.
- if(lawn&&teeShade.z>.5&&length(pos.xz-teeShade.xy)<3.15)
-   shadow=min(shadow,visibility(teeShadow,teeLight,.82/512.,.00024));
+ float teeFade=1.-smoothstep(2.70,3.15,length(pos.xz-teeShade.xy));
+ if(lawn&&teeShade.z>.5&&teeFade>0.)
+   shadow=min(shadow,mix(1.,visibility(teeShadow,teeLight,.82/512.,.00024),teeFade));
  bool selfShade=refLighting>.5&&((material>=20&&material<=24)||material==${MAT.robotMatte});
  if(robotShadowOn>.5 && (lawn||material==5||material==4||material==11||material==13||selfShade)){
    float robotBias=refLighting>.5?.00030+.00072*(1.-NoL):.00065+.0014*(1.-NoL);
@@ -939,29 +957,34 @@ uniform float refLighting;
 uniform vec3 teeShade;
 uniform float robotShadowOn,aa;
 out vec4 color;
-float shadowAtUV(highp sampler2DShadow map,vec3 uvz,float bias){
- if(any(lessThan(uvz,vec3(.0)))||any(greaterThan(uvz,vec3(1.))))return 1.;
- float d=uvz.z-bias;vec2 p=uvz.xy;
- return .40*texture(map,vec3(p,d))+.30*texture(map,vec3(p+vec2(.00039,.00028),d))+.30*texture(map,vec3(p-vec2(.00039,.00028),d));
+${shadowFilterGLSL}
+float shadowAtUV(highp sampler2DShadow map,vec3 uvz,float bias,float radius){
+ float edge=shadowCoverage(uvz);
+ if(edge<=0.)return 1.;
+ float d=uvz.z-bias;vec2 p=uvz.xy,offset=vec2(.81,.58)*radius;
+ float light=.40*texture(map,vec3(p,d))+.30*texture(map,vec3(p+offset,d))+.30*texture(map,vec3(p-offset,d));
+ return mix(1.,light,edge);
 }
 float shadowAt(highp sampler2DShadow map,mat4 camera,float bias){
- return shadowAtUV(map,(camera*vec4(vPos,1.)).xyz*.5+.5,bias);
+ return shadowAtUV(map,(camera*vec4(vPos,1.)).xyz*.5+.5,bias,shadowKernel(camera,.00048));
 }
 float coverShade(){
  if(refLighting<.5)return shadowAt(staticShadow,staticLight,.0012);
  vec3 fine=(greenLight*vec4(vPos,1.)).xyz*.5+.5;
  vec3 reach=abs(fine-.5);
  float blend=1.-smoothstep(.355,.485,max(reach.z,max(reach.x,reach.y)));
- float light=blend>.998?shadowAtUV(greenShadow,fine,.00062):shadowAt(staticShadow,staticLight,.0012);
- if(blend>.002&&blend<=.998)light=mix(light,shadowAtUV(greenShadow,fine,.00062),blend);
+ float light=blend>.998?shadowAtUV(greenShadow,fine,.00062,shadowKernel(greenLight,.00048)):shadowAt(staticShadow,staticLight,.0012);
+ if(blend>.002&&blend<=.998)light=mix(light,shadowAtUV(greenShadow,fine,.00062,shadowKernel(greenLight,.00048)),blend);
  return mix(light,1.,max(wet,smoothstep(.02,.74,rain)*.93)*.73);
 }
 void main(){
+ shadowPixelX=dFdx(vPos);shadowPixelY=dFdy(vPos);
  if(fade<.035)discard;
  float light=coverShade();
 
- if(teeShade.z>.5&&length(vPos.xz-teeShade.xy)<3.15)
-   light=min(light,shadowAt(teeShadow,teeLight,.00024));
+ float teeFade=1.-smoothstep(2.70,3.15,length(vPos.xz-teeShade.xy));
+ if(teeShade.z>.5&&teeFade>0.)
+   light=min(light,mix(1.,shadowAt(teeShadow,teeLight,.00024),teeFade));
  if(robotShadowOn>.5)light=min(light,shadowAt(robotShadow,robotLight,.00135));
  vec3 dampRoot=vec3(.240,.298,.119),dampTip=vec3(.462,.550,.259);
  vec3 strawRoot=vec3(.312,.336,.137),strawTip=vec3(.720,.623,.325);
@@ -1766,7 +1789,7 @@ export function view3d(canvas){
    if(!fly){
      // The robot and club cast a real moving silhouette during the swing.
      const gear=bagClubs?.map(c=>c.id??c.name);
-     const stamp=JSON.stringify([robot,aim,parts,swingClub,swingAnimation,selectedClub?.id??selectedClub?.name,gear,pickupProgress,hideBag,phase,windX,windZ,planningIdle?Math.floor(idleTime*25):null]);
+     const stamp=JSON.stringify([robot,aim,parts,swingClub,swingAnimation,selectedClub?.id??selectedClub?.name,gear,pickupProgress,hideBag,phase,windX,windZ,planningIdle?idleTime:null]);
      if(!lastShadowRobot||stamp!==lastShadowPose||lastShadowProgress!==swingProgress||lastShadowKind!==swingClub){
        robotSurfaceData.length=0;
        const bagDraw=(slot,make)=>{

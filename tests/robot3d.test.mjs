@@ -665,3 +665,19 @@ test('matte garment wind is local, smooth and cannot displace the hands, face or
  assert.ok(Math.max(...stable)<1e-10,'cloth must not change head, touching hands, planted toes, or held/stowed gear');
  assert.ok(greatestStep<.00028&&greatestWrap<.00002,'wind ripples cross time and cycle boundaries continuously');
 });
+
+test('the sternum plate stays on the same skin segment throughout the idle sway',()=>{
+ const state={robot:[0,0],aim:[20,120],phase:'plan',planningIdle:true};
+ let previous;
+ for(let i=0;i<=240;i++){
+  const points=[];
+  drawRobot([],{...state,idleTime:i/120},{triSurface:(out,c,type,v)=>{
+   // The chest status inset uses this dedicated emissive palette.
+   if(type==='emissive'&&c[0]>=.13&&c[0]<=.32&&Math.abs(c[1]-(.37+.34*(c[0]-.13)/.19))<1e-8)points.push(...v);
+  }});
+  assert.ok(points.length>0,'missing sternum inset');
+  const centre=[0,1,2].map(j=>points.reduce((sum,p)=>sum+p[j],0)/points.length);
+  if(previous)assert.ok(len(centre,previous)<.004,'sternum jumped sideways between poses');
+  previous=centre;
+ }
+});

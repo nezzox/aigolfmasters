@@ -386,3 +386,9 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 
 .result-actions{display:flex;flex-wrap:wrap;gap:8px}
 .result-actions .text-btn{padding:8px 12px;font-size:inherit;font-weight:700}
+
+/* Shot distance is informational: no focus or shots are blocked. */
+.shot-distance{position:absolute;z-index:3;top:clamp(104px,17vh,172px);left:50%;transform:translateX(-50%);max-width:calc(100% - 24px);width:max-content;padding:8px 13px;border:1px solid #d5e88999;border-radius:8px;background:#172b23f5;color:#f4f6df;box-shadow:0 6px 24px #101e1780;font-size:.81rem;font-weight:700;font-variant-numeric:tabular-nums;text-align:center;pointer-events:none}
+.shot-distance:empty{opacity:0}
+#result-shot-distance:empty{display:none}
+#result-shot-distance{font-weight:750;color:#36533e}

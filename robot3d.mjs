@@ -1295,7 +1295,8 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
  // This keeps the panel moving with the fabric and away from the sockets.
  function fittedPanel(rings,direction,outline,paint,lift=.0018,bias=0,solid=false){
    const count=rings[0].length,ref=rings[Math.round((outline[0][0]+outline.at(-1)[0])*.5)];
-   const centre=ref.reduce((best,q,i)=>dot(q.radial,direction)>dot(ref[best].radial,direction)?i:best,0)+bias;
+   const centre=(typeof direction==='number'?direction:
+     ref.reduce((best,q,i)=>dot(q.radial,direction)>dot(ref[best].radial,direction)?i:best,0))+bias;
    const cols=Math.max(4,Math.ceil(Math.max(...outline.map(([,w])=>w))*2.4));
    const point=(row,col)=>{
      const i=Math.min(rings.length-2,Math.floor(row)),n=Math.floor(col),j=((n%count)+count)%count;
@@ -1427,16 +1428,19 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
    material:bodyPaint
  });
  // Clavicle bridge and chest fairing, with an inset isolation gasket
- // framing the denser ceramic. These plates hug a flexible sports shell.
+ // framing the denser ceramic. Anchor every layer to the same material
+ // meridian. Picking the nearest radial each pose moved the plate a full
+ // skin segment sideways when the torso crossed that radial's midpoint.
+ const sternumColumn=bodyRings[0].length/4,napeColumn=sternumColumn*3;
  const ceramic=(r,e)=>[mix(porcelain,yoke,.11+.27*smooth(.77,1,e)+.11*(1-smooth(22,31,r)))];
- fittedPanel(bodyRings,p.torsoFront,[[19.9,.48],[21.5,2.1],[24.6,3.8],[27.5,4.4],[30.0,4.12],[32.5,2.28],[33.5,.91]],()=>[backing],.0024,0,true);
- fittedPanel(bodyRings,p.torsoFront,[[20.5,.39],[22,1.9],[24.7,3.51],[27.5,4.05],[29.8,3.77],[32.1,2.01],[33.0,.64]],ceramic,.0041,0,true);
+ fittedPanel(bodyRings,sternumColumn,[[19.9,.48],[21.5,2.1],[24.6,3.8],[27.5,4.4],[30.0,4.12],[32.5,2.28],[33.5,.91]],()=>[backing],.0024,0,true);
+ fittedPanel(bodyRings,sternumColumn,[[20.5,.39],[22,1.9],[24.7,3.51],[27.5,4.05],[29.8,3.77],[32.1,2.01],[33.0,.64]],ceramic,.0041,0,true);
  // Sternum charge/status pill and two engraved identification dashes.
- fittedPanel(bodyRings,p.torsoFront,[[27.9,.18],[28.45,1.08],[29.35,1.01],[29.7,.28]],()=>[backing],.0053);
- fittedPanel(bodyRings,p.torsoFront,[[28.47,.60],[29.24,.60]],(_,e)=>[mix([.13,.37,.45],[.32,.71,.83],1-e),'emissive'],.0063);
- fittedPanel(bodyRings,p.torsoFront,[[25.1,.55],[25.4,.63]],()=>[yoke],.0053,-1.45);
- fittedPanel(bodyRings,p.torsoFront,[[25.7,.42],[26.0,.50]],()=>[yoke],.0053,-1.60);
- fittedPanel(bodyRings,mul(p.torsoFront,-1),[[19.5,.30],[21,1.7],[26,3.25],[29,3.50],[31.6,1.75],[32.8,.34]],(r,e)=>[mix(backing,yoke,.18+.21*(1-e)+((r>29.7&&r<30.7)?.29:0))],.0024,0,true);
+ fittedPanel(bodyRings,sternumColumn,[[27.9,.18],[28.45,1.08],[29.35,1.01],[29.7,.28]],()=>[backing],.0053,0,true);
+ fittedPanel(bodyRings,sternumColumn,[[28.47,.60],[29.24,.60]],(_,e)=>[mix([.13,.37,.45],[.32,.71,.83],1-e),'emissive'],.0063);
+ fittedPanel(bodyRings,sternumColumn,[[25.1,.55],[25.4,.63]],()=>[yoke],.0053,-1.45,true);
+ fittedPanel(bodyRings,sternumColumn,[[25.7,.42],[26.0,.50]],()=>[yoke],.0053,-1.60,true);
+ fittedPanel(bodyRings,napeColumn,[[19.5,.30],[21,1.7],[26,3.25],[29,3.50],[31.6,1.75],[32.8,.34]],(r,e)=>[mix(backing,yoke,.18+.21*(1-e)+((r>29.7&&r<30.7)?.29:0))],.0024,0,true);
  // Sew the single waist ring into both thigh openings. The two sides
  // share the actual crotch edge, so neither pose creates a floating
  // centre insert, exposed thigh cap, or a gap at the hip joint.

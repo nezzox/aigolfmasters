@@ -1,3 +1,4 @@
+import {shotDistanceNotice} from './shot-distance.mjs';
 import {faceNames,fixedRobotModels,normalizeRobotParts,robotFaceModel,robotFaceMood} from './robot-face.mjs';
 import {mountBuildUpdate} from './build-update.mjs';
 import {localMultiplayerPrizeTotal,multiplayerPrizePool,recordMultiplayerPrize} from './multiplayer-prizes.mjs';
@@ -55,6 +56,7 @@ let parts,skills,from=[...tee],target=[...tee],aim=[...pin],strokes=0;
 let season=0,weatherStart=0,weather=weatherForHole(0,0,currentHole.bearing);
 const appearanceWeather=makeWeatherPresentation(weather);
 const elapsedWeatherTime=()=>Math.max(0,performance.now()-weatherStart);
+let shotToastTimer;
 let phase='setup',phaseTime=performance.now(),shot,shotStart,render,snapshot=null,drag=null;
 let committingSolo=false;
 let roundLength=18;
@@ -551,6 +553,7 @@ function enter(p,t=performance.now(),paint=true){
  const fromPhase=phase;
  phase=p;phaseTime=t;
  document.body.dataset.state=p;
+ if(p==='fly'||p==='setup')clearShotToast();
  if(fromPhase==='fly'&&p!=='fly')flyoverShade.style.opacity='0';
  if(fromPhase==='fly'||p==='fly'||p==='setup'||p==='finished')viewMemory=null;
  syncPlanner(paint);
@@ -834,6 +837,7 @@ function multiplayerResult(){
   for(const x of [p.score?.filter(x=>x!=null).length??0,strokes,p.active===false?'Left':scoreLabel(strokes-par),award?money(award.amount):'—'])r.insertCell().textContent=x;
  }
  board.replaceChildren(table);$('scorecard').open=true;mpReplay=null;
+ $('result-shot-distance').textContent='';
  ui['result-kicker'].textContent=courseLabel().toUpperCase()+' · MULTIPLAYER';
  ui.rating.textContent=mpState.finishedReason==='round_complete'?'Round complete.':'Round ended.';
  ui['result-line'].textContent=mpSelf.name+' · '+theScore.strokes+' strokes · '+scoreLabel(theScore.strokes-theScore.par);
@@ -912,8 +916,8 @@ function beginSwing(spec,label,t=performance.now(),silent=false,prepared=null){
  const type=spec.club.loft?'full':'putt';
  if(!silent)wakeAudio();
  enter('swing',t);
- const pickupDuration=surface(...spec.from)==='green'?0:CLUB_PICKUP_MS;
- activeSwing={type,club:spec.club.name,selectedClub:spec.club,animation:swingAnimation(spec),pickupStart:phaseTime,pickupDuration,
+ const startLie=surface(...spec.from),pickupDuration=startLie==='green'?0:CLUB_PICKUP_MS;
+ activeSwing={type,startLie,club:spec.club.name,selectedClub:spec.club,animation:swingAnimation(spec),pickupStart:phaseTime,pickupDuration,
    duration:type==='putt'?1500:2450,start:phaseTime+pickupDuration,whoosh:false,servoPickup:-.01,servoSwing:-.01,
    nextEvent:0,spin:spec.spin,rotation:null,heading:null,playbackTime:phaseTime,playbackClock:{}};
  lastDistance=-1;
@@ -967,7 +971,17 @@ function drawScorecard(final){
  }
  body.replaceChildren(table);$('scorecard').open=final;
 }
-function finish(t){
+function clearShotToast(){
+ clearTimeout(shotToastTimer);$('shot-distance').textContent='';
+}
+function showShotToast(notice,player){
+ const toast=$('shot-distance');
+ clearShotToast();
+ toast.textContent=(player?player+' · ':'')+notice.label+' · '+notice.meters+' m total';
+ shotToastTimer=setTimeout(clearShotToast,3900);
+}
+function finish(t,quiet=false){
+ const notice=shotDistanceNotice({lie:activeSwing?.startLie,from:shotStart,shot,loft:activeSwing?.selectedClub?.loft});
  if(inMatch()&&mpReplay?.current){
   const r=mpReplay.current;
   from=r.end.slice();target=from.slice();activeSwing=null;
@@ -976,6 +990,7 @@ function finish(t){
   const detail={holed:'Holed',water:'Water · 1 penalty stroke',out:'Out of bounds · 1 penalty stroke',stopped:'Ball at rest'}[r.result]??'Shot complete';
   const awards=r.playerId===mpSelf.id&&mpStrokeRewards?.turn===mpReplay.turn?mpStrokeRewards.awards:[];
   ui['scene-detail'].textContent=[detail,...awards.map(b=>b.label+': +'+money(b.amount)+(b.saved?'':' (not saved)'))].join(' · ');
+  if(notice&&!quiet)showShotToast(notice,r.playerId===mpSelf.id?null:mpReplay.player.name);
   mpReplay.at=t+730;return;
  }
  const end=shot.end.slice(),outcome=shot.result,carry=distance(shotStart,shot.landing);
@@ -1007,9 +1022,11 @@ function finish(t){
   ui.again.firstChild.textContent=final?'Play round again ':'Continue to hole '+(currentHole.number+1)+' ';
   ui['scene-title'].textContent='Holed';
   ui['scene-detail'].textContent='Hole '+currentHole.number+' complete';
+  $('result-shot-distance').textContent=notice?notice.label+' · '+notice.meters+' m total':'';
   ui.result.showModal();
  }else{
   from=end;
+  if(notice&&!quiet)showShotToast(notice);
   const penalty=outcome==='water'||outcome==='out';
   if(penalty)strokes++;
   saveStroke(currentHole.number,from,strokes,strokeBank);
@@ -1099,7 +1116,7 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
    offscreenSandTrails.push(trail);
    if(offscreenSandTrails.length>12)offscreenSandTrails.shift();
   }else sandTrail=trail;
-  finish(catchUp?ends:now);
+  finish(catchUp?ends:now,hidden||staleCues);
   if(!catchUp||phase!=='waiting'||!(mpReplay?.at<=now))break;
  }
  let frameIndex=0,flightElapsed=0;
