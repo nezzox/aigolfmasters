@@ -1,3 +1,0 @@
-# Fan Chat
-
-Fan Chat is fictional and generated in-game. Its 262,144 possible fictional handles and 1,310,720 authored text combinations come from compositions selected for the actual event. Round/shot keys keep distinct bursts seeded by public outcomes; most distances are drawn from the actual shot recap. Players in multiplayer see reactions to their own shown strokes and standings based on the same completed holes, without using unpublished shots or predicting their results. Each active trigger queues 3–5 distinct lines about 1.45 seconds apart. No idle chatter is generated. New comments appear at the bottom. Only the five latest comments are shown and the list grows naturally without a scrollbar. No backend or gameplay changes are required.

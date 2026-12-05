@@ -1,4 +1,3 @@
-import {mountGallery} from './gallery-feed.mjs';
 import {shotDistanceNotice,shotDistanceMeters,lastShotLabel,shotRecap,shotRecapText,recapDiagram} from './shot-distance.mjs';
 import {faceNames,fixedRobotModels,normalizeRobotParts,robotFaceModel,robotFaceMood} from './robot-face.mjs';
 import {mountBuildUpdate} from './build-update.mjs';
@@ -82,34 +81,7 @@ let mpResuming=false,mpSeenTurn=0,mpClockTick=-1,mpStrokeRewards=null,selectingC
 let lastShotRoundId=null,mpLastShots=new Map();
 const lastShotKey='agm.mpLastShots';
 const inMatch=()=>Boolean(mpState&&mpState.phase!=='lobby');
-const gallery=mountGallery($('fan-chat'));
-const galleryRound=()=>inMatch()?'mp:'+String(mpState.prize?.roundId??mpState.code):'solo:'+soloCourseId+':'+season;
-function galleryOpening(){
- const hole=currentHole.number,key='hole:'+hole;
- if(!inMatch()){
-   gallery.react(galleryRound(),key,results.length?{type:'standing',hole,score:roundTotal(results).score}:{type:'opening',hole});
-   return;
- }
- const players=mpState.players.filter(p=>p.active!==false||p.id===mpSelf.id);
- const complete=players.length?Math.min(...players.map(p=>p.score?.filter(x=>x!=null).length??0)):0;
- if(!complete){gallery.react(galleryRound(),key,{type:'opening',hole});return;}
- const scores=players.map(p=>({id:p.id,strokes:p.score.slice(0,complete).reduce((a,b)=>a+(b??0),0)}));
- const mine=scores.find(p=>p.id===mpSelf.id)?.strokes;
- if(!Number.isFinite(mine))return;
- const lows=scores.map(p=>p.strokes),low=Math.min(...lows);
- const par=multiplayerHoles().slice(0,complete).reduce((sum,h)=>sum+h.par,0);
- gallery.react(galleryRound(),key,{type:'standing',hole,score:mine-par,
-   position:1+lows.filter(x=>x<mine).length,tied:lows.filter(x=>x===mine).length>1,behind:mine-low});
-}
-function galleryStroke(key,recap,completedStrokes){
- const lie=activeSwing?.startLie??surface(...shotStart);
- const score=shot.result==='holed'?completedStrokes-currentHole.par:undefined;
- gallery.react(galleryRound(),key,{type:shot.result==='holed'?'holed':'shot',hole:currentHole.number,lie,
-   surface:shot.result==='stopped'?surface(...shot.end):undefined,result:shot.result,score,loft:recap?.airborne,
-   ace:shot.result==='holed'&&completedStrokes===1,final:shot.result==='holed'&&currentHole.number===roundLength,
-   carry:recap?.carry,rollout:recap?.rollout,total:recap?.total,
-   pinDistance:distance(shot.end,pin),miss:recap?.comparison?Math.hypot(recap.comparison.ahead,recap.comparison.right):undefined});
-}
+const multiplayerRoundId=()=>String(mpState?.prize?.roundId??mpState?.code??'');
 const mySkills=()=>inMatch()?mpSelf?.skills:careerSkills();
 const playerName=playerNameSetup({onName:name=>{
  $('menu-player-value').textContent=name;
@@ -634,7 +606,6 @@ function enter(p,t=performance.now(),paint=true){
 }
 function startFly(){
  flyoverElapsed=0;flyoverClock={};
- if(roundStarted||inMatch())galleryOpening();
  ui['scene-title'].textContent=currentHole.name;
  ui['scene-detail'].textContent=courseLabel()+' · Hole '+currentHole.number+' of '+roundLength+' · Par '+currentHole.par;
  enter('fly');
@@ -905,7 +876,7 @@ function watchNext(t=performance.now(),silent=document.hidden){
  if(!selected||p.bag?.[r.club]!==r.clubId){mpReplay.at=t;return;}
  mpReplay.player=p;mpReplay.current=r;from=r.from.slice();target=r.target.slice();
  const locked=mpLockedForecast;
- const samePlan=r.playerId===mpSelf.id&&locked?.round===galleryRound()&&locked.turn===mpReplay.turn
+ const samePlan=r.playerId===mpSelf.id&&locked?.round===multiplayerRoundId()&&locked.turn===mpReplay.turn
    &&locked.clubId===r.clubId&&locked.curve===r.curve&&locked.spin===r.spin&&locked.pace===r.pace
    &&distance(locked.from,r.from)<1e-7&&distance(locked.target,r.target)<1e-7;
  beginSwing({from,target,club:selected,curve:r.curve,spin:r.spin,pace:r.pace,skills:p.skills,weather:r.weather??weather,seed:r.seed},'Watching '+p.name,t,silent,null,samePlan?locked.reference:null,samePlan?locked.ring:null);
@@ -1038,7 +1009,7 @@ function lock(){
  if(inMatch()){
   if(!mpBusy&&mpOnline&&!mpSelf?.submitted){
    const intent={turn:mpState.turn,club:Number(ui.club.value),target:[...target],curve:curve(),spin:spin(),pace:pace()};
-   mpLockedForecast={round:galleryRound(),...intent,from:[...from],clubId:club().id,reference:snapshot?.preview,ring:dispersion?.finishRing};
+   mpLockedForecast={round:multiplayerRoundId(),...intent,from:[...from],clubId:club().id,reference:snapshot?.preview,ring:dispersion?.finishRing};
    void doMultiplayer(()=>mp.send('shot',intent));
   }
   return;
@@ -1131,7 +1102,6 @@ function finish(t,quiet=false){
  const recap=shotRecap({from:shotStart,aim,shot,planned:activeSwing?.reference,ring:activeSwing?.ring,loft});
  if(inMatch()&&mpReplay?.current){
   const r=mpReplay.current;
-  if(r.playerId===mpSelf.id)galleryStroke('stroke:'+mpReplay.turn,recap,r.strokes);
   recordLastShot(r.playerId,shotStart,shot);
   drawMPLeaderboard(mpState);
   from=r.end.slice();target=from.slice();activeSwing=null;
@@ -1144,7 +1114,6 @@ function finish(t,quiet=false){
   if(!quiet&&(recap||completed))showShotToast((r.playerId===mpSelf.id?'':mpReplay.player.name+' · ')+heading,recap,completed);
   mpReplay.at=t+730;return;
  }
- galleryStroke('stroke:'+currentHole.number+':'+strokes,recap,strokes);
  const end=shot.end.slice(),outcome=shot.result,carry=distance(shotStart,shot.landing);
  const touchdown=shotTouchdownReward(shot,activeSwing?.selectedClub,shotStart,surface);
  const landingCredit=touchdown?.amount??0;
@@ -1288,8 +1257,6 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
  }
  // Offscreen ticks still settle shots, save progress and acknowledge the
  // shared replay. The opaque menu does not need a moving WebGL backdrop.
- const galleryVisible=(roundStarted||inMatch())&&phase!=='setup'&&!ui.result.open&&!ui.build.open&&!sceneCovered;
- gallery.tick(now,galleryVisible&&!hidden,ui.result.open&&!hidden?$('result-gallery-slot'):null);
  if(hidden||sceneCovered){lastCameraTime=undefined;viewMemory=null;presentation.reset();return;}
  // Game state, clock, sound and replay acknowledgments above are never
  // throttled along with the camera. Moving scenes always present at rAF
