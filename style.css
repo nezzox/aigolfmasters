@@ -82,7 +82,7 @@ h1 em{font-size:.5em;display:inline-block;font-weight:400;letter-spacing:-.035em
 .legend i{display:inline-block;margin-right:4px;width:7px;height:7px;border-radius:50%;vertical-align:0}
 .legend-ball{background:#edfaff;box-shadow:0 0 0 1px #8be8ec}
 .legend-carry{background:var(--panel-gold)}
-.legend-stop{border:1px solid #89e2fa}
+.legend-stop{background:#89e2fa;border:1px solid #89e2fa}
 .legend-dispersion{border:1px dashed #a1ecfb;background:#74d4ec28}
 .dispersion-legend{white-space:nowrap}
 .dispersion-legend[data-active="false"]{visibility:hidden}
@@ -416,6 +416,7 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 #shot-distance strong,#shot-distance small,#result-shot-distance strong,#result-shot-distance small{display:block}
 #shot-distance small,#result-shot-distance small{font-size:.77rem}
 #shot-distance svg,#result-shot-distance svg{width:104px;height:50px;display:block;margin:2px auto}
+.recap-limit{fill:#74d4ec28;stroke:#80d2e8;stroke-width:1;stroke-dasharray:2 2}
 .recap-grid{fill:none;stroke:#9cbbaa70;stroke-width:1}
 .recap-link{stroke:#99daf9;stroke-width:1;stroke-dasharray:3 2}
 .recap-plan{fill:none;stroke:#d2a84e;stroke-width:2}

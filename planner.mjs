@@ -229,9 +229,8 @@ export function planner(canvas){
        const stop=landingFrame>=0?landingFrame:shot.frames.length-1;
        for(let i=3;i<stop;i+=3){const f=shot.frames[i];ctx.lineTo(...tx([f.x,f.z]));}
        ctx.lineTo(...tx(touchdown));ctx.stroke();
-       ctx.beginPath();ctx.moveTo(...tx(touchdown));ctx.lineTo(...tx(shot.result==='water'||shot.result==='out'?touchdown:shot.end));ctx.stroke();ctx.setLineDash([]);
+       ctx.beginPath();ctx.moveTo(...tx(touchdown));ctx.lineTo(...tx(shotPhysicalPoint(shot,false)));ctx.stroke();ctx.setLineDash([]);
        dot(touchdown,3.8,instrument.trace,shot.result==='water'||shot.result==='out'?'#d99252':instrument.board);
-       if(shot.result==='stopped')dot(shot.end,3,instrument.trace);
      }
      const reach=Math.hypot(target[0]-from[0],target[1]-from[1]);
      ctx.beginPath();ctx.moveTo(...tx(from));
@@ -247,7 +246,6 @@ export function planner(canvas){
        const last=shot.frames[end];ctx.lineTo(...tx([last.x,last.z]));
        ctx.setLineDash([4,3]);ctx.lineWidth=3.8;ctx.strokeStyle=instrument.board;ctx.stroke();
        ctx.lineWidth=1.9;ctx.strokeStyle=instrument.trace;ctx.stroke();ctx.restore();
-       if(shot.result==='stopped')dot(shot.end,3.8,instrument.trace,instrument.board);
       }
      }else{
       dot(target,6.6,instrument.aim,instrument.board);
@@ -264,6 +262,8 @@ export function planner(canvas){
       ctx.strokeStyle='#a1ecfbea';ctx.lineWidth=1.5;ctx.setLineDash([5,3]);ctx.stroke();
       ctx.restore();
      }
+     const finish=ring?.center??shotPhysicalPoint(shot,false);
+     if(finish)dot(finish,3.3,instrument.board,instrument.trace);
    }
    if(green){
      const m=cupMarkerPosition(...flag,w,h);

@@ -22,12 +22,19 @@ test('leaderboard uses actual last position for short putts and formats empty ro
  assert.equal(lastShotLabel(undefined),'—');
 });
 
-test('recap compares first contact, not final roll, and reports a valid outside-zone outcome',async()=>{
- const {shotRecap,shotRecapText}=await import('../shot-distance.mjs');
+test('recap judges the physical finish rather than first contact or penalty relief',async()=>{
+ const {shotRecap,shotRecapText,recapDiagram}=await import('../shot-distance.mjs');
  const shot={landing:[4,154],end:[0,20],frames:[{phase:'contact',x:4,z:154},{phase:'roll',x:4,z:166}],result:'water'};
- const recap=shotRecap({from:[0,0],aim:[0,150],shot,planned:{landing:[0,154]},loft:20,ring:{center:[0,154],radius:3}});
+ const recap=shotRecap({from:[0,0],aim:[0,150],shot,planned:{landing:[0,154],end:[0,165]},loft:20,ring:{center:[0,165],radius:3}});
  assert.equal(recap.rollout,12);
- assert.deepEqual(recap.comparison,{right:4,ahead:0});
+ assert.deepEqual(recap.comparison,{right:4,ahead:1});
  assert.equal(recap.zone,false);
- assert.match(shotRecapText(recap),/Carry 154 m · Rollout 12 m · Total 166 m · 4.0 m right vs plan · Outside shot limit/);
+ const diagram=recapDiagram(recap);
+ assert(Math.hypot(diagram.x-52,diagram.y-25)>diagram.radius);
+ const inside=shotRecap({from:[0,0],aim:[0,150],shot,loft:20,ring:{center:[4,167],radius:3}});
+ assert.equal(inside.zone,true);
+ const scale=recapDiagram(inside);
+ assert(Math.abs(Math.hypot(scale.x-52,scale.y-25)/scale.radius-1/3)<1e-10);
+
+ assert.match(shotRecapText(recap),/Carry 154 m · Rollout 12 m · Total 166 m · 1.0 m long, 4.0 m right vs plan · Outside finish limit/);
 });

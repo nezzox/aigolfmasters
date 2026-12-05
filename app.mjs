@@ -1,5 +1,5 @@
 import {mountGallery} from './gallery-feed.mjs';
-import {shotDistanceNotice,shotDistanceMeters,lastShotLabel,shotRecap,shotRecapText} from './shot-distance.mjs';
+import {shotDistanceNotice,shotDistanceMeters,lastShotLabel,shotRecap,shotRecapText,recapDiagram} from './shot-distance.mjs';
 import {faceNames,fixedRobotModels,normalizeRobotParts,robotFaceModel,robotFaceMood} from './robot-face.mjs';
 import {mountBuildUpdate} from './build-update.mjs';
 import {localMultiplayerPrizeTotal,multiplayerPrizePool,recordMultiplayerPrize} from './multiplayer-prizes.mjs';
@@ -391,7 +391,7 @@ function changeZoom(index,anchor=null,reset=false){
  updateMap();mapMotionTimer=setTimeout(()=>{motionMap=false;updateMap();},110);
 }
 let forecastTimer,forecastAbort,lastForecastAt=-Infinity,previewRequest,previewBusy=false;
-let motionMap=false,mapMotionTimer,dispersionRing=null;
+let motionMap=false,mapMotionTimer,dispersionRing=null,mpLockedForecast=null;
 let shotOddsWorker,shotOddsId=0;
 async function estimateWorkerShot(spec,hole,signal,kind='forecast',course=currentCourse.id){
  shotOddsWorker??=new Worker(new URL('./survey-forecast-worker.mjs',import.meta.url),{type:'module'});
@@ -440,13 +440,13 @@ function queueForecast(edit=true){
    if(ctl.signal.aborted)return;
    const pct=v=>r.ring?.exact?v+'%':v===0?'≤1%':v===100?'≥99%':v+'%';
    const tolerance=r.tolerance?.toLocaleString('en-GB',{maximumFractionDigits:r.tolerance>=1?1:2});
-   const label=r.kind==='landing'?'Land within '+tolerance+' m of aim':r.kind==='cup'?'Hole this putt':'Finish within '+tolerance+' m of aim';
+   const label=r.kind==='landing'?'First bounce within '+tolerance+' m of aim':r.kind==='cup'?'Hole this putt':'Finish within '+tolerance+' m of aim';
    lastForecastAt=performance.now();
    out.value=label+' · '+pct(r.chance)+(r.kind==='leave'?' · Cup '+pct(r.cupChance):'');
    out.title='Estimate from simulated shots with the current club, skills, lie and weather. A controlled swing with a longer club can be more accurate than a full swing. It is not a guarantee.';
    out.setAttribute('aria-busy','false');
    dispersionRing=r.ring?.exact?r.ring:null;
-   updateMap();
+   rangeUpdate();updateMap();
   }catch(error){if(!ctl.signal.aborted){out.value='Shot estimate unavailable';out.setAttribute('aria-busy','false');}}
  },140);
 }
@@ -483,8 +483,8 @@ function rangeUpdate(){
  ui['zoom-in'].disabled=zoomIndex===zoomLevels.length-1;
  ui['zoom-value'].value=zoomLevels[zoomIndex]+'×';
  ui['aim-legend'].textContent=canSpin?'Aim point':'Putt aim';
- ui['rest-legend'].hidden=!snapshot?.preview;
- restLegendLabel.textContent=canSpin?'Estimated rest':'Estimated roll';
+ ui['rest-legend'].hidden=!snapshot?.preview&&!dispersionRing;
+ restLegendLabel.textContent='Predicted stop';
  greenGradeKey.hidden=!greenMap();
  ui['green-read'].textContent=greenMap()?'Darker turf is higher. Closer contours mean a steeper slope.':'Select a line on the map and adjust the pace.';
  ui.map.setAttribute('aria-label',greenMap()?'Green contour map. Darker is higher. CUP marks the hole or points to it off the map. Click or tap to aim. Use arrow keys to fine-tune or scroll to zoom. Right-drag to pan.':'Course map. Click or tap to aim. Use the arrow keys to fine-tune or scroll to zoom. Right-drag to pan.');
@@ -509,7 +509,7 @@ function rangeUpdate(){
    ?'Driver from the turf: much less carry and control. Try a fairway wood or iron.'
    :'This club is a poor fit for this lie. Try more loft.';
  ui['aim-hint'].textContent=hasAim
-   ?(canSpin?'Solid: your aim. Dashed: estimated flight and rollout.':'Gold: your aim. Blue dashed: estimated roll with slope and pace.')
+   ?(canSpin?'Gold: aim. Hollow blue: first bounce. Solid blue dot: predicted stop.':'Gold: aim. Blue dot: predicted stop with slope and pace.')
    :(canSpin?'Choose where to aim on the map.':'Choose an aim point on the green.');
  const estimate=snapshot?.preview;
  ui.yards.textContent=!hasAim?'No aim set':canSpin
@@ -539,8 +539,7 @@ function updateMap(){
  legend.dataset.active=String(active);
  if(active){
   const radius=ring.radius>0&&ring.radius<.01?'<0.01':ring.radius.toLocaleString('en-GB',{maximumFractionDigits:ring.radius<1?2:1});
-  const label='Outer limit: '+radius+' m from the blue marker. '+(putting?'The putt stops within this circle.':'First contact is within this circle. The ball can bounce or roll beyond it.');
-  $('dispersion-legend-label').textContent=putting?'Putt limit':'Landing limit';
+  const label='Finish limit: '+radius+' m from the blue dot, including bounce and roll. A penalty drop is not part of the shot.';
   legend.title=label;
   legend.setAttribute('aria-label',label);
  }else{
@@ -901,7 +900,11 @@ function watchNext(t=performance.now(),silent=document.hidden){
  const selected=p&&clubById(r.clubId);
  if(!selected||p.bag?.[r.club]!==r.clubId){mpReplay.at=t;return;}
  mpReplay.player=p;mpReplay.current=r;from=r.from.slice();target=r.target.slice();
- beginSwing({from,target,club:selected,curve:r.curve,spin:r.spin,pace:r.pace,skills:p.skills,weather:r.weather??weather,seed:r.seed},'Watching '+p.name,t,silent);
+ const locked=mpLockedForecast;
+ const samePlan=r.playerId===mpSelf.id&&locked?.round===galleryRound()&&locked.turn===mpReplay.turn
+   &&locked.clubId===r.clubId&&locked.curve===r.curve&&locked.spin===r.spin&&locked.pace===r.pace
+   &&distance(locked.from,r.from)<1e-7&&distance(locked.target,r.target)<1e-7;
+ beginSwing({from,target,club:selected,curve:r.curve,spin:r.spin,pace:r.pace,skills:p.skills,weather:r.weather??weather,seed:r.seed},'Watching '+p.name,t,silent,null,samePlan?locked.reference:null,samePlan?locked.ring:null);
 }
 function acknowledgeReplay(){
  if(!mpReplay||mpReplay.sent||mpSelf.ready||mpSelf.active===false)return;
@@ -1023,7 +1026,11 @@ function beginSwing(spec,label,t=performance.now(),silent=false,prepared=null,re
 function lock(){
  if(phase!=='plan'||committingSolo||!render||distance(from,target)<minStroke())return;
  if(inMatch()){
-  if(!mpBusy&&mpOnline&&!mpSelf?.submitted)void doMultiplayer(()=>mp.send('shot',{turn:mpState.turn,club:Number(ui.club.value),target:[...target],curve:curve(),spin:spin(),pace:pace()}));
+  if(!mpBusy&&mpOnline&&!mpSelf?.submitted){
+   const intent={turn:mpState.turn,club:Number(ui.club.value),target:[...target],curve:curve(),spin:spin(),pace:pace()};
+   mpLockedForecast={round:galleryRound(),...intent,from:[...from],clubId:club().id,reference:snapshot?.preview,ring:dispersionRing};
+   void doMultiplayer(()=>mp.send('shot',intent));
+  }
   return;
  }
  const lie=from,hole=currentHole,n=strokes+1,reference=snapshot?.preview,ring=dispersionRing;
@@ -1076,17 +1083,18 @@ function paintRecap(container,heading,recap){
  const title=document.createElement('strong'),details=document.createElement('small');
  title.textContent=heading;details.textContent=shotRecapText(recap);
  container.append(title,details);
- if(!recap.comparison)return;
- const {right,ahead}=recap.comparison,r=Math.max(Math.hypot(right,ahead),.12);
- const x=52+right/r*20,y=25-ahead/r*20;
+ const diagram=recapDiagram(recap);
+ if(!diagram)return;
+ const {x,y,radius}=diagram;
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  const mk=(name,attrs)=>{const el=document.createElementNS(svg.namespaceURI,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
  svg.setAttribute('viewBox','0 0 104 50');svg.setAttribute('aria-hidden','true');
- svg.append(mk('path',{d:'M11 25H93 M52 5V45',class:'recap-grid'}),
-  mk('line',{x1:52,y1:25,x2:x,y2:y,class:'recap-link'}),
+ svg.append(mk('path',{d:'M11 25H93 M52 5V45',class:'recap-grid'}));
+ if(radius>0)svg.append(mk('circle',{cx:52,cy:25,r:radius,class:'recap-limit'}));
+ svg.append(mk('line',{x1:52,y1:25,x2:x,y2:y,class:'recap-link'}),
   mk('circle',{cx:52,cy:25,r:6,class:'recap-plan'}),
   mk('circle',{cx:x,cy:y,r:3.3,class:'recap-actual'}));
- const legend=document.createElement('small');legend.className='recap-legend';legend.textContent='○ Planned  ·  ● Actual';
+ const legend=document.createElement('small');legend.className='recap-legend';legend.textContent='○ Predicted stop  ·  ● Actual stop';
  container.append(svg,legend);
 }
 function showShotToast(heading,recap){

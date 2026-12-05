@@ -43,9 +43,9 @@ export async function forecastShot(spec,{hole=currentHole.number,signal,samples=
  const kind=air?'landing':distance(cup,inputs.target)<=.30?'cup':'leave';
  const tolerance=kind==='landing'?Math.max(2,reach*.05):kind==='leave'?Math.max(.10,reach*.07):null;
  const nominal=simulate({...inputs,seed:0});
- // Use the same zero-error outcome as the blue preview marker. Wind can
- // shift the center without pretending that the same shift is random error.
- const center=shotPhysicalPoint(nominal,air);
+ // The blue marker and boundary describe physical rest, not first bounce
+ // or the next lie after penalty relief. The carry odds remain separate.
+ const center=shotPhysicalPoint(nominal,false);
  const misses=[0];
  let hits=0,holed=0,sliceStart=performance.now();
  for(let i=0;i<count;i++){
@@ -53,7 +53,7 @@ export async function forecastShot(spec,{hole=currentHole.number,signal,samples=
   const dropped=result.result==='holed',legal=result.result==='stopped'||dropped;
   if(dropped)holed++;
   const point=shotPhysicalPoint(result,air);
-  misses.push(distance(point,center));
+  misses.push(distance(shotPhysicalPoint(result,false),center));
   if(kind==='cup'?dropped:legal&&distance(point,inputs.target)<=tolerance)hits++;
   if(i+1<count&&performance.now()-sliceStart>=budgetMs){
    await yieldToPage();check();sliceStart=performance.now();

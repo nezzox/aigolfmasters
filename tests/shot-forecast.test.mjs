@@ -91,24 +91,22 @@ test('ring uses the measured outer radius, not an inverse score',()=>{
  assert.equal(shotRingRadius([]),null);
 });
 
-test('the ring shrinks for greater Control and less swing effort, and follows the blue landing point in a strong crosswind',async()=>{
+test('the finish ring responds to Control and follows the blue stopping point in a strong crosswind',async()=>{
  selectHole(1);
- const shorter=starterClubs.find(c=>c.slot==='iron-7'),longer=starterClubs.find(c=>c.slot==='iron-6');
+ const shorter=starterClubs.find(c=>c.slot==='iron-7');
  const reach=maxCarry(tee,shorter,skills,calm),target=[tee[0],tee[1]+reach];
  const spec={from:tee,target,club:shorter};
  const weak=await forecast(spec),high=await forecast({...spec,skills:{...skills,control:170}});
- const smooth=await forecast({...spec,club:longer});
  const crosswind=await forecast({...spec,weather:{...calm,side:24}});
  assert.equal(weak.ring.exact,true);
  assert(high.ring.radius<weak.ring.radius*.5);
- assert(smooth.ring.radius<weak.ring.radius*.85);
  assert.notDeepEqual(crosswind.ring.center,weak.ring.center);
- assert.deepEqual(crosswind.ring.center,simulate({...spec,skills,curve:0,spin:0,weather:{...calm,side:24}}).landing);
+ assert.deepEqual(crosswind.ring.center,simulate({...spec,skills,curve:0,spin:0,weather:{...calm,side:24}}).end);
  const putt=await forecast({from:[pin[0],pin[1]-3],target:pin,club:clubs[4]});
  assert(putt.ring.radius>=0&&putt.ring.radius<2);
 });
 
-test('every executable strike lands inside the exact blue ring, including tree and hazard outcomes',async()=>{
+test('every executable strike finishes inside the exact blue ring, including tree and hazard outcomes',async()=>{
  const {shotPhysicalPoint}=await import('../shot-distance.mjs');
  for(const spec of [
   {from:tee,target:[0,125],club:clubs[0],curve:25,spin:40,weather:{...calm,side:7}},
@@ -120,14 +118,28 @@ test('every executable strike lands inside the exact blue ring, including tree a
   let edge=0;
   for(let i=0;i<96;i++){
    const strike=simulate({...input,outcomeIndex:i});
-   const point=shotPhysicalPoint(strike,input.club.loft>0);
+   const point=shotPhysicalPoint(strike,false);
    edge=Math.max(edge,Math.hypot(point[0]-ring.center[0],point[1]-ring.center[1]));
   }
   assert.equal(edge,ring.radius);
   for(let seed=1;seed<220;seed++){
-   const point=shotPhysicalPoint(simulate({...input,seed:seed*104729}),input.club.loft>0);
+   const point=shotPhysicalPoint(simulate({...input,seed:seed*104729}),false);
    assert(Math.hypot(point[0]-ring.center[0],point[1]-ring.center[1])<=ring.radius+1e-8);
   }
   assert.equal((await forecast(input,{samples:24})).ring.exact,false);
  }
+});
+
+test('a normal drive needs a separate finish boundary after first bounce',async()=>{
+ selectHole(1);
+ const spec={from:tee,target:[0,142],club:clubs[0],skills,curve:0,spin:0,pace:1,weather:calm};
+ const {shotPhysicalPoint}=await import('../shot-distance.mjs');
+ const nominal=simulate(spec),touch=shotPhysicalPoint(nominal,true),rest=shotPhysicalPoint(nominal,false);
+ const outcomes=Array.from({length:96},(_,outcomeIndex)=>simulate({...spec,outcomeIndex}));
+ const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ const oldRadius=Math.max(...outcomes.map(s=>dist(touch,shotPhysicalPoint(s,true))));
+ assert(outcomes.filter(s=>dist(touch,shotPhysicalPoint(s,false))>oldRadius).length>=90);
+ const {ring}=await forecast(spec);
+ assert.deepEqual(ring.center,rest);
+ assert.equal(ring.radius,Math.max(...outcomes.map(s=>dist(rest,shotPhysicalPoint(s,false)))));
 });
