@@ -13,6 +13,20 @@ export function updateUrl(href,build){
 export function mountBuildUpdate({button,status,menuButton,menuStatus,current,canReload,askReload}){
  let candidate=null,running=false,opening=false;
  const announce=message=>{status.textContent=message;if(menuStatus)menuStatus.textContent=message;};
+ // Compatibility pages keep an earlier multiplayer protocol until its seat is
+ // released. Reloading from there cannot apply the latest game build.
+ if(document.querySelector('meta[name=agm-compatibility]')){
+  status.textContent='';
+  const note='This lobby uses an earlier version. The latest version loads when you leave the lobby.';
+  if(menuStatus)menuStatus.textContent=note;
+  for(const control of [button,menuButton].filter(Boolean)){
+   control.dataset.available='false';
+   control.disabled=true;
+   control.title=note;
+   control.setAttribute('aria-label','Update managed by the active lobby');
+  }
+  return;
+ }
  const buttonRef=button;
  function paint(){
   for(const button of [buttonRef,menuButton].filter(Boolean)){
@@ -44,15 +58,15 @@ export function mountBuildUpdate({button,status,menuButton,menuStatus,current,ca
   const build=candidate;
   try{
    if(!await askReload())return;
-   const url=new URL('./index.html',location.href);
-   url.searchParams.set('build',build);url.searchParams.set('check',String(Date.now()));
+   const url=updateUrl(location.href,build);
+   url.searchParams.set('check',String(Date.now()));
    const response=await fetch(url,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(7000)});
    const doc=response.ok?new DOMParser().parseFromString(await response.text(),'text/html'):null;
    if(doc?.querySelector('meta[name=agm-build]')?.content!==build){
     announce('The new version is still publishing. Try again in a moment.');return;
    }
    if(!canReload()){announce('Wait for the shot or replay to finish, then update.');return;}
-   location.replace(updateUrl(location.href,build).href);
+   location.replace(url.href);
   }catch{announce('Could not load the update. Try again when online.');}
   finally{opening=false;paint();}
  }
