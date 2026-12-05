@@ -393,7 +393,7 @@ function queueForecast(edit=true){
    const label=r.kind==='landing'?'Land within '+tolerance+' m of aim':r.kind==='cup'?'Hole this putt':'Finish within '+tolerance+' m of aim';
    lastForecastAt=performance.now();
    out.value=label+' · '+pct(r.chance)+(r.kind==='leave'?' · Cup '+pct(r.cupChance):'');
-   out.title='Estimate from simulated shots with the current club, skills, lie and weather. It is not a guarantee.';
+   out.title='Estimate from simulated shots with the current club, skills, lie and weather. A controlled swing with a longer club can be more accurate than a full swing. It is not a guarantee.';
    out.setAttribute('aria-busy','false');
   }catch(error){if(!ctl.signal.aborted){out.value='Shot estimate unavailable';out.setAttribute('aria-busy','false');}}
  },140);

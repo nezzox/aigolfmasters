@@ -159,7 +159,8 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
  const rand=n=>{const f=Math.sin((seed+n)*12.9898)*43758.5453;return (f-Math.floor(f))*2-1;};
  const air=club.loft>0, wet=clamp(weather.wet??0,0,1);
  const startLie=surface(...from),strike=clubLieProfile(club,startLie,liePenalty);
- const aimed=limitTarget(from,target,carryFor(club,skills,curve,strike.carry,startLie));
+ const range=carryFor(club,skills,curve,strike.carry,startLie);
+ const aimed=limitTarget(from,target,range);
  const dist=Math.hypot(aimed[0]-from[0],aimed[1]-from[1]);
  const mastery=clamp(skills.control/200,0,1);
  const scatter=(1-mastery)**1.55;
@@ -172,7 +173,11 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,pace
  // Skill reduces execution error, not the distance the planner lets you aim.
  const lateral=air?Math.min(26,dist*(.012+.103*scatter)*longFactor*strike.spread):dist*(.0012+.017*scatter)*shortPutt;
  const length=air?Math.min(16,dist*(.010+.057*scatter)*longFactor*strike.spread):dist*(.006+.056*scatter)*shortPutt;
- const spread=club.forgiveness??1;
+ // Compare the effort against this club’s actual reach from this lie.
+ // Pushing a lofted shot to the limit costs more accuracy than clubbing up.
+ const effort=clamp(dist/range,0,1);
+ const effortSpread=air?.84+.16*effort+.42*clamp((effort-.8)/.2,0,1)**2:1;
+ const spread=(club.forgiveness??1)*effortSpread;
  const missSide=seed?rand(1)*lateral*spread:0,missLength=seed?rand(2)*length*spread:0;
  const actual=[aimed[0]+missSide*uz+missLength*ux,
                aimed[1]-missSide*ux+missLength*uz];
