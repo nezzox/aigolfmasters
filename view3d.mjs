@@ -6,7 +6,7 @@ import {makeOldCourseFlyover,makeSurveyFlyover,flightStructureVolumes} from './c
 import {gameplayCameraGuard,makeShotOccluders,shotProtectionTargets} from './shot-camera-clearance.mjs';
 import {lookAxes} from './course-camera.mjs';
 import {MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS,CUP_RADIUS} from './golf.mjs';
-import {drawRobot} from './robot3d.mjs?v=caddie1';
+import {drawRobot,fitSwingClub} from './robot3d.mjs?v=caddie1';
 import {ballSphere,STILL_BALL,peerBallTint} from './ball3d.mjs';
 import {createAntialias} from './antialias.mjs';
 import {createRainOverlay,visualReveal} from './weather-visuals.mjs';
@@ -1742,7 +1742,9 @@ export function view3d(canvas){
  }
 
  let lastShadowRobot=null,lastShadowProgress=NaN,lastShadowKind='',lastShadowPose=null,lastBagKey=null,rm=ident;
+ let swingFitKey=null,swingFit=null;
  function setCourse(){
+   swingFitKey=null;swingFit=null;
    const next=makeHoleGeometry();
    for(const [name,[positions,normals]] of Object.entries(next.staticMeshes)){
      const obj=geometry[name];
@@ -1795,6 +1797,13 @@ export function view3d(canvas){
 
    if(!fly){
      // The robot and club cast a real moving silhouette during the swing.
+     const active=phase==='swing'||phase==='flight';
+     const fitKey=active&&selectedClub?JSON.stringify([robot,aim,swingClub,swingAnimation,selectedClub.id??selectedClub.name]):null;
+     if(fitKey!==swingFitKey){
+       swingFitKey=fitKey;
+       swingFit=fitKey?fitSwingClub({robot,aim,swingClub,swingAnimation,selectedClub,groundHeight:renderedGround,
+         ballCentreY:renderedGround(...robot)+PHYSICAL_BALL_RADIUS}):null;
+     }
      const gear=bagClubs?.map(c=>c.id??c.name);
      const stamp=JSON.stringify([robot,aim,parts,swingClub,swingAnimation,selectedClub?.id??selectedClub?.name,gear,pickupProgress,hideBag,phase,windX,windZ,planningIdle?idleTime:null]);
      if(!lastShadowRobot||stamp!==lastShadowPose||lastShadowProgress!==swingProgress||lastShadowKind!==swingClub){
@@ -1809,7 +1818,7 @@ export function view3d(canvas){
          lastBagKey=key;
        };
        if(!selectedClub||hideBag){geometry.bag.count=0;lastBagKey=null;}
-       drawRobot(agent,{robot,aim,parts,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,hideBag,phase,planningIdle,idleTime,ball,clock,windX,windZ,groundHeight:renderedGround},{...characterArt,bagDraw});
+       drawRobot(agent,{robot,aim,parts,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,hideBag,phase,planningIdle,idleTime,ball,clock,windX,windZ,groundHeight:renderedGround,swingFit},{...characterArt,bagDraw});
        upload(geometry.robot,agent);
        uploadArray(geometry.robot,'normalStage',geometry.robot.normalBuffer,robotSurfaceData,geometry.robot.count*4,true);
        rm=sunMatrix([robot[0],height(...robot)+.9,robot[1]],7,3,38,hole.solar);

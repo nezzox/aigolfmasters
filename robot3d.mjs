@@ -1,4 +1,5 @@
 import {height,surface,tee,pin} from './course.mjs';
+import {PHYSICAL_BALL_RADIUS} from './golf.mjs';
 import {bagSlots,starterClubs,clubBrands} from './equipment.mjs';
 import {screenFace,robotFaceModel,robotFaceMood} from './robot-face.mjs';
 
@@ -200,6 +201,48 @@ function clubLength(club,defaultLength){
  return kind==='wedge'?.866:.912;
 }
 
+// Solve once from the planted stance and the rendered ball, not from the
+// moving ball or robot joints. This is purely a presentation adjustment.
+export function fitSwingClub(state){
+ const {robot,aim,groundHeight=height,ballCentreY,selectedClub}=state;
+ if(!selectedClub||!Number.isFinite(ballCentreY))return null;
+ const isPutt=state.swingClub==='putt';
+ const baseline=authoredPose({...state,swingFit:null,swingProgress:SWING_IMPACT},null,true);
+ const physicalY=height(...robot),mirror=stanceMirror(state);
+ const ground=mirror?mirror.ground(groundHeight):groundHeight;
+ const f=unit([aim[0]-robot[0],0,aim[1]-robot[1]],[0,0,1]),xAxis=[f[2],0,-f[0]];
+ const supportAt=step=>{
+  const planted=[];
+  for(const sign of [1,-1]){
+   const toe=add([robot[0],0,robot[1]],add(mul(xAxis,-.674+step),mul(f,(isPutt?.206:.266)*sign)));
+   const flare=sign*(isPutt?.065:sign===1?.193:.094);
+   const heel=add(toe,add(mul(xAxis,-.229*Math.cos(flare)),mul(f,-.229*Math.sin(flare))));
+   planted.push(ground(toe[0],toe[2]),ground(heel[0],heel[2]));
+  }
+  return planted.every(Number.isFinite)?planted.reduce((a,b)=>a+b)/planted.length:physicalY;
+ };
+ const kind=clubKind(selectedClub,state.swingClub);
+ const loft=(clubHeadShapes[kind]??clubHeadShapes.iron)[7];
+ const faceNormal=unit(add(baseline.bladeF,mul(baseline.bladeUp,-loft)));
+ const tangent=sub([robot[0],ballCentreY,robot[1]],mul(faceNormal,PHYSICAL_BALL_RADIUS));
+ const faceCenter=add(add(baseline.clubHead,mul(up,physicalY)),mul(baseline.bladeF,CLUB_FACE_OFFSET));
+ const headShift=sub(tangent,faceCenter);
+ // Correct a few centimetres of reach with the shaft. Travel beyond that
+ // is absorbed by the body and planted-leg IK, never by stretching mid-swing.
+ const risePerMetre=Math.max(.5,-baseline.shaft[1]);
+ const requested=(supportAt(0)-physicalY-headShift[1])/risePerMetre;
+ const stanceStep=.115*smooth(.06,.23,Math.abs(requested));
+ const goal=supportAt(stanceStep)-physicalY;
+ const raw=(goal-headShift[1])/risePerMetre;
+ const shaftAdjustment=Math.max(-.045,Math.min(.045,raw));
+ const gripLift=headShift[1]+risePerMetre*shaftAdjustment;
+ // Keep the shoulders over the new grip. On a bank the difference to
+ // foot level comes from the knees, rather than overextending the arms.
+ const bodyLift=Math.max(-.17,Math.min(.17,gripLift+Math.max(-.028,Math.min(.018,goal-gripLift))));
+ return {headShift,bodyLift,shaftAdjustment,stanceStep};
+}
+const CLUB_FACE_OFFSET=.005-.027;
+
 // The club axis runs butt-to-head. The lead shoulder (positive swing
 // side) is the left arm in the map-aligned view and holds the butt side.
 // Keep each wrist entering from its own side instead of crossing arms.
@@ -357,7 +400,7 @@ function pickupPose(state,p,mirror){
  const bag=bagBasis(state,mirror),[,x,,f]=bag,base=[robot[0],height(...robot),robot[1]];
  const at=(a,b,c)=>add(base,add(mul(x,a),add(mul(up,b),mul(f,c))));
  const ground=mirror?mirror.ground(groundHeight):groundHeight;
- const caddieStance=authoredPose({...state,aim:bagFacing(robot)},mirror);
+ const caddieStance=authoredPose({...state,aim:bagFacing(robot),swingFit:null},mirror);
  const idx=bagSlot(selectedClub),stored=storedClub(bag,idx,selectedClub);
  p.heldSlot=t>=pickupGripAt?idx:-1;
  const travel=pickupTravel(t),settle=smooth(.875,1,t),setTurn=smooth(.02,.30,t)*(1-smooth(.715,.96,t));
@@ -413,9 +456,14 @@ function pickupPose(state,p,mirror){
  const halfTurn=twist(stored.handleAxis,unit(cross(up,f),x),transfer*2.68);
  const getShaft=unit(halfTurn,stored.handleAxis);
  const getSide=unit(reject(lerp(stored.clubSide,s,transfer),getShaft),s);
- const getGrip=sub(heldHand,mul(getShaft,holdT*heldLength)),getTip=add(getGrip,mul(getShaft,heldLength));
- const [grip,shaftTip]=[lerp(getGrip,p.grip,settle),lerp(getTip,p.shaftTip,settle)];
- const axis=unit(sub(shaftTip,grip),p.handleAxis),clubSide=unit(reject(lerp(getSide,p.clubSide,settle),axis),p.clubSide);
+ const getGrip=sub(heldHand,mul(getShaft,holdT*heldLength));
+ const grip=lerp(getGrip,p.grip,settle);
+ const turnAxis=cross(getShaft,p.handleAxis);
+ const axis=unit(twist(getShaft,unit(turnAxis,getSide),settle*Math.atan2(length(turnAxis),dot(getShaft,p.handleAxis))),p.handleAxis);
+ // Blend only the intended length, not two grip-to-heel vectors whose
+ // interpolation would visibly shorten the club while it turns.
+ const reach=heldLength+(length(sub(p.shaftTip,p.grip))-heldLength)*settle;
+ const shaftTip=add(grip,mul(axis,reach)),clubSide=unit(reject(lerp(getSide,p.clubSide,settle),axis),p.clubSide);
  const bladeUp=unit(lerp(mul(getShaft,-1),p.bladeUp,settle),p.bladeUp),bladeF=unit(cross(clubSide,bladeUp),p.bladeF);
  const clubHead=sub(shaftTip,clubSocket(clubSide,bladeUp,bladeF));
  Object.assign(targetRig,{pickup:{slot:idx,opening:stored.opening,axis:stored.handleAxis,grab,butt:clubButt(grip,axis)},grip,shaftTip,clubHead,clubSide,bladeUp,bladeF,handleAxis:axis,showClub:t>=pickupGripAt});
@@ -427,7 +475,9 @@ function pickupPose(state,p,mirror){
    const hold=i===1?smooth(.31,pickupGripAt,t):smooth(.845,.981,t);
    const point=i===1?(t<pickupGripAt?lerp(approach,grab,reachFromApproach):heldHand):add(grip,mul(axis,LEFT_GRIP));
    const reaching=i===1?smooth(.285,.409,t):hold;
-   const hand=lerp(lerp(idle,point,reaching),arm.hand,settle);
+   const hand=i===1&&t>=pickupGripAt
+     ?add(grip,mul(axis,holdT*heldLength*(1-settle)+RIGHT_GRIP*settle))
+     :lerp(lerp(idle,point,reaching),arm.hand,settle);
    const palm=unit(lerp(front,shaftPalm,hold),shaftPalm);
    const solo=1-smooth(.855,.985,t);
    const glove=t>=pickupGripAt&&(i===1||hold>=.6)?golfGlove(sign,state.swingClub==='putt',hand,axis,palm,bladeF,{solo}):null;
@@ -742,7 +792,7 @@ function fitGrip(grip,left,right,l,r){
  const jump=length(delta);
  return add(grip,mul(delta,jump>.001?.24*Math.tanh(jump/.24)/jump:1));
 }
-function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation,selectedClub,studio=false,groundHeight=height},mirror,guideOnly=false){
+function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation,selectedClub,studio=false,groundHeight=height,swingFit=null},mirror,guideOnly=false){
  const t=sat(swingProgress),isPutt=swingClub==='putt';
  // Display distances in local metres without flattening the slope under the feet.
  const f=unit([aim[0]-robot[0],0,aim[1]-robot[1]],[0,0,1]),xAxis=[f[2],0,-f[0]];
@@ -759,8 +809,9 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
  const drop=isPutt||studio?0:(({pitch:.03,chip:.024,punch:.067,bunker:.02}[swingAnimation]??.017)*top+.021*finish);
  const baseGrip=at(samplePose[0],samplePose[1]-drop,samplePose[2]);
  const localShaft=unit(samplePose.slice(3,6),[0,-1,0]),shaft=vec(localShaft),trackLength=length(track.impact);
- const shaftLength=selectedClub?clubLength(selectedClub,trackLength):trackLength;
- let clubHead=add(baseGrip,mul(shaft,trackLength)),grip=sub(clubHead,mul(shaft,shaftLength));
+ const nominalLength=selectedClub?clubLength(selectedClub,trackLength):trackLength;
+ const shaftLength=nominalLength+(swingFit?.shaftAdjustment??0);
+ let clubHead=add(add(baseGrip,mul(shaft,trackLength)),swingFit?.headShift??[0,0,0]),grip=sub(clubHead,mul(shaft,shaftLength));
  const clubUp=mul(shaft,-1),sample=Math.round(t*track.count);
  const neutralSide=transport(track.sides[sample],track.shafts[sample],localShaft);
  const [setRoll,releaseRoll]=({chip:[.42,-1.30],pitch:[-.84,-1.12],lob:[1.49,-.99],
@@ -784,12 +835,36 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
  const [hipDepth,chestDepth,shoulderPitch,headCounter]=isPutt?[0,0,-.68*stroke,-.155*stroke]:balance(t);
  const hipLine=vec(turn(hipYaw)),chestLine=vec(turn(chestYaw));
  const swingDepth=({draw:-.050,hook:-.090,fade:.020,slice:.030}[swingAnimation]??0)*smooth(.15,.43,t)*(1-smooth(.53,.66,t));
- const hip=studio?at(-.793,.946,0):at((isPutt?-.869:-.850)+hipDepth+swingDepth*.43,(isPutt?.924:.893)+hipY,hipZ);
- const shortClub=isPutt||studio?0:Math.max(0,trackLength-shaftLength);
+ const stance=isPutt?.206:.266, footGround=mirror?mirror.ground(groundHeight):groundHeight;
+ const feet=sign=>{
+   const toe=at(studio?-.688:-.674+(swingFit?.stanceStep??0),0,(studio?.134:stance)*sign);
+   toe[1]=footGround(toe[0],toe[2])+.055;
+   const stanceFlare=studio?0:sign*(isPutt?.065:sign===1?.193:.094);
+   const roll=stanceFlare+(sign===1||isPutt||studio?0:.620*bodyScale*smooth(.627,.934,t));
+   const rise=sign===1||isPutt||studio?0:bodyScale*(.824*smooth(.601,.88,t)-.076*smooth(.92,1,t));
+   const footSpan=.229*Math.cos(rise);
+   const heel=add(toe,vec([-footSpan*Math.cos(roll),0,-footSpan*Math.sin(roll)]));
+   heel[1]=footGround(heel[0],heel[2])+.062+.229*Math.sin(rise);
+   const ankle=add(lerp(toe,heel,.61),mul(up,.076));
+   return {toe,heel,ankle};
+ };
+ const supports=guideOnly?null:[feet(1),feet(-1)];
+ const hip=studio?at(-.793,.946,0):at((isPutt?-.869:-.850)+hipDepth+swingDepth*.43+(swingFit?.stanceStep??0),(isPutt?.924:.893)+hipY+(swingFit?.bodyLift??0),hipZ);
+ if(swingFit&&supports){
+   // Bend the knees/waist rather than pulling a foot off turf at the top
+   // of a bank. The club path and both hand constraints stay untouched.
+   const ceilings=supports.map(({ankle},i)=>{
+      const socket=add(hip,mul(hipLine,(i===0?1:-1)*.119));
+      return ankle[1]+Math.sqrt(Math.max(.04,.823**2-(socket[0]-ankle[0])**2-(socket[2]-ankle[2])**2));
+   });
+   const ceiling=Math.min(...ceilings),excess=hip[1]-ceiling;
+   if(excess>-.012)hip[1]-=excess>=.012?excess:(excess+.012)**2/.048;
+ }
+ const shortClub=isPutt||studio?0:Math.max(0,trackLength-nominalLength);
  const strikeSet=smooth(.565,.643,t)*(1-smooth(.722,.804,t));
  const chest=studio?at(-.776,1.478,0):at(
-  (isPutt?-.583:-.741)+chestDepth+swingDepth+.42*shortClub-.019*strikeSet,
-  (isPutt?1.301:1.429)+chestY-.77*shortClub+.021*strikeSet,chestZ);
+  (isPutt?-.583:-.741)+chestDepth+swingDepth+.42*shortClub-.019*strikeSet+(swingFit?.stanceStep??0),
+  (isPutt?1.301:1.429)+chestY-.77*shortClub+.021*strikeSet+(swingFit?.bodyLift??0),chestZ);
  const torsoUp=unit(sub(chest,hip)),hipFront=unit(cross(up,hipLine),xAxis);
  // Pelvis pitch and side bend counter the shoulder tilt. Lead-leg
  // extension lets the belt rise just before the rib cage unwinds.
@@ -814,7 +889,6 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
  const headSide=unit(cross(gaze,up),f);
  const headUp=unit(cross(headSide,gaze),up);
  const spine=guideOnly?null:spineFrames(hip,chest,hipLine,torsoSide,torsoUp,pelvisUp,lumbar);
- const stance=isPutt?.206:.266, footGround=mirror?mirror.ground(groundHeight):groundHeight;
  const arms=[],legs=[];
  const carry=isPutt||studio?0:smooth(.12,.44,t)*(1-smooth(.53,.70,t));
  const crossOver=isPutt||studio?0:smooth(.686,.86,t);
@@ -866,25 +940,14 @@ function authoredPose({robot,aim,swingProgress=0,swingClub='full',swingAnimation
    const swingName=Object.hasOwn(shapedTracks,swingAnimation)?swingAnimation:'full';
    const span=unit(sub(wrist,sb),torsoUp);
    const local=[dot(span,xAxis),span[1],dot(span,f)];
-   const swivel=isPutt||studio?null:armSwivelTrack(swingName,selectedClub,shaftLength)[sign===1?0:1];
+   const swivel=isPutt||studio?null:armSwivelTrack(swingName,selectedClub,nominalLength)[sign===1?0:1];
    const bend=swivel?vec(swivel(t,local)):downHint;
    const elbow=joint(sb,wrist,bend,upperArm,forearm);
    const vLoc=d=>[dot(d,xAxis),d[1],dot(d,f)];
    const shell=swivel?.skinAt(t,unit(vLoc(sub(elbow,sb))),unit(vLoc(sub(wrist,elbow))));
    const skinRoll=shell?{upper:vec(shell.upper),fore:vec(shell.fore),roll:shell.roll}:null;
    arms.push({shoulder:sb,elbow,hand,wrist,palm,glove,skinRoll});
-   const toe=at(studio?-.688:-.674,0,(studio?.134:stance)*sign);
-   toe[1]=footGround(toe[0],toe[2])+.055;
-   // Hips drive against the lead leg first. The trail toe stays
-   // anchored; the heel rolls up and around it at constant foot length.
-   // Preserve separate heel and toe ground heights on sloping terrain.
-   const stanceFlare=studio?0:sign*(isPutt?.065:sign===1?.193:.094);
-   const roll=stanceFlare+(sign===1||isPutt||studio?0:.620*bodyScale*smooth(.627,.934,t));
-   const rise=sign===1||isPutt||studio?0:bodyScale*(.824*smooth(.601,.88,t)-.076*smooth(.92,1,t));
-   const footSpan=.229*Math.cos(rise);
-   const heel=add(toe,vec([-footSpan*Math.cos(roll),0,-footSpan*Math.sin(roll)]));
-   heel[1]=footGround(heel[0],heel[2])+.062+.229*Math.sin(rise);
-   const ankle=add(lerp(toe,heel,.61),mul(up,.076));
+   const {toe,heel,ankle}=supports[sign===1?0:1];
    const socket=add(hip,mul(hipLine,sign*.119));
    const kneeTurn=isPutt||studio?0:(sign===1?.21:.50)*smooth(.58,.88,t);
    const knee=joint(socket,ankle,add(mul(xAxis,1),mul(f,sign*.31+kneeTurn)),.413,.414);
