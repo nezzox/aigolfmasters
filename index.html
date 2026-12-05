@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-54">
+  <meta name="agm-build" content="true-courses-55">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-54">
+  <link rel="stylesheet" href="./style.css?v=true-courses-55">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./game-entry.mjs?v=true-courses-54"></script>
+  <script type="module" src="./game-entry.mjs?v=true-courses-55"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -74,14 +74,13 @@
     <div id="fatal" class="fatal" role="alert" hidden></div>
     <aside id="shot-planner" class="planner" aria-labelledby="planner-title" hidden>
       <div class="planner-scroll" id="planner-scroll">
-      <header><div><p id="hole-sketch" class="eyebrow">HOLE 01 / SHOT SYSTEM</p><h2 id="planner-title">Plan your shot</h2></div><div class="plan-instrument"><span id="map-mode">Course grid</span><div class="compass" aria-hidden="true"><span id="map-north">N<br>↑</span></div></div>
+        <header><h2 id="planner-title">Plan your shot</h2>
         <div id="green-tools" class="green-tools" role="group" aria-label="Shot map zoom" hidden>
-          <span>MAP ZOOM</span><button id="zoom-out" type="button" aria-label="Zoom out on the shot map">−</button>
+          <button id="zoom-out" type="button" aria-label="Zoom out on the shot map">−</button>
           <output id="zoom-value" aria-live="polite">1×</output><button id="zoom-in" type="button" aria-label="Zoom in on the shot map">+</button>
           <button id="zoom-fit" type="button" aria-label="Reset the shot map to its fitted view">Fit</button>
         </div>
-      </header>
-        <div id="map-weather" class="map-weather" aria-label="Wind and ground conditions"></div>
+        </header>
         <div id="green-grade-key" class="green-grade-key" hidden>
           <span>Light = lower</span><i aria-hidden="true"></i><span>Dark = higher</span>
         </div>
@@ -95,9 +94,8 @@
             <span aria-hidden="true"><b>WIND</b><span id="map-wind-speed"></span></span>
           </div>
         </div>
-        <div class="legend"><span><i class="legend-ball"></i>Ball</span><span><i class="legend-carry"></i><span id="aim-legend">Aim point</span></span><span id="dispersion-legend" class="dispersion-legend" data-active="false"><i class="legend-dispersion"></i><span id="dispersion-legend-label">Landing limit</span></span><span id="rollout-legend" hidden><i class="legend-rollout"></i>Bounce &amp; roll</span><span id="rest-legend"><i class="legend-stop"></i><span id="rest-legend-label">Predicted stop</span></span></div>
-        <div id="map-player-balls" class="map-player-balls" aria-label="Other players’ balls" hidden></div>
-        <div id="aim-hint" class="aim-hint"></div>
+        <p id="map-shot-description" hidden></p>
+        <p id="map-player-balls" hidden></p>
         <div class="plan-controls">
           <label class="club-label" for="club"><span>CLUB</span><select id="club"></select></label>
           <p id="club-lie-note" class="club-lie-note" hidden></p>
@@ -110,7 +108,7 @@
         </div>
         <output id="shot-forecast" class="shot-forecast" hidden></output>
       </div>
-        <div class="shot-footer"><div><strong id="yards">—</strong><small id="lie">Ball position</small></div><button id="swing" class="primary" type="button">Lock in shot <span>↗</span></button></div>
+        <div class="shot-footer"><div><small id="lie">Ball position</small></div><button id="swing" class="primary" type="button">Lock in shot <span>↗</span></button></div>
     </aside>
   </main>
 

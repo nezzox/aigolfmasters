@@ -39,7 +39,6 @@ h1 em{font-size:.5em;display:inline-block;font-weight:400;letter-spacing:-.035em
 .glass{background:#122920b5;color:var(--cream);border-color:#e4ead479}
 .small{padding:4px 8px;font-size:.68rem}
 .weather-bar{padding:6px 8px;border:1px solid #c1ceb84d;border-radius:7px;width:fit-content;background:#0f231bb9;color:#f1f3df;font-size:.68rem;gap:5px 8px}
-.map-weather,.aim-hint{font-size:.7rem;line-height:1.28;color:#324b40}.map-weather{font-weight:700;min-height:.9rem}.aim-hint{margin-top:-2px}
 .weather-bar button{color:#e6edba}
 #weather-text{white-space:nowrap}
 .terrain-credit{color:#e1eade;font-size:.57rem;letter-spacing:.085em;text-shadow:0 2px 6px #101e17b5}
@@ -52,43 +51,23 @@ h1 em{font-size:.5em;display:inline-block;font-weight:400;letter-spacing:-.035em
  color:var(--panel-ink);background:radial-gradient(ellipse at 93% 0%,#1d3d4d,#101e2c 46%,#0d1622 100%);
  box-shadow:0 12px 40px #071421b5,inset 0 2px #84d9e78f;
 }
-.planner-scroll{flex:1 1 auto;min-height:0;min-width:0;position:relative;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;scrollbar-color:#466779 #101d2a}
+.planner-scroll{scrollbar-gutter:stable;flex:1 1 auto;min-height:0;min-width:0;position:relative;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;scrollbar-color:#466779 #101d2a}
 .planner-scroll > :not(.paper-map){flex:none}
 .planner>.shot-footer{flex:none}
 .planner header{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.planner .eyebrow{font:650 .7625rem ui-monospace,monospace;letter-spacing:.14em;color:var(--panel-cyan);margin:0 0 4px}
-.planner h2{font:650 clamp(1.725rem,3vw,2.5625rem)/1.04 var(--font);letter-spacing:-.043em}
-.plan-instrument{display:flex;align-items:center;gap:7px;min-width:0}
-#map-mode{color:#c3edf2;background:#112635;border:1px solid #7bbecd54;border-radius:4px;padding:4px 5px;
- font:600 .56rem ui-monospace,monospace;text-transform:uppercase;white-space:nowrap;letter-spacing:.05em}
-.compass{font:650 .66rem/.86 ui-monospace,monospace;text-align:center;border:1px solid #7bbecd67;color:var(--panel-cyan);border-radius:50%;width:29px;height:29px;display:grid;place-items:center}
 .paper-map{position:relative;margin-top:8px;min-height:0;border:1px solid #78afc26e;border-radius:5px;overflow:hidden;background:#0b1722}
 #map{display:block;width:100%;height:clamp(150px,47.5vh,437.5px);cursor:crosshair;touch-action:none}
 #map[data-panning="true"]{cursor:grabbing}
 .planner :focus-visible{outline:2px solid #a9ebfa;outline-offset:2px}
 .planner #map:focus-visible{outline-offset:-3px}
-.map-weather,.aim-hint{font-size:.70rem;line-height:1.28;color:var(--panel-muted)}
-.map-weather{font-weight:620;min-height:.91rem;margin-top:4px}
 .map-wind{position:absolute;inset:8px auto auto 8px;z-index:1;pointer-events:none;display:flex;align-items:center;gap:5px;padding:3px 6px 3px 4px;border:1px solid #86d6eb9c;border-radius:4px;background:#102536f5;color:#e6f8ff;box-shadow:0 2px 6px #050d13a1;font:650 .65rem/1.05 ui-monospace,monospace;white-space:nowrap}
 .map-wind[data-corner="tr"]{inset:8px 8px auto auto}
 .map-wind[data-corner="br"]{inset:auto 8px 8px auto}
 .map-wind svg{display:block;flex:none;color:#90ecf0;transform-origin:50% 50%}
 .map-wind[data-calm="true"] svg path{display:none}
 .map-wind b{display:block;letter-spacing:.13em;font-size:.55rem;margin-bottom:2px;color:#90ecf0}
-.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 14px;padding:6px 0;font-size:.65rem;color:var(--panel-muted)}
-.map-player-balls{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 8px;padding:0 0 5px;color:#d9d4ff;font-size:.63rem;line-height:1.25}
-.map-player-balls span{max-width:100%;display:flex;align-items:center;gap:3px;overflow-wrap:anywhere}
-.map-player-balls b{display:grid;place-items:center;flex:none;width:1.4em;height:1.4em;border-radius:50%;background:#715dd2;color:#fff}
 .green-grade-key{display:flex;align-items:center;justify-content:center;gap:7px;padding:4px 0 0;font-size:.65rem;font-weight:650;color:#bfd6dc}
 .green-grade-key i{width:clamp(38px,9vw,84px);height:8px;display:inline-block;border:1px solid #8cc9c0;border-radius:4px;background:var(--green-ramp)}
-.legend i{display:inline-block;margin-right:4px;width:7px;height:7px;border-radius:50%;vertical-align:0}
-.legend-ball{background:#edfaff;box-shadow:0 0 0 1px #8be8ec}
-.legend-carry{background:var(--panel-gold)}
-.legend-rollout{background:#56e3cd55;border:1px solid #68efdaaa}
-.legend-stop{background:#89e2fa;border:1px solid #89e2fa}
-.legend-dispersion{border:1px dashed #a1ecfb;background:#74d4ec28}
-.dispersion-legend{white-space:nowrap}
-.dispersion-legend[data-active="false"]{visibility:hidden}
 .plan-controls{margin-top:5px;padding:6px 7px;display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;border:1px solid var(--panel-line);background:#0b152266;border-radius:5px}
 .club-label{grid-column:span 2;display:flex;align-items:center;justify-content:space-between;gap:6px}
 .club-label span,.range-label>span{font:650 .65rem ui-monospace,monospace;letter-spacing:.07em;color:#d1e4ee}
@@ -100,9 +79,8 @@ h1 em{font-size:.5em;display:inline-block;font-weight:400;letter-spacing:-.035em
 .range-label input{display:block;width:100%;margin:2px 0;accent-color:var(--panel-cyan)}
 .shot-footer{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:7px;padding-top:8px}
 .shot-footer>div{min-width:0}
-.shot-footer strong{color:#ecf8ff;font:650 .92rem/1.2 ui-monospace,monospace}
 .shot-footer small{font-size:.69rem;line-height:1.28;color:var(--panel-muted);margin-top:2px}
-.shot-footer :is(strong,small){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;block-size:2lh;overflow:hidden;overflow-wrap:anywhere}
+.shot-footer small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .planner #swing{background:var(--panel-gold);border-color:#ffe7b0;color:#282119;box-shadow:0 0 14px #f4c77024}
 .planner #swing:hover:not(:disabled){background:#ffe5a7}
 .primary{border:1px solid #314431;border-radius:5px;background:var(--lime);color:#182a1f;padding:8px 12px;font-weight:800;white-space:nowrap}.primary span{margin-left:8px}.primary:hover:not(:disabled){background:#eaff89}
@@ -145,7 +123,6 @@ dialog::backdrop{background:#10241c9e;backdrop-filter:blur(4px)}
  [data-state="plan"] .scene-bottom strong{font:600 .64rem var(--font)}
  [data-state="plan"] .terrain-source,[data-state="plan"] .terrain-separator,[data-state="plan"] #terrain-source{display:none}
  .planner{left:var(--left);width:auto;right:var(--left);padding:9px 11px;--planner-ceiling:calc(100% - 165px)}
- .planner h2{font-size:2.0125rem}.planner .eyebrow{font-size:.6875rem}
  #map{height:clamp(122.5px,33.75vh,325px)}.paper-map{margin-top:5px}
  .build-grid{grid-template-columns:1fr 1fr;gap:12px}.portrait{grid-row:span 2;min-height:158px}.skills{grid-column:2}.build-wrap{padding:15px}
 }
@@ -158,13 +135,12 @@ dialog::backdrop{background:#10241c9e;backdrop-filter:blur(4px)}
 }
 @media(max-width:700px) and (max-height:570px){
  [data-state="plan"] .scene-hud{top:96px}.view-actions,.weather-bar{display:inline-flex}
- .planner{--planner-ceiling:calc(100% - 159px)}.planner .compass,.planner .eyebrow{display:none}
+ .planner{--planner-ceiling:calc(100% - 159px)}
  #map{height:clamp(110px,30vh,175px)}
 }
 
 
 .green-tools{display:flex;align-items:center;justify-content:center;gap:6px;padding:4px 0 3px;font-size:.67rem;color:#b5cbd6}
-.green-tools>span{font-size:.58rem;letter-spacing:.08em;font-weight:800;margin-right:2px}
  .green-tools button{border:1px solid #608da49c;border-radius:4px;background:#1a2e3e;color:#dbf2ff;height:27px;min-width:28px;padding:0 6px}
 .green-tools output{min-width:29px;text-align:center;font-variant-numeric:tabular-nums}
 .putt-tools{grid-column:span 2}
@@ -245,7 +221,6 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .round-setup strong{font-size:.64rem}.round-setup small{color:#acbdad;font-size:.52rem;margin-top:3px}
 .round-setup label{display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:.69rem}
 .round-setup select{padding:4px 6px;background:#253e31;color:#f0f3db;border:1px solid #8a9b79;border-radius:4px}
-#map-north{display:inline-block}
 .scorecard{border-block:1px solid #b6c09f;margin:-2px 0 15px;padding:7px 0}
 .scorecard summary{font-weight:750;font-size:.82rem;cursor:pointer}
 .scorecard-scroll{max-height:min(290px,38vh);overflow:auto;margin-top:5px}
@@ -489,18 +464,10 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .game-shell:has(#mp-hud:not([hidden])) .planner{--planner-ceiling:calc(100% - var(--planner-top) - var(--bottom) - 8px)}
 .planner .paper-map{flex:1 1 0;min-height:124px}
 .planner #map{position:absolute;inset:0;height:100%}
-.planner h2{font-size:clamp(1.65rem,2.52em,2.5625rem)}
-.planner .eyebrow{font-size:.7625em}
-.planner .map-weather,.planner .aim-hint{font-size:.875em}
-.planner #map-mode{font-size:.70em}
-.planner .compass{width:2.25em;height:2.25em;font-size:.925em}
 .planner .map-wind{font-size:.8125em}
 .planner .map-wind b{font-size:.84em}
 .planner .map-wind svg{width:2.38em;height:2.38em}
-.planner .legend,.planner .green-grade-key{font-size:.8125em}
-.planner .map-player-balls{font-size:.7875em}
 .planner .green-tools{font-size:.8375em}
-.planner .green-tools>span{font-size:.866em}
 .planner .green-tools button{height:max(28px,2.54em);min-width:max(30px,2.61em)}
 .planner .club-label span,.planner .range-label>span{font-size:.8125em}
 .planner .range-label output{font-size:1.05em}
@@ -508,52 +475,49 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .planner .club-label select{font-size:1.025em;padding:.3em .43em;min-width:0;width:70%}
 .planner .range-label input{min-height:1.44em}
 .planner .putt-tools small{font-size:.825em}
-.planner .shot-forecast{font-size:.9125em;min-height:calc(1lh + 10px)}
-.planner .shot-forecast[hidden]{display:block!important;visibility:hidden}
+.planner .shot-forecast{font-size:.9125em;block-size:calc(1lh + 10px)}
+.planner :is(.shot-forecast,.club-lie-note){min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.planner .club-lie-note{block-size:1lh}
+.planner :is(.shot-forecast,.club-lie-note)[hidden]{display:block!important;visibility:hidden}
 .planner .shot-footer{background:#101d2a;padding:.5em 0 0;margin-top:3px;border-top:1px solid var(--panel-line)}
-.planner .shot-footer strong{font-size:1.15em}
 .planner .shot-footer small{font-size:.8625em}
 .planner #swing{font-size:1.17em;min-height:38px;padding:.54em .8em}
 @media(max-width:700px){
  /* Keep enough width for the controls on the narrowest screens. */
  .planner{left:auto;width:min(calc(100% - 2*var(--left)),max(280px,calc((100% - 2*var(--left)) * var(--planner-scale))));padding:.62em .72em}
- .planner h2{font-size:1.95em}
  .course-info:has(#mp-hud:not([hidden])) .facts dt{font-size:.58rem}
  .course-info:has(#mp-hud:not([hidden])) .facts dd{font-size:1.12rem}
 }
-/* Keep the zoom and club controls compact so the canvas gets the space they save. */
-.planner .eyebrow,.planner .plan-instrument{display:none}
-.planner header{min-height:32px;gap:4px}
-.planner h2{font-size:clamp(1rem,6.1cqw,1.58rem)}
-.planner .green-tools{flex:none;gap:3px;padding:0}
-.planner .green-tools>span{display:none}
+/* Keep title and controls on fixed rows while aim and forecast update. */
+.planner header{min-height:23px;gap:4px}
+.planner h2{font:700 .83em/1.2 var(--font);letter-spacing:.015em}
+.planner .green-grade-key{font-size:.8125em}
+.planner .green-tools{display:none;flex:none;gap:3px;padding:0}
 .planner .green-tools output{min-width:26px}
-.planner .legend{padding-block:3px;column-gap:8px}
+@media(pointer:coarse){
+ .planner .green-tools:not([hidden]){display:flex}
+}
 .planner .plan-controls{padding:4px 6px;gap:4px 10px}
 .planner .plan-controls:has(#putt-tools:not([hidden])) :is(.club-label,.putt-tools){grid-column:auto;min-width:0}
+.planner .plan-controls:has(#putt-tools:not([hidden])) .club-lie-note{display:none!important}
 .planner .plan-controls:has(#putt-tools:not([hidden])) .club-label{display:grid;grid-template-columns:1fr;gap:0}
 .planner .plan-controls:has(#putt-tools:not([hidden])) select{width:100%;max-width:none;padding:.16em .18em}
-.planner .shot-footer small{-webkit-line-clamp:1;block-size:1lh}
+.planner .plan-controls:has(.club-label[hidden]) .putt-tools{grid-column:1/-1}
 .planner .paper-map{margin-top:5px;min-height:102px}
 @container shot-planner (max-height:560px){
- .planner header{min-height:29px}
  .planner .green-tools button{height:28px;min-width:29px}
- .planner .map-weather,.planner .aim-hint,.planner .putt-tools small{display:none}
- .planner .green-grade-key,.planner .legend{padding-block:2px}
- .planner .map-player-balls{font-size:.76em;gap:2px 6px;padding-bottom:2px}
+ .planner .putt-tools small{display:none}
  .planner .plan-controls{margin-top:2px}
  .planner .range-label input{margin-block:0}
- .planner .shot-forecast{margin-top:2px;padding:3px 5px;min-height:calc(1lh + 6px)}
- .planner .shot-footer strong{-webkit-line-clamp:1;block-size:1lh}
+ .planner .shot-forecast{margin-top:2px;padding:3px 5px;block-size:calc(1lh + 6px)}
  .planner #swing{font-size:1.04em;min-height:36px}
  .planner .paper-map{min-height:86px}
 }
 @container shot-planner (max-height:335px){
+ .planner .green-grade-key{display:none}
  .planner .paper-map{min-height:82px;margin-top:2px}
  .planner .shot-footer{padding-top:2px;margin-top:1px}
- .planner .shot-forecast{margin-top:1px;padding-block:2px;min-height:calc(1lh + 4px)}
- .planner .green-grade-key,.planner .map-player-balls{display:none}
- .planner .legend{font-size:.76em;line-height:1.15;gap:2px 6px}
+ .planner .shot-forecast{margin-top:1px;padding-block:2px;block-size:calc(1lh + 4px)}
  .planner .map-wind{inset:4px auto auto 4px;padding:2px 4px}
  .planner .map-wind[data-corner="tr"]{inset:4px 4px auto auto}
  .planner .map-wind[data-corner="br"]{inset:auto 4px 4px auto}
