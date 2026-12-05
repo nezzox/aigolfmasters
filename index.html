@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-50">
+  <meta name="agm-build" content="true-courses-51">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-50">
+  <link rel="stylesheet" href="./style.css?v=true-courses-51">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./game-entry.mjs?v=true-courses-50"></script>
+  <script type="module" src="./game-entry.mjs?v=true-courses-51"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -30,9 +30,13 @@
       <button id="open-menu" class="glass small" type="button" aria-haspopup="dialog" aria-controls="main-menu">Menu</button>
     </header>
     <div class="course-head" aria-labelledby="course-title">
-      <div>
+      <div class="course-identity">
         <p class="eyebrow"><span class="live-dot"></span> <span id="scene-round-status">SOLO ROUND · SCOTLAND</span></p>
         <h1 id="course-title">Old Course <em>St Andrews</em></h1>
+        <button id="hole-goal-reminder" class="hole-goal-reminder" type="button" aria-haspopup="dialog" hidden>
+          <span id="hole-goal-status">Hole bonus</span>
+          <strong id="hole-goal-name"></strong>
+        </button>
       </div>
       <div class="course-info">
       <dl class="facts">
@@ -45,7 +49,7 @@
       <section id="mp-hud" class="mp-hud" aria-label="Multiplayer status" hidden>
         <span id="mp-turn-status" role="status">Planning</span><time id="mp-clock" aria-label="Time left to plan" hidden></time>
         <table class="mp-leaderboard" aria-label="Multiplayer leaderboard">
-          <thead><tr><th scope="col">Last shot</th><th scope="col">Player</th><th scope="col">Status</th><th scope="col">Strokes</th><th scope="col" aria-label="Round score">±</th></tr></thead>
+          <thead><tr><th scope="col">Last shot</th><th scope="col">Player</th><th scope="col">Status</th><th scope="col" aria-label="Strokes"><span class="mp-strokes-full">Strokes</span><span class="mp-strokes-short" aria-hidden="true">Str.</span></th><th scope="col" aria-label="Round score">±</th></tr></thead>
           <tbody id="mp-roster"></tbody>
         </table>
       </section>
@@ -67,8 +71,8 @@
     <output id="update-status" class="update-status" aria-live="polite"></output>
     <div id="fatal" class="fatal" role="alert" hidden></div>
     <aside id="shot-planner" class="planner" aria-labelledby="planner-title" hidden>
+      <div class="planner-scroll" id="planner-scroll">
       <header><div><p id="hole-sketch" class="eyebrow">HOLE 01 / SHOT SYSTEM</p><h2 id="planner-title">Plan your shot</h2></div><div class="plan-instrument"><span id="map-mode">Course grid</span><div class="compass" aria-hidden="true"><span id="map-north">N<br>↑</span></div></div></header>
-        <button id="hole-goal-reminder" class="hole-goal-reminder" type="button" aria-haspopup="dialog" hidden></button>
         <div id="map-weather" class="map-weather" aria-label="Wind and ground conditions"></div>
         <div id="green-grade-key" class="green-grade-key" hidden>
           <span>Light = lower</span><i aria-hidden="true"></i><span>Dark = higher</span>
@@ -102,6 +106,7 @@
           </div>
         </div>
         <output id="shot-forecast" class="shot-forecast" hidden></output>
+      </div>
         <div class="shot-footer"><div><strong id="yards">—</strong><small id="lie">Ball position</small></div><button id="swing" class="primary" type="button">Lock in shot <span>↗</span></button></div>
     </aside>
   </main>

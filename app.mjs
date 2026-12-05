@@ -264,7 +264,7 @@ function equipClub(id){
  $('shop-status').textContent=cost?'Bought and equipped '+c.label+'.':'Equipped '+c.label+'.';
  renderShop();
 }
-const zoomLevels=[.5,.75,1,1.5,2.25,3.4,5.1,7.6],fitZoom=2;
+const zoomLevels=[.5,.75,1,1.5,2.25,3.4,5.1,7.6,11.4,17.1],fitZoom=2,standardZoomLimit=7;
 let zoomIndex=fitZoom,zoomCentre=null,lastWheel=0,mapPan=null,panPaint=0;
 let muted=Boolean(read('mute',false));
 const audio=createGolfAudio();
@@ -345,10 +345,12 @@ const spin=()=>club().loft?Number(ui.spin.value):0;
 const pace=()=>club().loft?1:Number(ui.pace.value)/100;
 const minStroke=()=>club().loft?.38:.018;
 const greenMap=()=>surface(...from)==='green'||!club().loft&&distance(from,pin)<35;
+const zoomLimit=()=>club().kind==='wedge'||club().slot?.startsWith('wedge-')?zoomLevels.length-1:standardZoomLimit;
 let viewportGreen=null;
 const newLieRules=()=>!inMatch()||!mp.legacy;
 function changeZoom(index,anchor=null,reset=false){
- index=cl(index,0,zoomLevels.length-1);
+ // Club changes retain a close-up; only new zoom-in requests are restricted.
+ index=cl(index,0,Math.max(zoomIndex,zoomLimit()));
  if(phase!=='plan'||index===zoomIndex&&!reset)return;
  if(reset){zoomCentre=null;viewportGreen=greenMap();}
  else{
@@ -453,7 +455,7 @@ function rangeUpdate(){
  const showZoom=isPlan;
  ui['green-tools'].hidden=!showZoom;
  ui['zoom-out'].disabled=zoomIndex===0;ui['zoom-fit'].disabled=zoomIndex===fitZoom&&!zoomCentre;
- ui['zoom-in'].disabled=zoomIndex===zoomLevels.length-1;
+ ui['zoom-in'].disabled=zoomIndex>=zoomLimit();
  ui['zoom-value'].value=zoomLevels[zoomIndex]+'×';
  ui['aim-legend'].textContent=canSpin?'Aim point':'Putt aim';
  ui['rest-legend'].hidden=!snapshot?.preview&&!dispersion;
@@ -595,6 +597,7 @@ function syncPlanner(paint=true){
 }
 function enter(p,t=performance.now(),paint=true){
  const fromPhase=phase;
+ if(p==='plan'&&fromPhase!=='plan')$('planner-scroll').scrollTop=0;
  phase=p;phaseTime=t;
  document.body.dataset.state=p;
  if(p==='fly'||p==='setup')clearShotToast();
@@ -801,12 +804,16 @@ function displayMPLobbyPlayers(state){
  });
  replaceMPList($('mp-players'),rows);
 }
-// Keep the planning controls clear of the leaderboard for any lobby size.
-const matchHUD=$('mp-hud');
-new ResizeObserver(()=>{
- const bottom=matchHUD.getBoundingClientRect().bottom;
- matchHUD.closest('.game-shell').style.setProperty('--mp-leaderboard-bottom',bottom+'px');
-}).observe(matchHUD);
+// The right scoreboard and the left challenge card can wrap independently.
+const matchHUD=$('mp-hud'),courseIdentity=$('course-title').parentElement;
+const matchShell=matchHUD.closest('.game-shell');
+const measureMatchHUD=new ResizeObserver(()=>{
+ matchShell.style.setProperty('--mp-left-stack',Math.ceil(courseIdentity.getBoundingClientRect().height+6)+'px');
+ const bottom=Math.max(matchHUD.getBoundingClientRect().bottom,courseIdentity.getBoundingClientRect().bottom);
+ matchShell.style.setProperty('--mp-leaderboard-bottom',Math.ceil(bottom)+'px');
+});
+measureMatchHUD.observe(matchHUD);
+measureMatchHUD.observe(courseIdentity);
 function drawMultiplayer(){
  const selectedCourse=mpState?getCourse(multiplayerCourseId()):COURSE_CATALOG.find(c=>c.id===selectedMultiplayerCourse());
  const details=selectedCourse??getCourse(OLD_COURSE_ID);
@@ -854,14 +861,19 @@ function refreshHoleGoal(){
  if(!shown)return;
  const earned=hasEarnedHoleGoal();
  holeGoalReminder.dataset.earned=String(earned);
- holeGoalReminder.textContent=(earned?'Bonus earned':'Hole bonus')+' · '+money(HOLE_GOAL_REWARD)+' · '+mpHoleGoal.title;
+ $('hole-goal-status').textContent=(earned?'✓ Completed':'Not completed')+' · '+money(HOLE_GOAL_REWARD);
+ $('hole-goal-name').textContent=mpHoleGoal.title;
+ holeGoalReminder.title=mpHoleGoal.detail;
+ holeGoalReminder.setAttribute('aria-description',mpHoleGoal.detail);
+
 }
 function showHoleGoal(){
- if(!inMatch()||!mpHoleGoal||phase!=='plan'||mpSelf.submitted||mpSelf.done||holeGoalDialog.open)return;
+ if(!inMatch()||!mpHoleGoal||mpState.phase!=='planning'||!['plan','waiting'].includes(phase)||holeGoalDialog.open)return;
  $('hole-goal-kicker').textContent='HOLE '+numberLabel()+' / BONUS CHALLENGE';
  $('hole-goal-title').textContent=mpHoleGoal.title;
  $('hole-goal-detail').textContent=mpHoleGoal.detail;
  $('hole-goal-reward').textContent=hasEarnedHoleGoal()?money(HOLE_GOAL_REWARD)+' earned':'Earn '+money(HOLE_GOAL_REWARD)+' · No entry fee';
+ holeGoalDialog.querySelector('[type=submit]').textContent=phase==='plan'?'Plan your shot':'Back to the match';
  holeGoalDialog.showModal();
  syncPlanner();
 }
@@ -991,6 +1003,7 @@ function syncMultiplayer(state,id){
  // Apply the points as soon as the authenticated server publishes the
  // shot, even when this golfer already acknowledged the replay.
  if(state.phase==='replay'){
+  if(holeGoalDialog.open)holeGoalDialog.close();
   const awards=recordMultiplayerShotRewards(prizeStorage(),savePrefix,progressSave?.prizeEpoch,state,id,{hole:{...currentHole,pin},clubById,lieAt:surface,goal:mpHoleGoal});
   mpStrokeRewards={turn:state.turn,awards};
  }
