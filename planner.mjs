@@ -118,7 +118,7 @@ export function planner(canvas){
  const screen=e=>{
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
- function draw({from,target,max,curve,shot,ring,actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,otherBalls=[]}){
+ function draw({from,target,max,curve,shot,ring,rollout,finish,actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,otherBalls=[]}){
    const w=canvas.width,h=canvas.height,old=currentHole.courseId===OLD_COURSE_ID,dyke=old&&currentHole.number===2,burn=old&&currentHole.number===1;
    const [x0,x1,z0,z1]=bounds;
    const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||greenProjection;
@@ -217,12 +217,23 @@ export function planner(canvas){
    if(enabled&&hasAim){
      const landing=tx(target);
      const drawRing=ring?.radius>0;
+     if(!putting&&rollout?.length>=3){
+      ctx.save();
+      const start=tx(ring.center),end=tx(finish);
+      const ink=ctx.createLinearGradient(...start,...(Math.hypot(end[0]-start[0],end[1]-start[1])>.1?end:[end[0],end[1]-1]));
+      ink.addColorStop(0,'#36c1c71a');ink.addColorStop(1,'#43e4d44d');
+      ctx.beginPath();
+      for(const [i,p] of rollout.entries())i?ctx.lineTo(...tx(p)):ctx.moveTo(...tx(p));
+      ctx.closePath();ctx.fillStyle=ink;ctx.fill();
+      ctx.strokeStyle='#68efdaaa';ctx.lineWidth=1.2;ctx.stroke();
+      ctx.restore();
+     }
      if(drawRing){
       ctx.beginPath();ctx.arc(...tx(ring.center),ring.radius*scale,0,Math.PI*2);
       ctx.fillStyle='#74d4ec28';ctx.fill();
      }
      if(shot&&!putting){
-       const touchdown=shotPhysicalPoint(shot,true);
+       const touchdown=ring?.center??shotPhysicalPoint(shot,true);
        ctx.strokeStyle=instrument.trace;ctx.lineWidth=1.45;ctx.setLineDash([4,3]);ctx.beginPath();
        ctx.moveTo(...tx(from));
        const landingFrame=shot.frames.findIndex(f=>f.phase==='contact');
@@ -230,7 +241,6 @@ export function planner(canvas){
        for(let i=3;i<stop;i+=3){const f=shot.frames[i];ctx.lineTo(...tx([f.x,f.z]));}
        ctx.lineTo(...tx(touchdown));ctx.stroke();
        ctx.beginPath();ctx.moveTo(...tx(touchdown));ctx.lineTo(...tx(shotPhysicalPoint(shot,false)));ctx.stroke();ctx.setLineDash([]);
-       dot(touchdown,3.8,instrument.trace,shot.result==='water'||shot.result==='out'?'#d99252':instrument.board);
      }
      const reach=Math.hypot(target[0]-from[0],target[1]-from[1]);
      ctx.beginPath();ctx.moveTo(...tx(from));
@@ -262,8 +272,10 @@ export function planner(canvas){
       ctx.strokeStyle='#a1ecfbea';ctx.lineWidth=1.5;ctx.setLineDash([5,3]);ctx.stroke();
       ctx.restore();
      }
-     const finish=ring?.center??shotPhysicalPoint(shot,false);
-     if(finish)dot(finish,3.3,instrument.board,instrument.trace);
+     const stop=finish??shotPhysicalPoint(shot,false);
+     if(stop)dot(stop,3.1,instrument.board,instrument.trace);
+     const touch=putting?null:ring?.center??shotPhysicalPoint(shot,true);
+     if(touch)dot(touch,4.8,instrument.trace,stop&&Math.hypot(...tx(touch).map((v,i)=>v-tx(stop)[i]))<3?null:instrument.board);
    }
    if(green){
      const m=cupMarkerPosition(...flag,w,h);

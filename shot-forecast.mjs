@@ -8,6 +8,31 @@ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 export function shotRingRadius(missDistances){
  return missDistances.length?Math.max(...missDistances):null;
 }
+// A convex outer envelope covers the entire piecewise-linear track of every
+// bounded strike outcome, not only the two endpoints of the nominal shot.
+export function rolloutEnvelope(points){
+ if(points.length<3)return [];
+ const sorted=points.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ function chain(reverse){
+  const edge=[];
+  for(let i=0;i<sorted.length;i++){
+   const p=sorted[reverse?sorted.length-1-i:i],q=edge.at(-1);
+   if(q&&q[0]===p[0]&&q[1]===p[1])continue;
+   while(edge.length>1&&cross(edge[edge.length-2],edge.at(-1),p)<=0)edge.pop();
+   edge.push(p);
+  }
+  return edge.slice(0,-1);
+ }
+ const hull=[...chain(false),...chain(true)];
+ return hull.length>=3?hull:[];
+}
+function collectRollout(points,shot,touchdown,finish){
+ const first=shot.frames.findIndex(f=>f.phase==='contact');
+ points.push(touchdown,finish);
+ if(first<0)return;
+ for(let i=first;i<shot.frames.length;i++)points.push([shot.frames[i].x,shot.frames[i].z]);
+}
 const yieldToPage=()=>new Promise(resolve=>setTimeout(resolve,0));
 const abort=()=>new DOMException('The planned shot is no longer current.','AbortError');
 // Keep a Wilson band for partial samples; full tables are exact for the locked inputs.
@@ -43,17 +68,20 @@ export async function forecastShot(spec,{hole=currentHole.number,signal,samples=
  const kind=air?'landing':distance(cup,inputs.target)<=.30?'cup':'leave';
  const tolerance=kind==='landing'?Math.max(2,reach*.05):kind==='leave'?Math.max(.10,reach*.07):null;
  const nominal=simulate({...inputs,seed:0});
- // The blue marker and boundary describe physical rest, not first bounce
- // or the next lie after penalty relief. The carry odds remain separate.
- const center=shotPhysicalPoint(nominal,false);
- const misses=[0];
+ // The two physical points answer different questions. Separate the first
+ // touchdown from the ending position after all bounces and roll.
+ const center=shotPhysicalPoint(nominal,air),finishCenter=shotPhysicalPoint(nominal,false);
+ const misses=[0],finishMisses=[0],rolloutPoints=[];
+ if(air)collectRollout(rolloutPoints,nominal,center,finishCenter);
  let hits=0,holed=0,sliceStart=performance.now();
  for(let i=0;i<count;i++){
   const result=simulate({...inputs,outcomeIndex:i});
   const dropped=result.result==='holed',legal=result.result==='stopped'||dropped;
   if(dropped)holed++;
   const point=shotPhysicalPoint(result,air);
-  misses.push(distance(shotPhysicalPoint(result,false),center));
+  const finish=shotPhysicalPoint(result,false);
+  misses.push(distance(point,center));finishMisses.push(distance(finish,finishCenter));
+  if(air)collectRollout(rolloutPoints,result,point,finish);
   if(kind==='cup'?dropped:legal&&distance(point,inputs.target)<=tolerance)hits++;
   if(i+1<count&&performance.now()-sliceStart>=budgetMs){
    await yieldToPage();check();sliceStart=performance.now();
@@ -63,6 +91,7 @@ export async function forecastShot(spec,{hole=currentHole.number,signal,samples=
  const exact=count===SHOT_OUTCOME_COUNT;
  const chance=Math.round(100*hits/count);
  const [low,high]=exact?[chance,chance]:interval(hits,count);
- return {ring:{center,radius:shotRingRadius(misses),exact},chance,low,high,tolerance,kind,hits,samples:count,
+ return {ring:{center,radius:shotRingRadius(misses),exact},finishRing:{center:finishCenter,radius:shotRingRadius(finishMisses),exact},
+   rollout:air&&exact?rolloutEnvelope(rolloutPoints):[],chance,low,high,tolerance,kind,hits,samples:count,
    cupChance:air?null:Math.round(100*holed/count)};
 }

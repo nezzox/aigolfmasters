@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {holeResult,roundTotal,scoreLabel,validCheckpoint,ROUND_OPTIONS} from '../round.mjs';
+import {holeRating,holeResult,roundTotal,scoreLabel,validCheckpoint,ROUND_OPTIONS} from '../round.mjs';
 
 test('two different holes keep independent scores and add to the round total',()=>{
  const burn=holeResult({number:1,name:'Burn',par:4},5);
@@ -48,4 +48,13 @@ test('scoring bonuses add to, rather than replace, placement rewards',()=>{
  const result=holeResult(h,4,125);
  assert.equal(result.landingRewards,125);
  assert.equal(result.reward,425);
+});
+
+test('hole ratings cover exceptional, under, even and over-par finishes',()=>{
+ assert.deepEqual([1,2,3,4,5,6,7,8,9].map(n=>holeRating(4,n)),
+  ['Hole in one','Eagle','Birdie','Par','Bogey','Double bogey','Triple bogey','Quadruple bogey','5 over par']);
+ assert.equal(holeRating(5,2),'Albatross');
+ assert.equal(holeRating(6,2),'Condor');
+ assert.equal(holeRating(7,2),'5 under par');
+ assert.equal(holeResult({number:9,name:'Practice',par:4},6).rating,'Double bogey');
 });
