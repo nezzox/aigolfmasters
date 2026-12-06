@@ -15,7 +15,7 @@ export function shotVideoCapture(source,changed=()=>{}){
   current=null;job.keep=keep;
   if(keep){
    if(pending)settled(pending,false);
-   clearLatest();pending=job;changed();
+   pending=job;
    // An encoder that never returns must not retain buffers or hide a later clip.
    job.timeout=setTimeout(()=>settled(job,false),5000);
   }
@@ -35,7 +35,7 @@ export function shotVideoCapture(source,changed=()=>{}){
     try{
      const ext=type.includes('mp4')?'mp4':'webm',url=URL.createObjectURL(new Blob(job.chunks,{type}));
      const name='ai-golf-'+job.info.course+'-hole-'+job.info.hole+'-shot-'+job.info.stroke+'.'+ext;
-     last={...job.info,url,name,ext};
+     clearLatest();last={...job.info,url,name,ext};
     }catch{/* Leave the export hidden if the browser cannot prepare a download. */}
    }
    changed();
@@ -87,10 +87,8 @@ export function shotVideoCapture(source,changed=()=>{}){
    }catch{close(job,false);}
   },
   finish(key){
-   if(current?.key===key){close(current,true);return;}
-   // A newer shot with no complete capture must not advertise an older video.
-   if(pending)settled(pending,false);
-   clearLatest();changed();
+   // Opponent playback and failed captures must not invalidate our last playable clip.
+   if(current?.key===key)close(current,true);
   },
   discardExcept(key){
    if(current&&current.key!==key)close(current,false);

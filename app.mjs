@@ -17,7 +17,7 @@ import {forecastShot} from './shot-forecast.mjs';
 import {robotStudio} from './robot-studio.mjs';
 import {planner,cupMarkerPosition,panMapCentre,zoomMapCentre} from './planner.mjs?v=mapzoom1';
 import {SWING_IMPACT,SWING_SIDE,CLUB_PICKUP_MS,swingAnimation,bagCameraFocus,bagFacing,defaultRobotColors} from './robot3d.mjs?v=bag2';
-import {createGolfAudio,robotMotionCues} from './audio.mjs';
+import {bindAudioResume,createGolfAudio,robotMotionCues} from './audio.mjs';
 import {ballRotationTrack,interpolatedBallRotation,STILL_BALL} from './ball3d.mjs';
 
 import {holeRating,holeResult,roundTotal,scoreLabel,ROUND_OPTIONS,validCheckpoint} from './round.mjs';
@@ -91,7 +91,12 @@ function updateReplayButtons(){
  const solo=$('solo-last-shot'),multi=$('mp-save-replay'),result=$('result-save-replay');
  const soloLink=solo?.querySelector('a');
  if(solo){solo.hidden=!active||inMatch();solo.querySelector('span').textContent=active?'Last shot · '+lastShotLabel(clip.meters):'';}
- if(multi)multi.hidden=!active||!inMatch();
+ if(multi){
+  const available=active&&inMatch();
+  multi.hidden=!inMatch();
+  multi.setAttribute('aria-disabled',String(!available));
+  multi.title=available?'Save replay':'Available after your next recorded shot';
+ }
  if(result)result.hidden=!active;
  for(const link of [soloLink,multi,result]){
   if(!link)continue;
@@ -283,7 +288,11 @@ let zoomIndex=fitZoom,zoomCentre=null,lastWheel=0,mapPan=null,panPaint=0;
 let muted=Boolean(read('mute',false));
 const audio=createGolfAudio();
 audio.mute(muted);
-function wakeAudio(){audio.unlock();audio.weather(weather);}
+function wakeAudio(){audio.weather(weather);void audio.unlock();}
+bindAudioResume(document,{
+ shouldResume:()=>!muted&&!startingCareer&&!audio.running,
+ resume:wakeAudio,
+});
 function updateSound(){
  ui.sound.textContent=muted?'Sound off':'Sound on';
  ui.sound.setAttribute('aria-label',muted?'Unmute sound':'Mute sound');
@@ -914,7 +923,7 @@ function watchNext(t=performance.now(),silent=document.hidden){
  const samePlan=r.playerId===mpSelf.id&&locked?.round===multiplayerRoundId()&&locked.turn===mpReplay.turn
    &&locked.clubId===r.clubId&&locked.curve===r.curve&&locked.spin===r.spin&&locked.pace===r.pace
    &&distance(locked.from,r.from)<1e-7&&distance(locked.target,r.target)<1e-7;
- beginSwing({from,target,club:selected,curve:r.curve,spin:r.spin,pace:r.pace,skills:p.skills,weather:r.weather??weather,seed:r.seed},'Watching '+p.name,t,silent,null,samePlan?locked.reference:null,samePlan?locked.ring:null);
+ beginSwing({from,target,club:selected,curve:r.curve,spin:r.spin,pace:r.pace,skills:p.skills,weather:r.weather??weather,seed:r.seed},'Watching '+p.name,t,silent,null,samePlan?locked.reference:null,samePlan?locked.ring:null,r.playerId===mpSelf.id);
 }
 function acknowledgeReplay(){
  if(!mpReplay||mpReplay.sent||mpSelf.ready||mpSelf.active===false)return;
@@ -1021,7 +1030,7 @@ function ready(t){
  ui['scene-title'].textContent='Plan your shot';
  ui['scene-detail'].textContent=club().loft?'Click the map to aim. Drag the line to shape the shot.':'Read the green, then choose a line and pace.';
 }
-function beginSwing(spec,label,t=performance.now(),silent=false,prepared=null,reference=null,ring=null){
+function beginSwing(spec,label,t=performance.now(),silent=false,prepared=null,reference=null,ring=null,ownVideo=false){
  aim=spec.target.slice();shotStart=spec.from.slice();
  shot=prepared??simulate({...spec,liePenalty:newLieRules()});
  const type=spec.club.loft?'full':'putt';
@@ -1030,7 +1039,7 @@ function beginSwing(spec,label,t=performance.now(),silent=false,prepared=null,re
  const startLie=surface(...spec.from),pickupDuration=startLie==='green'?0:CLUB_PICKUP_MS;
  activeSwing={type,startLie,club:spec.club.name,selectedClub:spec.club,animation:swingAnimation(spec),pickupStart:phaseTime,pickupDuration,
    duration:type==='putt'?1500:2450,start:phaseTime+pickupDuration,whoosh:false,servoPickup:-.01,servoSwing:-.01,
-   ownVideo:!inMatch()||mpReplay?.current?.playerId===mpSelf?.id,videoScope:replayScope(),
+   ownVideo,videoScope:replayScope(),
    nextEvent:0,spin:spec.spin,rotation:null,heading:null,playbackTime:phaseTime,playbackClock:{},reference,ring};
  if(!reference&&!silent){
   const swing=activeSwing,controller=new AbortController();
@@ -1072,7 +1081,7 @@ function lock(){
    committingSolo=false;
    if(phase!=='plan'||currentHole!==hole||from!==lie||inMatch()||!value){rangeUpdate();return;}
    strokes=n;
-   beginSwing(spec,'Stroke '+n,performance.now(),false,value,reference,ring);
+   beginSwing(spec,'Stroke '+n,performance.now(),false,value,reference,ring,true);
   },()=>{
    committingSolo=false;rangeUpdate();
    if(phase==='plan'&&currentHole===hole&&from===lie)ui['scene-detail'].textContent='The stroke could not be calculated. Please try again.';
@@ -1669,8 +1678,13 @@ drawHoleCard();drawRoundScore();enter('setup');showMenu();
 if(playerName.requireName()&&(!surveyRequest||draftMulti)){mpResuming=mp.resume();if(mpResuming)showMenu('panel-multiplayer');}
 startGameLoop(update);
 
+// The update will retain the saved mute setting. Some browsers also retain
+// permission to play; others will resume on the first input in the new page.
+const currentBuild=document.querySelector('meta[name=agm-build]')?.content;
+if(!muted&&new URLSearchParams(location.search).get('build')===currentBuild)wakeAudio();
+
 mountBuildUpdate({
- button:$('update-game'),status:$('update-status'),menuButton:$('menu-update'),menuStatus:$('menu-update-status'),current:document.querySelector('meta[name=agm-build]')?.content,
+ button:$('update-game'),status:$('update-status'),menuButton:$('menu-update'),menuStatus:$('menu-update-status'),current:currentBuild,
  canReload:()=>!startingCareer&&!$('confirm-new-career').open&&!['swing','flight'].includes(phase)&&mpState?.phase!=='replay',
  askReload:()=>{
   if(!mp.connected)return true;

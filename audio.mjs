@@ -15,6 +15,19 @@ export function robotMotionCues(phase,previous,current){
  return motionCues[phase].filter(([at])=>at>previous&&at<=current&&current-at<.16)
    .map(([,kind,pan,strength])=>({kind,pan,strength}));
 }
+// A reload gets a fresh audio context. Recover on ordinary interaction
+// when the browser requires a new gesture, not only on the Sound toggle.
+export function bindAudioResume(target,{shouldResume,resume}){
+ function onInput(event){
+  if(!event.isTrusted||event.defaultPrevented)return;
+  if(event.type==='keydown'&&(event.repeat||['Alt','Control','Meta','Shift','Escape'].includes(event.key)))return;
+  if(event.type==='pointerup'&&(event.pointerType==='mouse'||!event.isPrimary))return;
+  if(shouldResume())resume();
+ }
+ const events=['click','keydown','pointerup'];
+ for(const name of events)target.addEventListener(name,onInput);
+ return ()=>{for(const name of events)target.removeEventListener(name,onInput);};
+}
 const servoVoice={
  step:[.105,147,223,171,.050],reach:[.222,240,433,206,.055],
  grip:[.080,381,280,150,.052],lift:[.245,196,490,300,.058],
@@ -76,7 +89,7 @@ export function createGolfAudio(){
     updateWeather();
    }catch{return Promise.resolve();}
   }
-  if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+  if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{});
   return loading??Promise.resolve();
  }
  function mute(yes){
@@ -157,5 +170,5 @@ export function createGolfAudio(){
   }
  }
 
- return {unlock,mute,weather,shot,impact,cue,robotMotion};
+ return {unlock,mute,weather,shot,impact,cue,robotMotion,get running(){return ctx?.state==='running';}};
 }

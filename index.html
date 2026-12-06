@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-57">
+  <meta name="agm-build" content="true-courses-58">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-57">
+  <link rel="stylesheet" href="./style.css?v=true-courses-58">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./game-entry.mjs?v=true-courses-57"></script>
+  <script type="module" src="./game-entry.mjs?v=true-courses-58"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -52,7 +52,7 @@
       </div>
       <div id="mp-player-list" class="mp-player-list" role="region" aria-label="Player standings" tabindex="0" hidden>
         <table class="mp-leaderboard" aria-label="Multiplayer leaderboard">
-          <thead><tr><th scope="col">Last shot <a id="mp-save-replay" class="mp-save-replay" aria-label="Save replay" title="Save replay" hidden><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m-3-3 3 3 3-3M3 11v3h10v-3"/></svg></a></th><th scope="col">Player</th><th scope="col">Status</th><th scope="col" aria-label="Strokes"><span class="mp-strokes-full">Strokes</span><span class="mp-strokes-short" aria-hidden="true">Str.</span></th><th scope="col" aria-label="Round score">±</th></tr></thead>
+          <thead><tr><th scope="col"><div class="mp-last-shot-heading"><span title="Last shot">Last shot</span><a id="mp-save-replay" class="mp-save-replay" aria-label="Save replay" aria-disabled="true" title="Available after your next recorded shot" hidden><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m-3-3 3 3 3-3M3 11v3h10v-3"/></svg></a></div></th><th scope="col">Player</th><th scope="col">Status</th><th scope="col" aria-label="Strokes"><span class="mp-strokes-full">Strokes</span><span class="mp-strokes-short" aria-hidden="true">Str.</span></th><th scope="col" aria-label="Round score">±</th></tr></thead>
           <tbody id="mp-roster"></tbody>
         </table>
       </div>

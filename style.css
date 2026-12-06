@@ -536,7 +536,11 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .solo-last-shot{display:flex;align-items:center;gap:6px;justify-self:start;white-space:nowrap;color:#fcfbea;background:#142b25ce;border:1px solid #f1f8db4a;border-radius:4px;padding:2px 3px 2px 8px;font-size:.73rem;font-weight:750}
 .solo-last-shot[hidden],.mp-save-replay[hidden]{display:none}
 .mp-save-replay{display:inline-grid;place-items:center;vertical-align:middle;border:1px solid #e3edd044;border-radius:3px;background:#d8e76916;color:#e4ef9b;cursor:pointer;width:18px;height:18px;padding:1px}
-.mp-save-replay:hover,.mp-save-replay:focus-visible{background:#d8e76944}
+.mp-last-shot-heading{display:flex;align-items:center;gap:3px}
+.mp-last-shot-heading>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mp-save-replay{flex:none}
+.mp-save-replay[aria-disabled=true]{opacity:.47;cursor:default}
+.mp-save-replay:not([aria-disabled=true]):is(:hover,:focus-visible){background:#d8e76944}
 .mp-save-replay svg{width:12px;height:12px}
 .mp-leaderboard:has(.mp-save-replay:not([hidden])) thead th:first-child{width:25%}
 
