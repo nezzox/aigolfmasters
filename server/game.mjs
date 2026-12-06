@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {OLD_COURSE_ID,courseEntry,currentCourse,currentHole,getCourse,loadCourse,selectHole} from '../course.mjs';
 import {limitTarget,maxCarry,simulate,validBuild} from '../golf.mjs';
 import {clubById,starterClubs} from '../equipment.mjs';
-import {ROUND_OPTIONS} from '../round.mjs';
+import {ROUND_OPTIONS,multiplayerSections} from '../round.mjs';
 import {multiplayerPrizeAwards,multiplayerPrizePool} from '../multiplayer-prizes.mjs';
 import {weatherForHole} from '../weather.mjs';
 
@@ -117,7 +117,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
  function state(room,now){
    const h=roomHole(room);
    return {
-     code:room.code,courseId:room.course.id,phase:room.phase,hostId:room.hostId,length:room.length,hole:room.hole,turn:room.turn,
+     code:room.code,courseId:room.course.id,phase:room.phase,hostId:room.hostId,length:room.length,firstHole:room.firstHole,lastHole:room.lastHole,section:room.section,hole:room.hole,turn:room.turn,
      revision:room.revision,par:h.par,meters:h.length,weather:room.weather,deadline:null,
      canStart:room.phase==='lobby'&&active(room).length>=2,finishedReason:room.finishedReason,
      prize:{pool:room.prizePool??multiplayerPrizePool(room.length,active(room).length),roundId:room.roundId,awards:room.prizeAwards},
@@ -145,7 +145,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
    if(!remaining.length){settle(room,'all_left',now);return;}
    if(remaining.every(p=>p.done)){
      for(const p of room.players)p.score.push(p.active?p.strokes:null);
-     if(room.hole===room.length){settle(room,'round_complete',now);return;}
+     if(room.hole===room.lastHole){settle(room,'round_complete',now);return;}
      room.hole++;room.weather=weather(room,now);
      for(const p of remaining){
        p.ball=roomHole(room).tee.slice();p.strokes=0;p.done=false;p.holeReason=null;
@@ -255,11 +255,14 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
      catch{courseUnavailable();}
    }
    if(!course||course.holes.length<value.length)courseUnavailable();
+   const sections=multiplayerSections(value.length,course.holes.length);
+   const section=value.section===undefined?sections[0]:sections.find(s=>s.id===value.section);
+   if(!section)invalid('Choose a valid course section for this round length.');
    // Other rooms may be created while draft assets are loading.
    const now=clock();checkCapacity(now);
    let code;
    do{code=Array.from({length:6},()=>CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');}while(rooms.has(code));
-   const room={code,course,seed:randomInt(1,1_000_000),length:value.length,phase:'lobby',hole:1,turn:0,
+   const room={code,course,seed:randomInt(1,1_000_000),length:value.length,phase:'lobby',hole:section.first,firstHole:section.first,lastHole:section.last,section:section.id,turn:0,
      hostId:null,revision:0,players:[],shots:[],pending:new Map(),ready:new Set(),tokens:new Map(),
      startedAt:null,closedAt:null,lastLobbyAction:now,finishedReason:null,
      roundId:randomBytes(16).toString('hex'),prizePool:null,prizeAwards:[]};

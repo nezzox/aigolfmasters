@@ -20,7 +20,7 @@ import {SWING_IMPACT,SWING_SIDE,CLUB_PICKUP_MS,swingAnimation,bagCameraFocus,bag
 import {bindAudioResume,createGolfAudio,robotMotionCues} from './audio.mjs';
 import {ballRotationTrack,interpolatedBallRotation,STILL_BALL} from './ball3d.mjs';
 
-import {holeRating,holeResult,roundTotal,scoreLabel,ROUND_OPTIONS,validCheckpoint} from './round.mjs';
+import {holeRating,holeResult,roundTotal,scoreLabel,ROUND_OPTIONS,multiplayerSections,validCheckpoint} from './round.mjs';
 import {weatherForHole,windRead} from './weather.mjs';
 import {makeWeatherPresentation} from './weather-visuals.mjs';
 import {playerNameSetup} from './player-name.mjs';
@@ -604,7 +604,7 @@ function enter(p,t=performance.now(),paint=true){
 function startFly(){
  flyoverElapsed=0;flyoverClock={};
  ui['scene-title'].textContent=currentHole.name;
- ui['scene-detail'].textContent=courseLabel()+' · Hole '+currentHole.number+' of '+roundLength+' · Par '+currentHole.par;
+ ui['scene-detail'].textContent=courseLabel()+' · Hole '+currentHole.number+(inMatch()?' ('+(currentHole.number-(mpState.firstHole??1)+1)+' of '+roundLength+')':' of '+roundLength)+' · Par '+currentHole.par;
  enter('fly');
 }
 function setHoleWeather(next,transition){
@@ -735,7 +735,11 @@ async function leaveMultiplayer(){
  try{await mp.leave();}catch{}
 }
 const multiplayerCourseId=()=>mpState?.courseId??OLD_COURSE_ID;
-const multiplayerHoles=()=>getCourse(multiplayerCourseId())?.holes??holes;
+const multiplayerHoles=()=>{
+ const courseHoles=getCourse(multiplayerCourseId())?.holes??holes;
+ const start=(mpState?.firstHole??1)-1;
+ return courseHoles.slice(start,start+(mpState?.length??courseHoles.length));
+};
 let mpCourseRevision=0;
 function receiveMultiplayer(state,id){
  const revision=++mpCourseRevision,courseId=state?.courseId??OLD_COURSE_ID;
@@ -807,12 +811,25 @@ const measureMatchHUD=new ResizeObserver(()=>{
  matchShell.style.setProperty('--mp-header-bottom',Math.ceil(matchHeader.getBoundingClientRect().bottom-top)+'px');
 });
 for(const node of [matchHeader,matchFacts,matchShell])measureMatchHUD.observe(node);
+let mpSectionChoice='front';
+const holeRange=(first,last)=>'holes '+first+'–'+last;
+function drawMultiplayerSections(length){
+ const section=$('mp-section'),choices=multiplayerSections(length);
+ if(section.dataset.length!==String(length)){
+  section.dataset.length=length;
+  section.replaceChildren(...choices.map(({id,label,first,last})=>new Option(label+' · '+holeRange(first,last),id)));
+  section.value=choices.some(item=>item.id===mpSectionChoice)?mpSectionChoice:(choices[0]?.id??'');
+ }
+ $('mp-section-label').hidden=section.hidden=choices.length<=1;
+}
 function drawMultiplayer(){
  const selectedCourse=mpState?getCourse(multiplayerCourseId()):COURSE_CATALOG.find(c=>c.id===selectedMultiplayerCourse());
  const details=selectedCourse??getCourse(OLD_COURSE_ID);
  $('mp-course-status').textContent=(details.name+' · '+details.location).toUpperCase();
  $('mp-course-name').textContent=details.name;
  const length=Number($('mp-length').value);
+ drawMultiplayerSections(length);
+ $('mp-lobby-holes').textContent=mpState?details.name+' · '+mpState.length+' holes ('+holeRange(mpState.firstHole??1,mpState.lastHole??mpState.length)+')':'';
  $('mp-prize-info').textContent=money(multiplayerPrizePool(length,1))+' per player in the prize pool. No entry fee.';
  $('mp-lobby-prize').textContent=mpState?.prize?.pool?'Prize pool: '+money(mpState.prize.pool)+' · No entry fee.':'';
  const has=Boolean(mpState),match=inMatch(),connected=mp.connected||has;
@@ -933,7 +950,7 @@ function acknowledgeReplay(){
  });
 }
 function multiplayerResult(){
- const par=multiplayerHoles().slice(0,mpState.length).reduce((n,h)=>n+h.par,0);
+ const par=multiplayerHoles().reduce((n,h)=>n+h.par,0);
  const theScore=totalMP(mpSelf),board=$('scorecard-body'),table=document.createElement('table');
  const heading=table.createTHead().insertRow();
  for(const x of ['Place','Player','Holes','Strokes','Score','Prize']){const c=document.createElement('th');c.scope='col';c.textContent=x;heading.append(c);}
@@ -1607,9 +1624,10 @@ function openCoursePicker(origin){
 $('menu-courses').onclick=()=>openCoursePicker('home');
 $('mp-course').onclick=()=>openCoursePicker('panel-multiplayer');
 $('mp-length').onchange=drawMultiplayer;
+$('mp-section').onchange=()=>{mpSectionChoice=$('mp-section').value;};
 $('shop-brand').onchange=$('shop-slot').onchange=renderShop;
 $('menu-player-name').onclick=()=>playerName.editName();
-$('mp-create').onclick=()=>{const length=Number($('mp-length').value),courseId=selectedMultiplayerCourse();withRobot(()=>mp.create(namedPlayer(),length,courseId));};
+$('mp-create').onclick=()=>{const length=Number($('mp-length').value),courseId=selectedMultiplayerCourse(),section=$('mp-section').value;withRobot(()=>mp.create(namedPlayer(),length,courseId,section));};
 $('mp-join-form').onsubmit=e=>{
  e.preventDefault();const code=$('mp-code-input').value.trim().toUpperCase();
  if(!/^[A-Z0-9]{6}$/.test(code)){mpError='Enter the six-character lobby code.';drawMultiplayer();return;}

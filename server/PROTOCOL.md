@@ -47,7 +47,7 @@ or ports.
 
 ## Endpoints
 
-- `POST /api/create` (201): `{"player":{"name":"Alice","parts":[...],"skills":{...}},"length":6}`.
+- `POST /api/create` (201): `{"player":{"name":"Alice","parts":[...],"skills":{...}},"length":6,"section":"back"}`.
 - `POST /api/join` (200): `{"code":"ABCDEF","player":{...}}`. Only open lobbies
   accept new players. Codes are case-insensitive, six uppercase letters or
   digits without I/O/0/1.
@@ -71,12 +71,13 @@ A player has four cosmetic `parts`, each `{model,color}` (index 0–49 and
 exactly 50 points. Player name is trimmed, NFC-normalized, and must be 2–24
 Unicode characters without invisible control characters; names are unique in
 each open lobby case-insensitively. The accepted round lengths are 6, 9, 12 and
-18.
+18. The optional section is front (default), middle, or back; an 18-hole
+round always uses the full course. Each section uses consecutive holes.
 
 ## Commands and phase machine
 
 - `start`: only the current host, when the lobby includes 2–6 active players.
-  Begin hole 1, `turn:1`. Thereafter `turn` strictly increases across holes.
+  Begin at the selected first hole, `turn:1`. Thereafter `turn` strictly increases across holes.
 - `shot`: `{turn,club,target:[x,z],curve,spin,pace}`. Only still-playing
   players lock a shot, at most once in the current planning turn. `club` is a
   zero-based index of that player’s snapshotted 14-club bag; coordinates are in local meters;
@@ -118,9 +119,9 @@ on service restart.
 
 `state` contains:
 
-- `code,courseId,phase,hostId,length,hole,turn,revision,par,meters,weather,deadline,
+- `code,courseId,phase,hostId,length,section,firstHole,lastHole,hole,turn,revision,par,meters,weather,deadline,
   canStart,finishedReason`. Phases are `lobby | planning | replay | finished`;
-  `hole` is 1-based, `turn` is 0 in the lobby and 1+ during play. `deadline`
+  `hole` is the actual course hole number, `turn` is 0 in the lobby and 1+ during play. `deadline`
   is always null on the current server and remains for older clients.
 - `players[]` contains `{id,name,parts,skills,bag,ball,strokes,done,score,active,
   holeReason,connected,submitted,ready}`. IDs are opaque and scores are

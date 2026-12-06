@@ -3,6 +3,17 @@ import {scoringReward,validLandingRewards} from './shot-rewards.mjs';
 
 export const ROUND_OPTIONS=[6,9,12,18];
 
+// Consecutive holes, in course order. For an odd split, the middle
+// starts on the earlier of the two equally central tees.
+export function multiplayerSections(length,total=18){
+ if(!ROUND_OPTIONS.includes(length)||!Number.isInteger(total)||length>total)return [];
+ if(length===total)return [{id:'full',label:'Full course',first:1,last:total}];
+ const gap=total-length;
+ return [['front','Front',1],['middle','Middle',1+Math.floor(gap/2)],['back','Back',1+gap]]
+  .filter(([id])=>id!=='middle'||gap>=2)
+  .map(([id,label,first])=>({id,label,first,last:first+length-1}));
+}
+
 export const scoreLabel=score=>score===0?'E':score>0?'+'+score:'−'+Math.abs(score);
 
 const namedRatings={

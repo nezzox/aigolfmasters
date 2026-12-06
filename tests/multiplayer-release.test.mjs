@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMultiplayer,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,hasPreviousGolfSeat,joinPreviousGolfRoom,PREVIOUS_SESSION_KEY,V4_SESSION_KEY,V5_SESSION_KEY,V6_SESSION_KEY,V7_SESSION_KEY,V8_SESSION_KEY,V9_SESSION_KEY,V10_SESSION_KEY,V11_SESSION_KEY,V12_SESSION_KEY,previousGolfPage,SESSION_KEY} from '../multiplayer-client.mjs';
+import {createMultiplayer,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,hasPreviousGolfSeat,joinPreviousGolfRoom,PREVIOUS_SESSION_KEY,V4_SESSION_KEY,V5_SESSION_KEY,V6_SESSION_KEY,V7_SESSION_KEY,V8_SESSION_KEY,V9_SESSION_KEY,V10_SESSION_KEY,V11_SESSION_KEY,V12_SESSION_KEY,V13_SESSION_KEY,previousGolfPage,SESSION_KEY} from '../multiplayer-client.mjs';
 
 const base='https://test.invalid/new',legacyBase='https://test.invalid/old';
 const state={players:[],revision:1},seat={code:'QATEST',token:'example-token',playerId:'player',state};
@@ -99,7 +99,7 @@ test('a live prior room retains its old seat and join by code selects the compat
  }),true);
  assert.equal(hasPreviousGolfSeat(store),true);
  assert.deepEqual(JSON.parse(saved.get(PREVIOUS_SESSION_KEY)),{code:seat.code,token:seat.token,playerId:seat.playerId,legacy:true});
- assert.deepEqual(calls.map(([url])=>new URL(url).pathname),[12,11,10,9,8,7,6,5,4,3,2].map(v=>'/ai-golf-v'+v+'/api/join'));
+ assert.deepEqual(calls.map(([url])=>new URL(url).pathname),[13,12,11,10,9,8,7,6,5,4,3,2].map(v=>'/ai-golf-v'+v+'/api/join'));
  assert.equal(previousGolfPage(store),'./compat-v3.html');
 });
 
@@ -184,7 +184,7 @@ test('v9 retained rooms join and resume with the pre-effort simulator',async()=>
 test('v10 retained rooms preserve their original unrestricted strike outcomes',async()=>{
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  assert(await joinPreviousGolfRoom('QATEST',{name:'Next'},storage,async url=>{
-  if(/ai-golf-v1[12]\/api\/join$/.test(url))return json({errorCode:'room_not_found'},404);
+  if(/ai-golf-v1[123]\/api\/join$/.test(url))return json({errorCode:'room_not_found'},404);
   assert(url.endsWith('/ai-golf-v10/api/join'));return json(seat);
  }));
  assert.equal(previousGolfPage(storage),'./compat-v10.html');
@@ -195,7 +195,7 @@ test('v10 retained rooms preserve their original unrestricted strike outcomes',a
 test('v11 stays on v41 when new rooms use calibrated terrain physics',async()=>{
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  assert(await joinPreviousGolfRoom('QATEST',{name:'Next'},storage,async url=>{
-  if(url.endsWith('/ai-golf-v12/api/join'))return json({errorCode:'room_not_found'},404);
+  if(/ai-golf-v1[23]\/api\/join$/.test(url))return json({errorCode:'room_not_found'},404);
   assert(url.endsWith('/ai-golf-v11/api/join'));return json(seat);
  }));
  assert.equal(previousGolfPage(storage),'./compat-v11.html');
@@ -206,9 +206,26 @@ test('v11 stays on v41 when new rooms use calibrated terrain physics',async()=>{
 test('v12 active rooms keep the prior tee coordinates through join and refresh',async()=>{
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  assert(await joinPreviousGolfRoom('QATEST',{name:'Next'},storage,async url=>{
+  if(url.endsWith('/ai-golf-v13/api/join'))return json({errorCode:'room_not_found'},404);
   assert(url.endsWith('/ai-golf-v12/api/join'));return json(seat);
  }));
  assert.equal(previousGolfPage(storage),'./compat-v12.html');
  assert(saved.has(V12_SESSION_KEY));
  assert(!saved.has(SESSION_KEY));
+});
+
+test('prior v13 seats route to the archived client, and new lobbies send the section',async()=>{
+ const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+ assert(await joinPreviousGolfRoom('QATEST',{name:'Next'},storage,async url=>{
+  assert(url.endsWith('/ai-golf-v13/api/join'));return json(seat);
+ }));
+ assert.equal(previousGolfPage(storage),'./compat-v13.html');
+ assert(saved.has(V13_SESSION_KEY));
+ assert(!saved.has(SESSION_KEY));
+ const mp=createMultiplayer({base,storage,fetcher:async(url,{body})=>{
+  if(url.endsWith('/api/create'))assert.equal(JSON.parse(body).section,'middle');
+  return json(seat);
+ }});
+ try{await mp.create({},9,'bethpage-black','middle');}
+ finally{await mp.leave();}
 });

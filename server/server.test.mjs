@@ -477,3 +477,36 @@ test('both multiplayer players get the same weather for every stroke and replay 
  const replay=(await h.command(b,'shot',shot(b,s))).state;
  assert(replay.shots.every(x=>JSON.stringify(x.weather)===JSON.stringify(s.weather)));
 });
+
+test('course sections agree across host and guest and keep the correct hole numbers and prize',async t=>{
+ const h=await harness(t);
+ for(const [length,section,first,last] of [[6,'front',1,6],[9,'middle',5,13],[12,'back',7,18],[18,'full',1,18]]){
+  const host=await h.create('Alice',length,{section});
+  const guest=await h.join(host.code);
+  assert.deepEqual([host.state.hole,guest.state.firstHole,guest.state.lastHole,guest.state.section],[first,first,last,section]);
+  assert.deepEqual(guest.state.players.map(p=>p.ball),[holes[first-1].tee,holes[first-1].tee]);
+  assert.equal(guest.state.par,holes[first-1].par);
+  assert.equal(guest.state.prize.pool,2*length*1000/6);
+ }
+ assert.equal((await h.request('/api/create',{body:{player:player('Alice'),length:18,section:'back'}})).status,400);
+});
+
+test('back six plays holes 13 through 18, then scores and awards exactly six holes',async ()=>{
+ const g=createGame(),a=await g.create({player:player('Alice'),length:6,section:'back'}),b=g.join({code:a.code,player:player('Bob')});
+ const command=(who,action,extra={})=>g.command({code:a.code,token:who.token,action,...extra}).state;
+ let s=command(a,'start');
+ const played=[];
+ while(s.phase!=='finished'){
+  assert(s.turn<100);
+  if(played.at(-1)!==s.hole)played.push(s.hole);
+  const aPlan=shot(a,s),bPlan=shot(b,s);
+  if(!s.players[0].done)s=command(a,'shot',aPlan);
+  if(!s.players[1].done)s=command(b,'shot',bPlan);
+  const turn=s.turn;
+  command(a,'ready',{turn});s=command(b,'ready',{turn});
+ }
+ assert.deepEqual(played,[13,14,15,16,17,18]);
+ assert.equal(s.finishedReason,'round_complete');
+ assert(s.players.every(p=>p.score.length===6));
+ assert.equal(s.prize.pool,2000);
+});

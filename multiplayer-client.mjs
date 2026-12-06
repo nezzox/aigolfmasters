@@ -1,4 +1,5 @@
-export const SESSION_KEY='agm.multiplayer.v13';
+export const SESSION_KEY='agm.multiplayer.v14';
+export const V13_SESSION_KEY='agm.multiplayer.v13';
 export const V12_SESSION_KEY='agm.multiplayer.v12';
 export const V11_SESSION_KEY='agm.multiplayer.v11';
 export const V10_SESSION_KEY='agm.multiplayer.v10';
@@ -20,7 +21,8 @@ const V9_API='https://85.121.124.60/ai-golf-v9';
 const V10_API='https://85.121.124.60/ai-golf-v10';
 const V11_API='https://85.121.124.60/ai-golf-v11';
 const V12_API='https://85.121.124.60/ai-golf-v12';
-export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v13';
+const V13_API='https://85.121.124.60/ai-golf-v13';
+export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v14';
 const protocol='2';
 
 export function multiplayerEndpoint(location){
@@ -73,6 +75,7 @@ export function hasGolfSeat(storage,key){
 
 export const hasPreviousGolfSeat=storage=>hasGolfSeat(storage,PREVIOUS_SESSION_KEY);
 export function previousGolfPage(storage){
+ if(hasGolfSeat(storage,V13_SESSION_KEY))return './compat-v13.html';
  if(hasGolfSeat(storage,V12_SESSION_KEY))return './compat-v12.html';
  if(hasGolfSeat(storage,V11_SESSION_KEY))return './compat-v11.html';
  if(hasGolfSeat(storage,V10_SESSION_KEY))return './compat-v10.html';
@@ -90,7 +93,7 @@ export function previousGolfPage(storage){
 // the accepted old seat to the archived client instead of replaying it here.
 export async function joinPreviousGolfRoom(code,player,storage,fetcher=globalThis.fetch){
  if(!storage)return false;
- for(const [base,legacy,key] of [[V12_API,false,V12_SESSION_KEY],[V11_API,false,V11_SESSION_KEY],[V10_API,false,V10_SESSION_KEY],[V9_API,false,V9_SESSION_KEY],[V8_API,false,V8_SESSION_KEY],[V7_API,false,V7_SESSION_KEY],[V6_API,false,V6_SESSION_KEY],[V5_API,false,V5_SESSION_KEY],[V4_API,false,V4_SESSION_KEY],[PREVIOUS_API,false,PREVIOUS_SESSION_KEY],[LEGACY_API,true,PREVIOUS_SESSION_KEY]]){
+ for(const [base,legacy,key] of [[V13_API,false,V13_SESSION_KEY],[V12_API,false,V12_SESSION_KEY],[V11_API,false,V11_SESSION_KEY],[V10_API,false,V10_SESSION_KEY],[V9_API,false,V9_SESSION_KEY],[V8_API,false,V8_SESSION_KEY],[V7_API,false,V7_SESSION_KEY],[V6_API,false,V6_SESSION_KEY],[V5_API,false,V5_SESSION_KEY],[V4_API,false,V4_SESSION_KEY],[PREVIOUS_API,false,PREVIOUS_SESSION_KEY],[LEGACY_API,true,PREVIOUS_SESSION_KEY]]){
   const res=await fetcher(base+'/api/join',{
    method:'POST',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(6500),
    headers:{'Content-Type':'application/json'},body:JSON.stringify({code,player,supportsCourses:true})
@@ -181,7 +184,7 @@ export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,legacyBase=
   if(r.state)apply(r.state);
  }
  return {
-  create:(player,length,courseId)=>open('/api/create',{player,length,courseId}),
+  create:(player,length,courseId,section)=>open('/api/create',{player,length,courseId,section}),
   join:(code,player)=>open('/api/join',{code,player,supportsCourses:true}),
   send,
   resume(){
