@@ -264,18 +264,25 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
 
   stoneBridge(44,burnZ(44));
   function shoreRock(x,z,radius,clr){
-    const y=height(x,z)-radius*.16, points=[], caps=[];
-    const width=radius*(.86+r()*.25),length=radius*(.56+r()*.40), skew=r()*.4;
-    for(let i=0;i<7;i++){
-      const a=i*TAU/7+skew, k=.66+r()*.59;
-      points.push([x+Math.cos(a)*width*k,y+radius*(.05+r()*.24),z+Math.sin(a)*length*k]);
-      caps.push([x+Math.cos(a)*width*k*.64,y+radius*(.37+r()*.54),z+Math.sin(a)*length*k*.64]);
+    const rockRandom=rng(Math.imul(Math.round(x*997),17317)^Math.imul(Math.round(z*991),23957));
+    // Preserve the existing shoreline placement stream outside this mesh.
+    for(let i=0;i<32;i++)r();
+    const y=groundHeight(x,z)-radius*.14,base=[],shoulder=[],cap=[];
+    const width=radius*(.86+rockRandom()*.28),length=radius*(.58+rockRandom()*.39),skew=rockRandom()*TAU;
+    const rise=radius*(.42+rockRandom()*.39),sectors=9,shift=(rockRandom()-.5)*radius*.27;
+    for(let i=0;i<sectors;i++){
+      const a=i*TAU/sectors+skew, k=.80+rockRandom()*.37;
+      const X=Math.cos(a)*width*k,Z=Math.sin(a)*length*k;
+      base.push([x+X*.84,y+radius*(.01+rockRandom()*.16),z+Z*.84]);
+      shoulder.push([x+X,y+rise*(.42+rockRandom()*.26),z+Z]);
+      cap.push([x+X*(.67+rockRandom()*.15)+shift,y+rise*(.79+rockRandom()*.17),z+Z*(.67+rockRandom()*.15)]);
     }
-    const crown=[x+radius*.17,y+radius*(.77+r()*.27),z-radius*.08];
-    for(let i=0;i<7;i++){
-      const j=(i+1)%7, c=scaled(clr,.82+r()*.28);
-      q(c,MAT.stone,points[i],points[j],caps[j],caps[i]);
-      t(scaled(c,1.07),MAT.stone,caps[i],caps[j],crown);
+    const crown=[x+shift,y+rise*(.90+rockRandom()*.08),z-radius*.06];
+    for(let i=0;i<sectors;i++){
+      const j=(i+1)%sectors, c=scaled(clr,.90+rockRandom()*.17);
+      q(scaled(c,.91),MAT.stone,base[i],base[j],shoulder[j],shoulder[i]);
+      q(c,MAT.stone,shoulder[i],shoulder[j],cap[j],cap[i]);
+      t(scaled(c,1.04),MAT.stone,cap[i],cap[j],crown);
     }
   }
   for(let i=0;i<303;i++){

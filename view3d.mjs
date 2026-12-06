@@ -15,10 +15,11 @@ import {MAT,buildWorld,roughTile,roughTileSize} from './world-art.mjs';
 import {worldMaterials} from './world-materials.mjs';
 import {pacificTerrain} from './pebble-world.mjs';
 import {landscapeProfile,makeWaterTable} from './course-landscape.mjs';
-import {createGrassMotion,coverDetail,coverAltitude,coverBirth,baseGrassCount} from './grass-motion.mjs';
+import {createGrassMotion,coverDetail,coverAltitude,coverBirth} from './grass-motion.mjs';
 
 import {turfAtlasLayout,turfPaintColor,sampleTurfClasses,markGreenCollar} from './course-turf.mjs';
 import {SURFACE_ORDER} from './courses/source-terrain.mjs';
+import {packCover,coverVertex,coverDepth,CLOSE_STEM,SIMPLE_STEM,STONE_VERTEX_COUNT,COVER_SHADOW_SIZE,COVER_SHADOW_RANGE} from './ground-cover.mjs';
 import {makeRoughTileQueue} from './rough-tile-queue.mjs';
 import {courseBotany,decorationLie} from './course-botany.mjs';
 import {makeTreeAtlas,tagTreeFlex,treeFlexGLSL,TREE_FLEX_TAG,denseUnderstoryBeds} from './vegetation.mjs';
@@ -99,9 +100,10 @@ uniform vec3 roadProfile,waterProfile;
 uniform vec4 coastalProfile;
 uniform vec2 windWorld;
 uniform vec2 size, rayScale;
-uniform mat4 staticLight, robotLight, teeLight, greenLight;
+uniform mat4 staticLight, robotLight, teeLight, greenLight, coverLight;
+uniform float coverShadowOn;
 uniform sampler2D turfMap, roughMap, stoneMap, skyMap, leafMap, reedMap, treeMap;
-uniform highp sampler2DShadow staticShadow, robotShadow, teeShadow, greenShadow;
+uniform highp sampler2DShadow staticShadow, robotShadow, teeShadow, greenShadow, coverShadow;
 uniform vec3 teeShade;
 uniform sampler2D sourcePaint;
 uniform vec4 paintBounds;
@@ -798,6 +800,17 @@ void main(){
    if(selfShade)robotBias+=.00050;
    shadow=min(shadow,visibility(robotShadow,robotLight,(selfShade?1.52:1.)/1024.,robotBias));
  }
+ float coverOcclusion=0.;
+ if(coverShadowOn>.001&&trueGround){
+   vec3 local=(coverLight*vec4(pos,1.)).xyz*.5+.5;
+   vec2 edge=abs(local.xy-.5);
+   float band=1.-smoothstep(.32,.475,max(edge.x,edge.y));
+   if(band>.001&&local.z>0.&&local.z<1.){
+     float bias=.00016+.00021*(1.-NoL);
+     coverOcclusion=(1.-visibilityUV(coverShadow,local,shadowKernel(coverLight,1.05/${COVER_SHADOW_SIZE.toFixed(1)}),bias))*band*coverShadowOn;
+     shadow*=1.-.65*coverOcclusion;
+   }
+ }
  // Distance to the sun ray of the real pole, clipped to its height. An
  // analytic penumbra retains the thin silhouette below shadow-map texel
  // size. The pole lift follows the same coordinates as the drawn model.
@@ -845,6 +858,7 @@ void main(){
  vec3 emit=material==24 ? base*.69 : vec3(0.);
  vec3 surfaceGloss=material==${MAT.robotMatte}?vec3(0.):sunAmt*directColor*F*min(3.,spec*NoL/fres)*.72+reflected;
  vec3 lit=diffuse+surfaceGloss+max(c-1.,0.)*.83+emit;
+ lit*=1.-.17*coverOcclusion;
  if(trueGround && golfBallShadow.w>0.){
    vec2 delta=(pos.xz-golfBallShadow.xy)/golfBallShadow.z;
    lit*=1.-golfBallShadow.w*(1.-smoothstep(.20,1.,dot(delta,delta)));
@@ -883,77 +897,9 @@ void main(){
  if((material==17||material==27||material==28)&&texture(reedMap,uv).a<.39)discard;
 }`;
 
-const coverVertex=`#version 300 es
-precision highp float;
-layout(location=0) in vec3 root;
-layout(location=1) in vec3 shape;
-uniform mat4 vp;
-uniform vec3 eye,nearBall;
-uniform vec2 plantWind;
-uniform vec4 plantPhase;
-uniform float growth,detailFade;
-out vec3 vPos;
-out float bladeT, species, fade, seed, bendLight;
-flat out int botanyKind;
-const float TAU=6.28318530718;
-const float levels[9]=float[9](0.,.53,.53,0.,.53,0.,.53,1.,.53);
-const float sides[9]=float[9](-1.,1.,-1.,-1.,1.,1.,-1.,0.,1.);
-void main(){
- int stem=gl_VertexID/9, id=gl_VertexID%9;
- float placementSeed=fract(shape.y);
- float f=float(stem), r=fract(placementSeed*95.354+f*.364);
- float angle=placementSeed*TAU+f*2.399963;
- vec2 facing=vec2(cos(angle),sin(angle)),across=vec2(-facing.y,facing.x);
- int kind=int(shape.z);botanyKind=kind;
- float upper=stem<3?1.:.34+r*.37;
- float h=shape.x*(.65+r*.69)*upper,t=levels[id];
- if(kind==1)h*=.66+.23*r;
- if(kind==2)h*=1.08;
- float distanceToEye=distance(eye,root);
- // Collapse smoothly to the ground over several metres. No temporal dither.
- float stemFade=stem<3?1.:detailFade;
- fade=(1.-smoothstep(31.,49.,distanceToEye))*(stem<2?1.:1.-smoothstep(16.,32.,distanceToEye))*stemFade*growth;
- if(shape.y>=1.)fade*=1.-smoothstep(20.,34.,distanceToEye);
- float spread=stem<3?(.009+.013*r):(.014+.012*r);
- if(kind==1)spread=shape.x*(.135+r*.15);
- if(kind==2)spread=stem<3?(.008+.010*r):(.019+.010*r);
- float width=spread*(1.-t*.74)*mix(.83,1.,fade);
- if(kind==1)width*=.20+1.50*sin(t*3.14159265);
- if(kind==2&&stem>=3)width*=.18+.82*smoothstep(.25,.65,t);
- // Keep the address/close landing point readable while the longer blades
- // still close around it naturally.
- float near=nearBall.z*(1.-smoothstep(.085,.29,length(root.xz-nearBall.xy)));
- h*=1.-.84*near;
- float wind=length(plantWind);
- vec2 breeze=plantWind/max(1.,wind);
- float space=dot(root.xz,vec2(.31,.43));
- float wave=.54+.32*sin(space-plantPhase.z)+.14*sin(space*1.94-plantPhase.w-f*.85);
- vec2 sway=breeze*h*t*t*wave*min(.80,.12+wind*.093);
- float lean=kind==1?1.12:kind==2?.40:1.;
- vec2 bend=(facing*shape.x*(.21+r*.50)*t*t*lean+sway)*fade;
- vec2 shift=facing*shape.x*(kind==1?.055+f*.067:.17+f*.088)+(across*width*sides[id])*mix(.27,1.,fade)+bend;
- if(kind==3){
-   // Six crown facets share the same centre and irregular rim. They
-   // use the three distant blade groups, so there is no LOD shape jump.
-   if(id<6&&stem<3){
-     int facet=stem*2+id/3,vert=id%3;
-     float A=placementSeed*TAU+float(facet)*1.04719755,turn=A+1.04719755;
-     vec2 rim0=vec2(cos(A),sin(A))*(.81+.23*cos(A*3.+placementSeed*8.));
-     vec2 rim1=vec2(cos(turn),sin(turn))*(.81+.23*cos(turn*3.+placementSeed*8.));
-     vec2 crown=.27*vec2(cos(placementSeed*37.),sin(placementSeed*29.));
-     shift=(vert==0?crown:vert==1?rim0:rim1)*shape.x*vec2(1.31,.84)*fade;
-     float ridge=vert==0?.32+.14*fract(placementSeed*17.):.12+.095*sin((vert==1?A:turn)*2.+placementSeed*7.);
-     h=shape.x*ridge;t=1.;
-   }else{shift=vec2(0.);h=0.;t=0.;}
-   h*=1.-near;t*=1.-near*.9;
- }
- vPos=root+vec3(shift.x,h*t*fade,shift.y);
- bladeT=t;species=fract(shape.z);seed=r;bendLight=.57+.43*abs(dot(facing,vec2(.57,.82)));
- gl_Position=vp*vec4(vPos,1.);
-}`;
 const coverFragment=`#version 300 es
 precision highp float;
-in vec3 vPos;
+in vec3 vPos,stoneNormal;
 in float bladeT,species,fade,seed,bendLight;
 flat in int botanyKind;
 uniform vec3 eye,nativeHerb,nativeSeed,nativeStone,coverSun;
@@ -984,6 +930,16 @@ float coverShade(){
  if(blend>.002&&blend<=.998)light=mix(light,shadowAtUV(greenShadow,fine,.00062,shadowKernel(greenLight,.00048)),blend);
  return mix(light,1.,max(wet,smoothstep(.02,.74,rain)*.93)*.73);
 }
+float fleckAt(vec2 p){
+ vec3 q=fract(vec3(p.xyx)*.1031);
+ q+=dot(q,q.yzx+33.33);
+ return fract((q.x+q.y)*q.z);
+}
+float stoneFlecks(vec2 p){
+ vec2 cell=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(fleckAt(cell),fleckAt(cell+vec2(1.,0.)),f.x),
+   mix(fleckAt(cell+vec2(0.,1.)),fleckAt(cell+1.),f.x),f.y);
+}
 void main(){
  shadowPixelX=dFdx(vPos);shadowPixelY=dFdy(vPos);
  if(fade<.035)discard;
@@ -1010,9 +966,14 @@ void main(){
  }
  if(botanyKind==3){
    vec3 facet=normalize(cross(dFdx(vPos),dFdy(vPos)));
-   facet*=facet.y<0.?-1.:1.;
-   float Sun=max(.04,dot(facet,coverSun));
-   shade=nativeStone*(.60+.49*Sun)*(.86+.24*seed);
+   facet*=dot(facet,stoneNormal)<0.?-1.:1.;
+   vec3 softened=normalize(mix(normalize(stoneNormal),facet,.24));
+   float Sun=max(.04,dot(softened,coverSun));
+   vec2 fleckUV=vPos.xz+vPos.y*vec2(.73,.41);
+   float mineral=(stoneFlecks(fleckUV*36.)-.5)*.11;
+   mineral+=(stoneFlecks(fleckUV*127.)-.5)*.075*(1.-smoothstep(.2,.8,max(length(dFdx(fleckUV)),length(dFdy(fleckUV)))*127.));
+   shade=nativeStone*(.57+.48*Sun+.13*softened.y+mineral)*(.85+.27*seed);
+   shade*=.87+.13*smoothstep(-.08,.40,softened.y);
  }
  shade*=mix(.68,1.17,light*mix(.76,1.,bendLight))*(1.-wet*.16);
  shade+=vec3(.135,.118,.053)*smoothstep(.47,.80,bladeT)*smoothstep(.66,1.,seed)*light*.45;
@@ -1126,16 +1087,18 @@ export function view3d(canvas){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
  if(!gl)throw Error('The 3D view requires WebGL 2.');
  const scene=makeProgram(gl,vertex,fragment),depth=makeProgram(gl,depthVertex,depthFragment);
- const cover=makeProgram(gl,coverVertex,coverFragment);
- const coverLoc=Object.fromEntries(['vp','eye','nearBall','plantWind','plantPhase','growth','detailFade','wet','rain','teeLight','teeShade','teeShadow','staticLight','robotLight','staticShadow','robotShadow','robotShadowOn','aa','nativeHerb','nativeSeed','nativeStone','coverSun','greenLight','greenShadow','refLighting'].map(k=>[k,gl.getUniformLocation(cover,k)]));
+ const cover=makeProgram(gl,coverVertex,coverFragment),coverDepthProgram=makeProgram(gl,coverVertex,coverDepth);
+ const coverUniforms=['vp','eye','nearBall','plantWind','plantPhase','growth','detailFade','bladeSteps'];
+ const depthCoverLoc=Object.fromEntries(coverUniforms.map(k=>[k,gl.getUniformLocation(coverDepthProgram,k)]));
+ const coverLoc=Object.fromEntries([...coverUniforms,'wet','rain','teeLight','teeShade','teeShadow','staticLight','robotLight','staticShadow','robotShadow','robotShadowOn','aa','nativeHerb','nativeSeed','nativeStone','coverSun','greenLight','greenShadow','refLighting'].map(k=>[k,gl.getUniformLocation(cover,k)]));
  gl.useProgram(cover);gl.uniform1i(coverLoc.staticShadow,4);gl.uniform1i(coverLoc.robotShadow,5);gl.uniform1i(coverLoc.teeShadow,11);gl.uniform1i(coverLoc.greenShadow,12);
  const nativeSamples=gl.getParameter(gl.SAMPLES),plantAA=nativeSamples>1;
  const resolveEdges=createAntialias(gl,makeProgram,nativeSamples),drawRain=createRainOverlay(gl,makeProgram);
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','refSky','refBounce','refDirect'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
- const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024),small=makeDepthTarget(gl,512),fine=makeDepthTarget(gl,1536);
+ const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024),small=makeDepthTarget(gl,512),fine=makeDepthTarget(gl,1536),plantDepth=makeDepthTarget(gl,COVER_SHADOW_SIZE);
 
  const tri=(arr,c,M,a,b,d)=>{
    const r=c[0],g=c[1],v=c[2];
@@ -1596,10 +1559,10 @@ export function view3d(canvas){
  addImage(gl,worldMaterials.leaf,6,[51,63,29,0],true,()=>{bakeStaticShadow=true;});
  addImage(gl,makeReedTexture(),8,[54,61,23,0],true);
  addImage(gl,makeTreeAtlas(),9,[54,61,23,0],true);
- for(const [unit,t] of [[4,stat],[5,dyn],[11,small],[12,fine]]){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t.tex);}
+ for(const [unit,t] of [[4,stat],[5,dyn],[11,small],[12,fine],[13,plantDepth]]){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t.tex);}
  gl.useProgram(scene);
  ['turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap'].forEach((k,i)=>gl.uniform1i(loc[k],i));
- gl.uniform1i(loc.teeShadow,11);gl.uniform1i(loc.greenShadow,12);gl.uniform1i(loc.treeMap,9);gl.uniform1i(loc.sourcePaint,10);uploadSurvey(hole.paint);
+ gl.uniform1i(loc.coverShadow,13);gl.uniform1i(loc.teeShadow,11);gl.uniform1i(loc.greenShadow,12);gl.uniform1i(loc.treeMap,9);gl.uniform1i(loc.sourcePaint,10);uploadSurvey(hole.paint);
  gl.uniform1i(loc.reedMap,8); // Texture unit 7 is reserved for the edge resolver.
  gl.uniform3fv(loc.sun,sun);
  delete hole.staticMeshes;
@@ -1639,21 +1602,20 @@ export function view3d(canvas){
   roughQueue.setHole({course:currentHole.courseId,hole:currentHole.number,density:survey?(arid?22:25):30,arid},hole.renderedGround);
  }
  resetRoughQueue();
+ function releaseCover(tile){
+   if(!tile.count)return;
+   for(const vao of [tile.vao,tile.extraVao,tile.stoneVao])if(vao)gl.deleteVertexArray(vao);
+   gl.deleteBuffer(tile.buffer);
+ }
  function clearCover(){
-   for(const tile of coverTiles.values()){
-     if(!tile.count)continue;
-     if(tile.vao)gl.deleteVertexArray(tile.vao);if(tile.extraVao)gl.deleteVertexArray(tile.extraVao);
-     gl.deleteBuffer(tile.buffer);
-   }
+   for(const tile of coverTiles.values())releaseCover(tile);
    coverTiles.clear();
  }
- function drawCover({eye,wet,rain,motion,horizontal,half,r,u,k,vp,sm,rm,hasRobot,renderedGround,ball,fly}){
+ function prepareCover({eye,motion,horizontal,half,r,u,k,renderedGround}){
    const cell=roughTileSize,above=eye[1]-renderedGround(eye[0],eye[2]);
-   const survey=typeof currentHole.scenery==='function';
-   const airborne=coverAltitude(above,survey);
-   if(airborne<=0)return;
-   // Enumerate the full shader fade band plus a complete tile of margin.
-   // Crossing a tile boundary must not remove still-visible rough stems.
+   const survey=typeof currentHole.scenery==='function',airborne=coverAltitude(above,survey);
+   if(airborne<=0)return [];
+   // Keep the entire animation/opacity fade band through tile boundaries.
    const xi=Math.floor(eye[0]/cell),zi=Math.floor(eye[2]/cell),r0=Math.ceil(49/cell)+1,tileReach=cell*.72;
    const visible=[];
    for(let z=zi-r0;z<=zi+r0;z++)for(let x=xi-r0;x<=xi+r0;x++){
@@ -1663,23 +1625,20 @@ export function view3d(canvas){
      const d=[px-eye[0],renderedGround(px,pz)+.25-eye[1],pz-eye[2]],f=-dot(d,k),distance=Math.hypot(...d);
      if(distance>49+tileReach||f+tileReach<=0||Math.abs(dot(d,r))>f*horizontal+tileReach*Math.hypot(1,horizontal)||
         Math.abs(dot(d,u))>f*half+tileReach*Math.hypot(1,half))continue;
-     visible.push({x,z,distance});
+     visible.push({x,z,px,pz,distance});
    }
    visible.sort((a,b)=>a.distance-b.distance);
    roughQueue.retain(visible);
-   // The lens crosses many tile boundaries during the establishing shot.
-   // Spread new instance-buffer uploads across frames instead of bulk
-   // building at the tee, while keeping all static scenery and nearby
-   // already-built cover at their usual detail.
-   let budget=2,requested=0,ready=0;
+   let budget=2,requested=0;
+   const drawables=[];
    for(const p of visible){
      const key=p.x+':'+p.z;
      let item=coverTiles.get(key);
      if(!item&&!roughQueue.peek(p.x,p.z)&&requested<8&&roughQueue.request(p.x,p.z))requested++;
      if(!item&&budget>0&&roughQueue.peek(p.x,p.z)){
-       const data=roughQueue.take(p.x,p.z),count=data.length/6,base=baseGrassCount(data);
+       const {data,plants,base,stones}=packCover(roughQueue.take(p.x,p.z)),count=plants+stones;
        budget--;
-       let vao,extraVao,buffer;
+       let vao,extraVao,stoneVao,buffer;
        if(count){
          buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
          gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
@@ -1692,53 +1651,84 @@ export function view3d(canvas){
            return v;
          };
          if(base)vao=makeVao(0);
-         if(count>base)extraVao=makeVao(base*24);
+         if(plants>base)extraVao=makeVao(base*24);
+         if(stones)stoneVao=makeVao(plants*24);
        }
-       item={vao,extraVao,buffer,count,base,born:motion.time};
+       item={vao,extraVao,stoneVao,buffer,count,plants,base,stones,born:motion.time};
        coverTiles.set(key,item);
      }
      if(item){coverTiles.delete(key);coverTiles.set(key,item);}
      if(!item?.count)continue;
      const growth=airborne*coverBirth(motion.time-item.born),detail=coverDetail(p.distance);
-     if(growth<=0)continue;
-     if(!ready++){
-       gl.useProgram(cover);
-       gl.uniformMatrix4fv(coverLoc.vp,false,vp);
-       gl.uniform3fv(coverLoc.eye,eye);
-       gl.uniform3f(coverLoc.nearBall,ball?.x??0,ball?.z??0,ball?1-clamp((ball.y-height(ball.x,ball.z))/.55,0,1):0);
-       gl.uniform2f(coverLoc.plantWind,motion.windX,motion.windZ);
-       gl.uniform4fv(coverLoc.plantPhase,motion.phase);
-       gl.uniform1f(coverLoc.wet,wet);gl.uniform1f(coverLoc.rain,rain);
-       gl.uniform3fv(coverLoc.nativeHerb,hole.botany.leaf);
-       gl.uniform3fv(coverLoc.nativeSeed,hole.botany.bloom);
-       gl.uniform3fv(coverLoc.nativeStone,hole.botany.gravel);
-       gl.uniform3fv(coverLoc.coverSun,hole.solar);
-       gl.uniformMatrix4fv(coverLoc.greenLight,false,hole.gm);
-       gl.uniform1f(coverLoc.refLighting,Number(Boolean(hole.lighting)));
-       gl.uniformMatrix4fv(coverLoc.teeLight,false,hole.tm);
-       gl.uniform3f(coverLoc.teeShade,...tee,geometry.teeMarks.count?1:0);
-       gl.uniformMatrix4fv(coverLoc.staticLight,false,sm);gl.uniformMatrix4fv(coverLoc.robotLight,false,rm);
-       gl.uniform1f(coverLoc.robotShadowOn,hasRobot?1:0);gl.uniform1f(coverLoc.aa,plantAA?1:0);
-     }
-     gl.uniform1f(coverLoc.growth,growth);
-     if(item.base){
-       gl.uniform1f(coverLoc.detailFade,detail);
-       gl.bindVertexArray(item.vao);
-       gl.drawArraysInstanced(gl.TRIANGLES,0,detail>0?63:27,item.base);
-     }
-     if(item.extraVao&&p.distance<34+tileReach){
-       // The three primary blades per extra tuft fill gaps without
-       // tripling the most detailed geometry or far-away overdraw.
-       gl.bindVertexArray(item.extraVao);
-       gl.drawArraysInstanced(gl.TRIANGLES,0,27,item.count-item.base);
-     }
+     if(growth>0)drawables.push({...p,item,growth,detail,steps:p.distance<21?CLOSE_STEM:SIMPLE_STEM,
+       extra:p.distance<34+tileReach,showStones:p.distance<38+tileReach});
    }
    while(coverTiles.size>112){
-     const key=coverTiles.keys().next().value,item=coverTiles.get(key);
-     if(item.count){if(item.vao)gl.deleteVertexArray(item.vao);if(item.extraVao)gl.deleteVertexArray(item.extraVao);gl.deleteBuffer(item.buffer);}
-     coverTiles.delete(key);
+     const key=coverTiles.keys().next().value;
+     releaseCover(coverTiles.get(key));coverTiles.delete(key);
    }
-   if(ready)gl.useProgram(scene);
+   return drawables;
+ }
+ function coverGeometry(drawables,uniforms,{vp,eye,near,motion},depthOnly=false){
+   gl.uniformMatrix4fv(uniforms.vp,false,vp);
+   gl.uniform3fv(uniforms.eye,eye);gl.uniform3fv(uniforms.nearBall,near);
+   gl.uniform2f(uniforms.plantWind,motion.windX,motion.windZ);
+   gl.uniform4fv(uniforms.plantPhase,motion.phase);
+   for(const {item,growth,detail,steps,extra,showStones} of drawables){
+     gl.uniform1f(uniforms.growth,growth);
+     gl.uniform1i(uniforms.bladeSteps,steps);
+     if(item.base){
+       gl.uniform1f(uniforms.detailFade,detail);
+       gl.bindVertexArray(item.vao);
+       gl.drawArraysInstanced(gl.TRIANGLES,0,steps*(!depthOnly&&detail>0?7:3),item.base);
+     }
+     if(item.extraVao&&extra){
+       gl.bindVertexArray(item.extraVao);
+       gl.drawArraysInstanced(gl.TRIANGLES,0,steps*3,item.plants-item.base);
+     }
+     if(item.stoneVao&&showStones){
+       gl.bindVertexArray(item.stoneVao);
+       gl.drawArraysInstanced(gl.TRIANGLES,0,STONE_VERTEX_COUNT,item.stones);
+     }
+   }
+ }
+ function shadowCover(drawables,args,renderedGround,look){
+   const {eye}=args,alt=eye[1]-renderedGround(eye[0],eye[2]);
+   const strength=1-clamp((alt-4)/6,0,1);
+   if(strength<=0||!drawables.length)return [ident,0];
+   const dx=look[0]-eye[0],dz=look[2]-eye[2],d=Math.hypot(dx,dz)||1;
+   const snap=n=>Math.round(n*10)*.10;
+   const x=snap(eye[0]+dx/d*3.1),z=snap(eye[2]+dz/d*3.1);
+   const edge=COVER_SHADOW_RANGE+3+roughTileSize*.5;
+   const cast=drawables.filter(p=>Math.abs(p.px-x)<edge&&Math.abs(p.pz-z)<edge);
+   if(!cast.length)return [ident,0];
+   const light=sunMatrix([x,renderedGround(x,z)+.35,z],COVER_SHADOW_RANGE,1,39,hole.solar);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,plantDepth.fb);
+   gl.viewport(0,0,COVER_SHADOW_SIZE,COVER_SHADOW_SIZE);
+   gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+   gl.useProgram(coverDepthProgram);
+   gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(.55,1);
+   coverGeometry(cast,depthCoverLoc,{...args,vp:light},true);
+   gl.disable(gl.POLYGON_OFFSET_FILL);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+   return [light,strength];
+ }
+ function drawCover(drawables,args,{wet,rain,sm,rm,hasRobot}){
+   if(!drawables.length)return;
+   gl.useProgram(cover);
+   gl.uniform1f(coverLoc.wet,wet);gl.uniform1f(coverLoc.rain,rain);
+   gl.uniform3fv(coverLoc.nativeHerb,hole.botany.leaf);
+   gl.uniform3fv(coverLoc.nativeSeed,hole.botany.bloom);
+   gl.uniform3fv(coverLoc.nativeStone,hole.botany.gravel);
+   gl.uniform3fv(coverLoc.coverSun,hole.solar);
+   gl.uniformMatrix4fv(coverLoc.greenLight,false,hole.gm);
+   gl.uniform1f(coverLoc.refLighting,Number(Boolean(hole.lighting)));
+   gl.uniformMatrix4fv(coverLoc.teeLight,false,hole.tm);
+   gl.uniform3f(coverLoc.teeShade,...tee,geometry.teeMarks.count?1:0);
+   gl.uniformMatrix4fv(coverLoc.staticLight,false,sm);gl.uniformMatrix4fv(coverLoc.robotLight,false,rm);
+   gl.uniform1f(coverLoc.robotShadowOn,hasRobot?1:0);gl.uniform1f(coverLoc.aa,plantAA?1:0);
+   coverGeometry(drawables,coverLoc,args);
+   gl.useProgram(scene);
  }
 
  let lastShadowRobot=null,lastShadowProgress=NaN,lastShadowKind='',lastShadowPose=null,lastBagKey=null,rm=ident;
@@ -1830,9 +1820,19 @@ export function view3d(canvas){
 
    if(turfStrike)drawTurfStrike(turfStrike);
    if(sandTraces.advance(sandTrail))upload(geometry.sandTrace,sandTraceMesh(sandTraces.marks,renderedGround));
+   const {v,k,r,u}=lookAxes(eye,look,true), half=Math.tan(.82*.5),q=1/half,n=.16,g=1340;
+   const p=[q*h/w,0,0,0,0,q,0,0,0,0,(g+n)/(n-g),-1,0,0,2*g*n/(n-g),0];
+   const horizontal=half*w/h,vp=mul(p,v);
+   const motion=sampleGrassMotion(clock,windX,windZ);
+   const near=!fly&&ball?[ball.x,ball.z,1-clamp((ball.y-height(ball.x,ball.z))/.55,0,1)]:[0,0,0];
+   const coverArgs={eye,near,vp,motion};
+   const coverToDraw=prepareCover({eye,motion,horizontal,half,r,u,k,renderedGround});
+   const [coverLight,coverStrength]=shadowCover(coverToDraw,coverArgs,renderedGround,look);
+
    gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);
    gl.useProgram(scene);
    gl.uniform3fv(loc.sun,hole.solar);
+   gl.uniformMatrix4fv(loc.coverLight,false,coverLight);gl.uniform1f(loc.coverShadowOn,coverStrength);
    gl.uniform1f(loc.monterey,Number(hole.monterey));
    gl.uniform1f(loc.refLighting,Number(Boolean(hole.lighting)));
    if(hole.lighting){
@@ -1855,19 +1855,15 @@ export function view3d(canvas){
    gl.uniform3fv(loc.roughEarth,hole.botany.gravel);
    gl.uniform1f(loc.wet,wet);gl.uniform1f(loc.rain,rain);gl.uniform2f(loc.windWorld,windX,windZ);
    gl.uniform1f(loc.skyPhotoMix,visualReveal(clock,skyDecodedAt,1200));
-   const motion=sampleGrassMotion(clock,windX,windZ);
    gl.uniform2f(loc.plantWind,motion.windX,motion.windZ);gl.uniform4fv(loc.plantPhase,motion.phase);
    gl.uniform1f(loc.plantAA,Number(plantAA));gl.uniform1f(loc.elapsed,clock/1000);gl.uniform2f(loc.size,w,h);
    gl.uniform3fv(loc.eye,eye);
    gl.uniform2fv(loc.cupCentre,pin);
    if(hole.lighting)gl.uniform4f(loc.poleShade,pin[0]+.28*flagLift*flagLift,pin[1],hy+1.4*flagLift,flagLift<1?1:0);
    gl.uniform1f(loc.robotShadowOn,lastShadowRobot?1:0);gl.uniformMatrix4fv(loc.robotLight,false,rm);
-   const {v,k,r,u}=lookAxes(eye,look,true), half=Math.tan(.82*.5),q=1/half,n=.16,g=1340;
-   const p=[q*h/w,0,0,0,0,q,0,0,0,0,(g+n)/(n-g),-1,0,0,2*g*n/(n-g),0];
    gl.uniform3fv(loc.rightDir,r);gl.uniform3fv(loc.upDir,u);gl.uniform3fv(loc.forwardDir,k.map(x=>-x));
    gl.uniform2f(loc.rayScale,half*w/h,half);
    gl.disable(gl.DEPTH_TEST);gl.uniform1f(loc.skyPass,1);gl.uniformMatrix4fv(loc.vp,false,ident);draw(geometry.backdrop);
-   const vp=mul(p,v);
    gl.frontFace(gl.CW); // The course view reflects X; keep front-facing shading unchanged.
    gl.enable(gl.DEPTH_TEST);gl.uniform1f(loc.skyPass,0);gl.uniformMatrix4fv(loc.vp,false,vp);
    if(!fly&&ball){
@@ -1884,7 +1880,6 @@ export function view3d(canvas){
    // Static geometry is contiguous per terrain tile. Cull with the
    // exact AABB support against camera planes; do not lower resolution or
    // remove the source ground behind greens, water or moving cameras.
-   const horizontal=half*w/h;
    gl.bindVertexArray(geometry.terrain.vao);
    const planes=terrainClipPlanes(k,r,u,horizontal,half);
    let submitted=0;
@@ -1908,7 +1903,7 @@ export function view3d(canvas){
         Math.abs(dot(d,u))>forward*half+reach*planeY||(tile.detail&&Math.hypot(...d)-reach>66))continue;
      gl.drawArrays(gl.TRIANGLES,tile.start,tile.count);
    }
-   drawCover({eye,wet,rain,motion,horizontal,half,r,u,k,vp,sm,rm,hasRobot:lastShadowRobot,renderedGround,ball:fly?null:ball,fly});
+   drawCover(coverToDraw,coverArgs,{wet,rain,sm,rm,hasRobot:lastShadowRobot});
    if(plantAA)gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
    draw(geometry.water);draw(geometry.sea);
    if(!fly){
