@@ -20,6 +20,7 @@ import {createGrassMotion,coverDetail,coverAltitude,coverBirth} from './grass-mo
 import {turfAtlasLayout,turfPaintColor,sampleTurfClasses,markGreenCollar} from './course-turf.mjs';
 import {SURFACE_ORDER} from './courses/source-terrain.mjs';
 import {packCover,coverVertex,coverDepth,CLOSE_STEM,SIMPLE_STEM,STONE_VERTEX_COUNT,COVER_SHADOW_SIZE,COVER_SHADOW_RANGE} from './ground-cover.mjs';
+import {shortTurfTile,SHORT_TILE,SHORT_REACH,SHORT_SINK,SHORT_BLADES} from './short-turf.mjs';
 import {makeRoughTileQueue} from './rough-tile-queue.mjs';
 import {courseBotany,decorationLie} from './course-botany.mjs';
 import {makeTreeAtlas,tagTreeFlex,treeFlexGLSL,TREE_FLEX_TAG,denseUnderstoryBeds} from './vegetation.mjs';
@@ -199,6 +200,18 @@ float bunker(vec2 p,vec4 profile){
 }
 // Crisp at close range. At distance leave the area-weighted mip coverage
 // intact (including narrow strips) so the outline does not crawl in motion.
+// A filtered, world-locked carpet of small leaf impressions. The short
+// instanced tips sit on top of it at close range, not on a bare smooth layer.
+float turfFibre(vec2 axis,vec2 scale,float footprint){
+ vec2 cell=axis*scale,id=floor(cell),uv=fract(cell)-.5;
+ float jitter=fract(dot(id,vec2(.754877666,.569840296))+.5);
+ float lean=(jitter-.5)*.57;
+ float side=abs(uv.x+(jitter-.5)*.44+lean*uv.y);
+ float soft=.035+min(.19,footprint*scale.x*.22);
+ float spine=(1.-smoothstep(.085-soft,.16+soft,side))*(1.-smoothstep(.21,.49,abs(uv.y)));
+ return (spine-.20)*(jitter*.63+.51);
+}
+
 float turfEdge(float coverage,float footprint){
  return mix(smoothstep(.22,.78,coverage),coverage,smoothstep(.30,1.35,footprint));
 }
@@ -325,7 +338,9 @@ void main(){
      float grassLeaf=(texture(turfMap,leafAx*vec2(21.3,12.7)).r-.50)*.29*closest;
      float packed=(noise(leafAx*vec2(11.9,22.7))-.48)*.135*closest;
      float lay=(noise(leafAx*vec2(3.90,9.1))-.5)*.11*(1.-smoothstep(.14,.41,footprint));
-     float grain=grassLeaf+packed+lay;
+     float knitted=(texture(turfMap,leafAx*vec2(8.7,21.5)).r-.49)*.16*(1.-smoothstep(.036,.235,footprint));
+     float fibres=turfFibre(leafAx,vec2(57.,39.),footprint)*(1.-smoothstep(.012,.061,footprint))*.17;
+     float grain=grassLeaf+packed+lay+knitted+fibres;
      float coma=(.5+.5*abs(dot(normalize(view.xz+vec2(.0001)),vec2(.522,.853))))*(1.-max(0.,dot(n,view)))*.023;
      groomed*=vec3(1.+grain*.89,1.+grain,1.+grain*.54+coma);
    }
@@ -338,7 +353,9 @@ void main(){
        float closeLeaves=1.-smoothstep(.034,.161,footprint);
        float fibres=(texture(turfMap,grassAx*vec2(15.8,25.9)).r-.46)*.43*closeLeaves;
        float lawnWeave=(noise(grassAx*vec2(18.5,8.0))-.5)*.106*(1.-smoothstep(.038,.25,footprint));
-       float wave=(noise(grassAx*.95)-.53)*.069;
+       float tuftTone=(texture(turfMap,grassAx*vec2(4.6,9.3)+vec2(.17,.61)).r-.49)*.26*(1.-smoothstep(.058,.38,footprint));
+       float underFibre=turfFibre(grassAx,vec2(34.,24.),footprint)*(1.-smoothstep(.025,.107,footprint))*.22;
+       float wave=(noise(grassAx*.95)-.53)*.069+tuftTone+underFibre;
        // The packed leaves have a directional sheen: two adjacent cuts
        // remain readable in overcast light as well as in direct sunlight.
        float interval=grassAx.x*.27+grassAx.y*.048;
@@ -902,7 +919,8 @@ precision highp float;
 in vec3 vPos,stoneNormal;
 in float bladeT,species,fade,seed,bendLight;
 flat in int botanyKind;
-uniform vec3 eye,nativeHerb,nativeSeed,nativeStone,coverSun;
+uniform vec3 eye,nativeHerb,nativeSeed,nativeStone,nativeTurf,coverSun;
+uniform vec2 cupCentre;
 uniform float wet,rain;
 uniform mat4 staticLight, robotLight, teeLight, greenLight;
 uniform highp sampler2DShadow staticShadow,robotShadow,teeShadow,greenShadow;
@@ -942,7 +960,7 @@ float stoneFlecks(vec2 p){
 }
 void main(){
  shadowPixelX=dFdx(vPos);shadowPixelY=dFdy(vPos);
- if(fade<.035)discard;
+ if(fade<.035||(botanyKind==5&&distance(vPos.xz,cupCentre)<${CUP_RADIUS}+.012))discard;
  float light=coverShade();
 
  float teeFade=1.-smoothstep(2.70,3.15,length(vPos.xz-teeShade.xy));
@@ -975,8 +993,12 @@ void main(){
    shade=nativeStone*(.57+.48*Sun+.13*softened.y+mineral)*(.85+.27*seed);
    shade*=.87+.13*smoothstep(-.08,.40,softened.y);
  }
+ if(botanyKind>=4){
+   vec3 tint=botanyKind==5?nativeTurf+vec3(.039,.065,.028):nativeTurf+vec3(.014,.029,.010);
+   shade=tint*mix(.87,1.24,smoothstep(.03,.93,bladeT))*mix(.93,1.10,species);
+ }
  shade*=mix(.68,1.17,light*mix(.76,1.,bendLight))*(1.-wet*.16);
- shade+=vec3(.135,.118,.053)*smoothstep(.47,.80,bladeT)*smoothstep(.66,1.,seed)*light*.45;
+ shade+=vec3(.135,.118,.053)*smoothstep(.47,.80,bladeT)*smoothstep(.66,1.,seed)*light*(botanyKind>=4?.25:.45);
  float dew=smoothstep(.65,1.,bladeT)*smoothstep(.86,1.,seed)*wet;
  shade+=vec3(.11,.12,.11)*dew*(botanyKind==3?.12:1.);
  float fog=(1.-exp2(-distance(vPos,eye)*(.00090+.0030*wet+.00115*rain)))*.85;
@@ -1090,7 +1112,7 @@ export function view3d(canvas){
  const cover=makeProgram(gl,coverVertex,coverFragment),coverDepthProgram=makeProgram(gl,coverVertex,coverDepth);
  const coverUniforms=['vp','eye','nearBall','plantWind','plantPhase','growth','detailFade','bladeSteps'];
  const depthCoverLoc=Object.fromEntries(coverUniforms.map(k=>[k,gl.getUniformLocation(coverDepthProgram,k)]));
- const coverLoc=Object.fromEntries([...coverUniforms,'wet','rain','teeLight','teeShade','teeShadow','staticLight','robotLight','staticShadow','robotShadow','robotShadowOn','aa','nativeHerb','nativeSeed','nativeStone','coverSun','greenLight','greenShadow','refLighting'].map(k=>[k,gl.getUniformLocation(cover,k)]));
+ const coverLoc=Object.fromEntries([...coverUniforms,'wet','rain','teeLight','teeShade','teeShadow','staticLight','robotLight','staticShadow','robotShadow','robotShadowOn','aa','nativeHerb','nativeSeed','nativeStone','nativeTurf','cupCentre','coverSun','greenLight','greenShadow','refLighting'].map(k=>[k,gl.getUniformLocation(cover,k)]));
  gl.useProgram(cover);gl.uniform1i(coverLoc.staticShadow,4);gl.uniform1i(coverLoc.robotShadow,5);gl.uniform1i(coverLoc.teeShadow,11);gl.uniform1i(coverLoc.greenShadow,12);
  const nativeSamples=gl.getParameter(gl.SAMPLES),plantAA=nativeSamples>1;
  const resolveEdges=createAntialias(gl,makeProgram,nativeSamples),drawRain=createRainOverlay(gl,makeProgram);
@@ -1442,6 +1464,8 @@ export function view3d(canvas){
    for(let i=0;i<data.length;i+=21){
      const x=(data[i]+data[i+7]+data[i+14])/3,z=(data[i+2]+data[i+9]+data[i+16])/3,f=i/7*4;
      const detail=data[i+6]===MAT.grassBlade&&Math.max(flex[f+3],flex[f+7],flex[f+11])<.041;
+     // The old isolated spikes are replaced by the locally tiled fine nap.
+     if(detail&&['tee','fairway','green'].includes(surface(x,z)))continue;
      const key=Math.floor(x/cell)+':'+Math.floor(z/cell)+':'+Number(detail);
      let bin=bins.get(key);
      if(!bin){bin={offsets:[],lo:[Infinity,Infinity,Infinity],hi:[-Infinity,-Infinity,-Infinity],detail};bins.set(key,bin);}
@@ -1470,7 +1494,7 @@ export function view3d(canvas){
        cursor+=21;
      }
    }
-   return {packed,normals,ranges};
+   return {packed:packed.subarray(0,cursor),normals:normals.subarray(0,cursor/7*4),ranges};
  }
  // Keep the shadow bake neutral and mip-stable. At the maximum sway
  // this is still within the camera/culling and filtered shadow margins.
@@ -1587,19 +1611,24 @@ export function view3d(canvas){
    }
  }
 
- const coverTiles=new Map(),sampleGrassMotion=createGrassMotion();
+ const coverTiles=new Map(),shortTiles=new Map(),sampleGrassMotion=createGrassMotion();
  const roughQueue=makeRoughTileQueue(
    ()=>new Worker(new URL('./rough-tile-worker.mjs',import.meta.url),{type:'module'}),
    (x,z)=>{
     const survey=typeof currentHole.scenery==='function',arid=hole.env?.code===1;
     const classify=arid?(x,z)=>decorationLie(surface(x,z),currentHole.mappedAt(x,z),true):surface;
     // Keep abandoned worker environments responsive on the drawing thread.
-    return roughTile(x,z,classify,hole.renderedGround,survey?(arid?22:25):30,hole.botany);
+    return roughTile(x,z,classify,hole.renderedGround,survey?(arid?22:25):30,hole.botany,4);
    },(globalThis.navigator?.hardwareConcurrency??2)>=8?2:1
+ );
+ const shortQueue=makeRoughTileQueue(
+   ()=>new Worker(new URL('./rough-tile-worker.mjs',import.meta.url),{type:'module'}),
+   (x,z)=>shortTurfTile(x,z,surface,hole.renderedGround),1
  );
  function resetRoughQueue(){
   const survey=typeof currentHole.scenery==='function',arid=hole.env?.code===1;
   roughQueue.setHole({course:currentHole.courseId,hole:currentHole.number,density:survey?(arid?22:25):30,arid},hole.renderedGround);
+  shortQueue.setHole({course:currentHole.courseId,hole:currentHole.number,short:true,rootSink:SHORT_SINK},hole.renderedGround);
  }
  resetRoughQueue();
  function releaseCover(tile){
@@ -1610,6 +1639,8 @@ export function view3d(canvas){
  function clearCover(){
    for(const tile of coverTiles.values())releaseCover(tile);
    coverTiles.clear();
+   for(const tile of shortTiles.values())releaseCover(tile);
+   shortTiles.clear();
  }
  function prepareCover({eye,motion,horizontal,half,r,u,k,renderedGround}){
    const cell=roughTileSize,above=eye[1]-renderedGround(eye[0],eye[2]);
@@ -1669,6 +1700,52 @@ export function view3d(canvas){
    }
    return drawables;
  }
+ function prepareShort({eye,motion,horizontal,half,r,u,k,renderedGround}){
+   const cell=SHORT_TILE,margin=cell*.72,radius=SHORT_REACH+margin;
+   if(eye[1]-renderedGround(eye[0],eye[2])>=SHORT_REACH){shortQueue.retain([]);return [];}
+   const xi=Math.floor(eye[0]/cell),zi=Math.floor(eye[2]/cell),band=Math.ceil(radius/cell)+1,visible=[];
+   for(let z=zi-band;z<=zi+band;z++)for(let x=xi-band;x<=xi+band;x++){
+     const px=(x+.5)*cell,pz=(z+.5)*cell;
+     if(px<bounds[0]-margin||px>bounds[1]+margin||pz<bounds[2]-margin||pz>bounds[3]+margin)continue;
+     if((px-eye[0])**2+(pz-eye[2])**2>radius*radius)continue;
+     const d=[px-eye[0],renderedGround(px,pz)-eye[1],pz-eye[2]],f=-dot(d,k),distance=Math.hypot(...d);
+     if(distance>radius||f+margin<=0||Math.abs(dot(d,r))>f*horizontal+margin*Math.hypot(1,horizontal)||
+        Math.abs(dot(d,u))>f*half+margin*Math.hypot(1,half))continue;
+     visible.push({x,z,distance});
+   }
+   visible.sort((a,b)=>a.distance-b.distance);shortQueue.retain(visible);
+   let budget=2,asked=0;
+   const drawables=[];
+   for(const p of visible){
+     const key=p.x+':'+p.z;let item=shortTiles.get(key);
+     if(!item&&!shortQueue.peek(p.x,p.z)&&asked<6&&shortQueue.request(p.x,p.z))asked++;
+     if(!item&&budget>0&&shortQueue.peek(p.x,p.z)){
+       const data=shortQueue.take(p.x,p.z),count=data.length/6;budget--;
+       let buffer,vao;
+       if(count){
+         buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+         vao=gl.createVertexArray();gl.bindVertexArray(vao);
+         for(let i=0;i<2;i++){
+           gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12);
+           gl.vertexAttribDivisor(i,1);
+         }
+       }
+       item={buffer,vao,count,born:motion.time,short:true};
+     }
+     if(item){
+       shortTiles.delete(key);shortTiles.set(key,item);
+       if(item.count){
+         const growth=coverBirth(motion.time-item.born);
+         if(growth>0)drawables.push({item,growth});
+       }
+     }
+   }
+   while(shortTiles.size>100){
+     const key=shortTiles.keys().next().value;
+     releaseCover(shortTiles.get(key));shortTiles.delete(key);
+   }
+   return drawables;
+ }
  function coverGeometry(drawables,uniforms,{vp,eye,near,motion},depthOnly=false){
    gl.uniformMatrix4fv(uniforms.vp,false,vp);
    gl.uniform3fv(uniforms.eye,eye);gl.uniform3fv(uniforms.nearBall,near);
@@ -1676,6 +1753,11 @@ export function view3d(canvas){
    gl.uniform4fv(uniforms.plantPhase,motion.phase);
    for(const {item,growth,detail,steps,extra,showStones} of drawables){
      gl.uniform1f(uniforms.growth,growth);
+     if(item.short){
+       gl.bindVertexArray(item.vao);
+       gl.drawArraysInstanced(gl.TRIANGLES,0,SIMPLE_STEM*SHORT_BLADES,item.count);
+       continue;
+     }
      gl.uniform1i(uniforms.bladeSteps,steps);
      if(item.base){
        gl.uniform1f(uniforms.detailFade,detail);
@@ -1720,6 +1802,7 @@ export function view3d(canvas){
    gl.uniform3fv(coverLoc.nativeHerb,hole.botany.leaf);
    gl.uniform3fv(coverLoc.nativeSeed,hole.botany.bloom);
    gl.uniform3fv(coverLoc.nativeStone,hole.botany.gravel);
+   gl.uniform3fv(coverLoc.nativeTurf,hole.shortTurf);gl.uniform2fv(coverLoc.cupCentre,pin);
    gl.uniform3fv(coverLoc.coverSun,hole.solar);
    gl.uniformMatrix4fv(coverLoc.greenLight,false,hole.gm);
    gl.uniform1f(coverLoc.refLighting,Number(Boolean(hole.lighting)));
@@ -1826,7 +1909,9 @@ export function view3d(canvas){
    const motion=sampleGrassMotion(clock,windX,windZ);
    const near=!fly&&ball?[ball.x,ball.z,1-clamp((ball.y-height(ball.x,ball.z))/.55,0,1)]:[0,0,0];
    const coverArgs={eye,near,vp,motion};
-   const coverToDraw=prepareCover({eye,motion,horizontal,half,r,u,k,renderedGround});
+   const coverView={eye,motion,horizontal,half,r,u,k,renderedGround};
+   const coverToDraw=prepareCover(coverView);
+   const shortToDraw=prepareShort(coverView);
    const [coverLight,coverStrength]=shadowCover(coverToDraw,coverArgs,renderedGround,look);
 
    gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -1903,7 +1988,7 @@ export function view3d(canvas){
         Math.abs(dot(d,u))>forward*half+reach*planeY||(tile.detail&&Math.hypot(...d)-reach>66))continue;
      gl.drawArrays(gl.TRIANGLES,tile.start,tile.count);
    }
-   drawCover(coverToDraw,coverArgs,{wet,rain,sm,rm,hasRobot:lastShadowRobot});
+   drawCover(shortToDraw.concat(coverToDraw),coverArgs,{wet,rain,sm,rm,hasRobot:lastShadowRobot});
    if(plantAA)gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
    draw(geometry.water);draw(geometry.sea);
    if(!fly){

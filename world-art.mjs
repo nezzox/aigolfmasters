@@ -30,7 +30,7 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
   const rootX=col*cell,rootZ=row*cell,instances=[],span=density;
   for(let layer=0;layer<layers;layer++){
    const r=rng(seed^Math.imul(layer,12850829));
-   const ox=layer===1?.37:layer===2?.69:0,oz=layer===1?.67:layer===2?.32:0;
+   const ox=layer===1?.37:layer===2?.69:layer===3?.21:0,oz=layer===1?.67:layer===2?.32:layer===3?.54:0;
    for(let j=0;j<span;j++)for(let i=0;i<span;i++){
      const x=rootX+(i+(.07+.86*r()+ox)%1)*cell/span;
      const z=rootZ+(j+(.07+.86*r()+oz)%1)*cell/span;
@@ -52,6 +52,12 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
        if(r()>.064+.17*patch||![[.63,0],[-.63,0],[0,.63],[0,-.63]].every(([dx,dz])=>clear(x+dx,z+dz)))continue;
        const stone=r()>.17+.32*patch;
        instances.push(x,groundHeight(x,z)-.009,z,stone?.075+r()*.14:.17+r()*.20,r(),(stone?3:2)+r()*.85);
+       continue;
+     }
+     // A fourth low layer breaks bare gaps under the taller original
+     // stems, without increasing the number of large dry tufts or stones.
+     if(layer===3){
+       if(r()<.73)instances.push(x,groundHeight(x,z)-.009,z,.049+r()*(lie==='heavy'?.107:.072),1+Math.min(r(),.9999999),.18+r()*.54);
        continue;
      }
      const thick=tuft>(lie==='heavy'?-.37:-.13);

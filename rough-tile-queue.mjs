@@ -93,7 +93,7 @@ export function makeRoughTileQueue(makeWorker,fallback,workers=1,{
     // before enabling the one upload; visual positions stay identical.
     do{
      const limit=Math.min(data.length,job.offset+72);
-     for(;job.offset<limit;job.offset+=6)data[job.offset+1]=height(data[job.offset],data[job.offset+2])-.009;
+     for(;job.offset<limit;job.offset+=6)data[job.offset+1]=height(data[job.offset],data[job.offset+2])-(config?.rootSink??.009);
     }while(job.offset<data.length&&now()<end);
     if(job.offset>=data.length){projecting.delete(k);ready.set(k,data);}
    }
@@ -119,7 +119,7 @@ export function makeRoughTileQueue(makeWorker,fallback,workers=1,{
   const k=key(x,z),data=ready.get(k);
   if(!data)return null;
   ready.delete(k);
-  if(!height&&heightNow)for(let i=0;i<data.length;i+=6)data[i+1]=heightNow(data[i],data[i+2])-.009;
+  if(!height&&heightNow)for(let i=0;i<data.length;i+=6)data[i+1]=heightNow(data[i],data[i+2])-(config?.rootSink??.009);
   return data;
  }
  return {setHole,peek,request,retain,take};
