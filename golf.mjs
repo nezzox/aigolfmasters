@@ -1,6 +1,8 @@
+import {makeStoneSweep,reboundFromStone} from './rough-stones.mjs';
+import {courseBotany,decorationLie} from './course-botany.mjs';
 import {shotNoiseSeed} from './shot-outcomes.mjs';
 import {surface,height,pin,tee,bounds,currentHole,currentCourse,OLD_COURSE_ID} from './course.mjs';
-import {surveyTreeCollision} from './course-landscape.mjs';
+import {landscapeProfile,surveyTreeCollision} from './course-landscape.mjs';
 import {pacificTreeCollision} from './pebble-world.mjs';
 import {makeTreeSweep,reboundFromTrunk,respondToCrown} from './shot-tree-contact.mjs';
 import {oldCourseTreeCollision} from './old-course-trees.mjs';
@@ -98,20 +100,27 @@ export function shotTimelineIndex(frames,time){
  return low+(time-at)/(frameTime(frames,high)-at);
 }
 const groundY=(x,z)=>height(x,z)+MOTION_BALL_RADIUS;
-const ballHeightOffset=MOTION_BALL_RADIUS-PHYSICAL_BALL_RADIUS,treeIndexes=new Map();
-function activeTreeSweep(){
+const ballHeightOffset=MOTION_BALL_RADIUS-PHYSICAL_BALL_RADIUS,obstacleIndexes=new Map();
+function activeObstacleSweep(){
  const h=currentHole,shape=currentCourse.holes[h.number-1];
- let index=treeIndexes.get(shape);
- if(treeIndexes.has(shape))treeIndexes.delete(shape);
+ let index=obstacleIndexes.get(shape);
+ if(obstacleIndexes.has(shape))obstacleIndexes.delete(shape);
  else{
    const layout={...h,bounds,tee,pin};
    const model=h.courseId===OLD_COURSE_ID?oldCourseTreeCollision:h.theme==='pacific-coast'?pacificTreeCollision:surveyTreeCollision;
-   index=makeTreeSweep(model(layout,height),PHYSICAL_BALL_RADIUS);
+   const tree=makeTreeSweep(model(layout,height),PHYSICAL_BALL_RADIUS);
+   const arid=typeof h.scenery==='function'&&h.theme!=='pacific-coast'&&landscapeProfile(h.courseId).code===1;
+   const lieAt=arid?(x,z)=>decorationLie(surface(x,z),h.mappedAt(x,z),true):surface;
+   const stone=makeStoneSweep(lieAt,height,courseBotany(h.courseId).stone,PHYSICAL_BALL_RADIUS);
+   index=(a,b,limit,passed)=>{
+     const treeHit=tree?.(a,b,limit,passed);
+     return stone(a,b,treeHit?.t??limit)??treeHit;
+   };
  }
  // Server lobbies can rotate through hundreds of holes. Don't retain a
  // spatial index for every forest after a hole has gone out of rotation.
- treeIndexes.set(shape,index);
- if(treeIndexes.size>12)treeIndexes.delete(treeIndexes.keys().next().value);
+ obstacleIndexes.set(shape,index);
+ if(obstacleIndexes.size>12)obstacleIndexes.delete(obstacleIndexes.keys().next().value);
  return index;
 }
 function grade(x,z){
@@ -145,7 +154,7 @@ function clearCupTap(from,target,club){
  return true;
 }
 export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outcomeIndex,pace=1,rimCapture=true,liePenalty=true}){
- const frames=[],events=[],treeSweep=clearCupTap(from,target,club)?null:activeTreeSweep(),crownContacts=new Set();
+ const frames=[],events=[],obstacleSweep=clearCupTap(from,target,club)?null:activeObstacleSweep(),crownContacts=new Set();
  const noise=shotNoiseSeed(seed,outcomeIndex);
  const rand=n=>{const f=Math.sin((noise+n)*12.9898)*43758.5453;return (f-Math.floor(f))*2-1;};
  const air=club.loft>0, wet=clamp(weather.wet??0,0,1);
@@ -191,25 +200,25 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
    result=lie;record(lie,speed,lie);
    return true;
  }
- function hitTree(hit,a,b,velocity,phase){
-   const {t,normal,id,kind='trunk'}=hit,crown=kind==='crown';
+ function hitObstacle(hit,a,b,velocity,phase){
+   const {t,normal,id,kind='trunk'}=hit,crown=kind==='crown',stone=kind==='stone';
    // Bark rebounds from the struck side. Leaf contact starts at the
    // entry point and is remembered so it can't restart on every frame.
    [x,y,z]=a.map((v,i)=>v+(b[i]-v)*t+(crown?0:normal[i]*.001));
    if(crown){
      crownContacts.add(id);
      [vx,vy,vz]=respondToCrown(velocity,normal,hit.resistance);
-   }else [vx,vy,vz]=reboundFromTrunk(velocity,normal);
-   if(phase==='roll'){y=groundY(x,z);vy=0;}
-   push(phase,t);
-   record('tree',Math.hypot(...velocity)*(crown?.55:1),surface(x,z));
-   Object.assign(events.at(-1),{treeId:id,contact:kind});
+   }else [vx,vy,vz]=(stone?reboundFromStone:reboundFromTrunk)(velocity,normal);
+   if(phase==='roll'&&(!stone||vy<.15)){y=groundY(x,z);vy=0;}
+   push(phase==='roll'&&vy>0?'bounce':phase,t);
+   record(stone?'stone':'tree',Math.hypot(...velocity)*(crown?.55:1),surface(x,z));
+   Object.assign(events.at(-1),stone?{stoneId:id,contact:kind}:{treeId:id,contact:kind});
  }
- function tryTree(a,b,velocity,phase,limit=1){
-   if(!treeSweep)return false;
-   const hit=treeSweep([a[0],a[1]-ballHeightOffset,a[2]],[b[0],b[1]-ballHeightOffset,b[2]],limit,phase==='roll'?null:crownContacts);
+ function tryObstacle(a,b,velocity,phase,limit=1){
+   if(!obstacleSweep)return false;
+   const hit=obstacleSweep([a[0],a[1]-ballHeightOffset,a[2]],[b[0],b[1]-ballHeightOffset,b[2]],limit,phase==='roll'?null:crownContacts);
    if(!hit)return false;
-   hitTree(hit,a,b,velocity,phase);
+   hitObstacle(hit,a,b,velocity,phase);
    return true;
  }
  function capture(ax,az,speed,settled=false){
@@ -279,9 +288,9 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
      const touchesGround=(j>2&&y<=ly)||end;
      const a=[ax,ay,az],b=[x,y,z];
      const groundT=touchesGround&&!end?surfaceContactTime(a,b):1;
-     if(tryTree(a,b,[(x-ax)*MOTION_FPS,(y-ay)*MOTION_FPS,(z-az)*MOTION_FPS],'air',groundT)){
+     if(tryObstacle(a,b,[(x-ax)*MOTION_FPS,(y-ay)*MOTION_FPS,(z-az)*MOTION_FPS],'air',groundT)){
        // Follow the measured outgoing path rather than continuing the
-       // original loft arc beyond a tree.
+       // original loft arc beyond an obstacle.
        firstTouchdown=true;break;
      }
      if(touchesGround){
@@ -340,7 +349,7 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
        }
        span=(lo+hi)/2;
      }
-     if(tryTree(a,b,[vx*Math.sqrt(drag),vy-G*DT*.5,vz*Math.sqrt(drag)],firstTouchdown?'air':'bounce',span))continue;
+     if(tryObstacle(a,b,[vx*Math.sqrt(drag),vy-G*DT*.5,vz*Math.sqrt(drag)],firstTouchdown?'air':'bounce',span))continue;
      const dt=DT*span;
      x+=vx*dt;z+=vz*dt;y+=vy*dt-G*dt*dt/2;
      vx*=Math.exp(-.095*dt);vz*=Math.exp(-.095*dt);vy-=G*dt;
@@ -364,12 +373,13 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
    const wx=vx+ax*DT,wz=vz+az*DT,forced=Math.hypot(wx,wz);
    const f=forced?Math.max(0,1-drag*DT/forced):0;
    const nx=wx*f,nz=wz*f;
-   if(treeSweep){
+   if(obstacleSweep){
      const x1=x+(vx+nx)*DT*.5,z1=z+(vz+nz)*DT*.5;
-     if(tryTree([x,y,z],[x1,groundY(x1,z1),z1],[(vx+nx)*.5,0,(vz+nz)*.5],'roll')){
+     if(tryObstacle([x,y,z],[x1,groundY(x1,z1),z1],[(vx+nx)*.5,0,(vz+nz)*.5],'roll')){
        const next=surface(x,z);
        if(hazard(next,speed))return finish();
        safe=[x,z];
+       if(vy>0)airborne=true;
        continue;
      }
    }

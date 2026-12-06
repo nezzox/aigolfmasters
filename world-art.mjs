@@ -1,3 +1,4 @@
+import {roughStones,STONE_TILE_SIZE} from './rough-stones.mjs';
 import {teeMarker,localCourseProps,roofFinish} from './course-scenics.mjs';
 import {crownUV,crownHabit,roundedTimber,grownCrown} from './vegetation.mjs';
 import {height,surface,burnZ,tee,pin,bounds,currentHole} from './course.mjs';
@@ -24,7 +25,7 @@ function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;retur
 // A compact instance field rather than hundreds of thousands of individual
 // triangles in the course mesh. Each patch has a stable world-coordinate seed
 // so camera moves and repeated shots see the same blades.
-export const roughTileSize=12;
+export const roughTileSize=STONE_TILE_SIZE;
 export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,botany=null,layers=1){
   const cell=roughTileSize, seed=Math.imul(col+137,79811)+Math.imul(row+431,13873)+192517;
   const rootX=col*cell,rootZ=row*cell,instances=[],span=density;
@@ -51,7 +52,7 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
        const patch=Math.max(0,tuft*.5+.26*Math.cos(z*.39-x*.18));
        if(r()>.064+.17*patch||![[.63,0],[-.63,0],[0,.63],[0,-.63]].every(([dx,dz])=>clear(x+dx,z+dz)))continue;
        const stone=r()>.17+.32*patch;
-       instances.push(x,groundHeight(x,z)-.009,z,stone?.075+r()*.14:.17+r()*.20,r(),(stone?3:2)+r()*.85);
+       instances.push(x,groundHeight(x,z)-.009,z,stone?.049+r()*.092:.17+r()*.20,r(),(stone?3:2)+r()*.85);
        continue;
      }
      // A fourth low layer breaks bare gaps under the taller original
@@ -81,7 +82,7 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
        const type=r();
        if(type<w){species+=1;size=.105+r()*.17;}
        else if(type<w+s){species+=2;size=.26+r()*.39;}
-       else if(type<w+s+k){species+=3;size=.082+r()*.148;}
+       else if(type<w+s+k){species+=3;size=.054+r()*.093;}
        // Larger accents have an expanded render-only buffer at the lip.
        if(species>=1&&![[-.48,-.48],[.48,-.48],[-.48,.48],[.48,.48]].every(([dx,dz])=>clear(x+dx,z+dz))){
          species-=Math.floor(species); size=h;
@@ -90,6 +91,8 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
      instances.push(x,groundHeight(x,z)-.009,z,size,(layer?1:0)+Math.min(seedValue,.9999999),species);
    }
   }
+  if(botany)for(const {x,z,size,spin} of roughStones(col,row,lieAt,botany.stone))
+   instances.push(x,groundHeight(x,z)-.009,z,size,spin,3+.16+.65*spin);
   return new Float32Array(instances);
 }
 

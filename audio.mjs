@@ -131,6 +131,9 @@ export function createGolfAudio(){
    if(!sample('cup',.71)) for(let i=0;i<3;i++)tone({freq:790-i*105,end:200,vol:.15/(i+1),delay:i*.051});
   }else if(s==='water'){
    if(!sample('splash',.62*(.45+.55*v)))burst({vol:.33,time:.56,freq:1700,q:.43,attack:.032});
+  }else if(s==='stone'){
+   burst({vol:.25*v,time:.048,freq:2190,q:2.1,attack:.002});
+   tone({vol:.095*v,time:.056,freq:1370,end:470,type:'triangle'});
   }else if(s==='tree'){
    burst({vol:.36*v,time:.070,freq:680,q:1.55,attack:.004});
    tone({vol:.12*v,time:.085,freq:258,end:91,type:'triangle'});

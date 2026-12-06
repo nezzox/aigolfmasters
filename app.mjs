@@ -1242,7 +1242,7 @@ function shotEvents(track,events,index,audible){
  while(track.nextEvent<events.length&&events[track.nextEvent].frame<=index){
    const event=events[track.nextEvent++];
    if(!audible)continue;
-   if(event.kind==='cup'||event.kind==='water'||event.kind==='tree')audio.impact(event.kind,event.speed);
+   if(event.kind==='cup'||event.kind==='water'||event.kind==='tree'||event.kind==='stone')audio.impact(event.kind,event.speed);
    else if(event.kind==='impact'&&(event.speed??0)>.7)audio.impact(event.surface,event.speed);
  }
 }

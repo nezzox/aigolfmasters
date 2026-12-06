@@ -1,3 +1,4 @@
+import {SOLID_STONE_MIN} from './rough-stones.mjs';
 import {referenceLight} from './reference-light.mjs';
 import {shorelineSegments,localShorePatches,interpolatedGround} from './shore-detail.mjs';
 import {makeFlagClothMesh,stepFlagWind} from './flag-cloth.mjs';
@@ -1673,6 +1674,10 @@ export function view3d(canvas){
      if(!item&&budget>0&&roughQueue.peek(p.x,p.z)){
        const {data,plants,base,stones}=packCover(roughQueue.take(p.x,p.z)),count=plants+stones;
        budget--;
+       // Solid rocks use the physics surface in both online and offline
+       // play; decorative plants still follow the rendered terrain mesh.
+       for(let i=plants*6;i<data.length;i+=6)if(data[i+3]>=SOLID_STONE_MIN)
+         data[i+1]=height(data[i],data[i+2])-.009;
        let vao,extraVao,stoneVao,buffer;
        if(count){
          buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);

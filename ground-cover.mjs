@@ -1,3 +1,4 @@
+import {SOLID_STONE_MIN} from './rough-stones.mjs';
 import {baseGrassCount} from './grass-motion.mjs';
 import {SHORT_REACH} from './short-turf.mjs';
 
@@ -89,7 +90,22 @@ void main(){
    float a=placementSeed*TAU+float((segment+ringSector[corner])%8)*.7853981634;
    vec3 stone=stonePoint(a,ringLevel[corner],placementSeed,stoneNormal);
    fade=(1.-smoothstep(24.,38.,distanceToEye))*growth;
-   vPos=root+stone*fade;
+   if(shape.x>=${SOLID_STONE_MIN}){
+     // The physics uses the same dimensions and yaw. Fade opacity/LOD,
+     // not the solid shape, so the stone never shrinks under the ball.
+     float theta=float((segment+ringSector[corner])%8)*.7853981634;
+     int t=ringLevel[corner];
+     float rise=t==0?-.12:t==1?.34:t==2?.82:1.;
+     float section=t==0?.9928:t==1?.9404:t==2?.5724:0.;
+     vec3 axis=shape.x*vec3(.95+.15*placementSeed,.47+.16*fract(placementSeed*17.),.68+.21*fract(placementSeed*21.));
+     vec3 face=vec3(cos(theta)*section,rise,sin(theta)*section);
+     float c=cos(placementSeed*TAU),s=sin(placementSeed*TAU);
+     stone=face*axis;
+     vec3 normal=normalize(face/axis);
+     stoneNormal=vec3(c*normal.x-s*normal.z,normal.y,s*normal.x+c*normal.z);
+     stone.xz=vec2(c*stone.x-s*stone.z,s*stone.x+c*stone.z);
+     vPos=root+stone;
+   }else vPos=root+stone*fade;
    bladeT=0.;seed=placementSeed;bendLight=1.;
    gl_Position=vp*vec4(vPos,1.);
    return;
