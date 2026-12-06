@@ -5,7 +5,7 @@ import {dykeBunkers,dryStoneEdge} from './hole-two.mjs';
 import {pathPoint} from './golf.mjs';
 import {mapBoard,courseSheet,blitMapSheet,plannerTreePlacements,treeInk,greenSheet,paintGreenLines} from './planner-art.mjs';
 const isGreen=(x,z)=>surface(x,z)==='green';
-const instrument={board:mapBoard,trace:'#89e2fa',aim:'#f5cf7a',pin:'#ffae93',peer:'#715dd2',peerLine:'#bfb3ff',light:'#edfaff',tag:'#122538'};
+const instrument={board:mapBoard,trace:'#89e2fa',aim:'#f5cf7a',pin:'#ff4657',peer:'#715dd2',peerLine:'#bfb3ff',light:'#edfaff',tag:'#122538'};
 const mapUnits=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100,200,500];
 export function tacticalGridStep(scale){
  return mapUnits.find(step=>step*scale>=36)??mapUnits.at(-1);
@@ -203,14 +203,6 @@ export function planner(canvas){
      const [x,y]=tx(p);ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=1.5;ctx.strokeStyle=stroke;ctx.stroke();}
    };
    const flag=tx(pin);
-   if(!green){
-     const m=cupMarkerPosition(...flag,w,h);
-     if(m.off)offMapMarker(ctx,m,w,h,'PIN OFF MAP');
-     else{
-       ctx.strokeStyle=instrument.pin;ctx.fillStyle=instrument.pin;ctx.lineWidth=1.1;
-       ctx.beginPath();ctx.moveTo(m.x,m.y+3);ctx.lineTo(m.x,m.y-11);ctx.lineTo(m.x+9,m.y-8);ctx.lineTo(m.x,m.y-5);ctx.stroke();ctx.fill();
-     }
-   }
    if(enabled){
      if(!green){ctx.beginPath();ctx.arc(...tx(from),max*scale,0,Math.PI*2);ctx.strokeStyle='#a6ebc36b';ctx.lineWidth=1;ctx.setLineDash([3,5]);ctx.stroke();ctx.setLineDash([]);}
    }
@@ -277,21 +269,30 @@ export function planner(canvas){
      const touch=putting?null:ring?.center??shotPhysicalPoint(shot,true);
      if(touch)dot(touch,4.8,instrument.trace,stop&&Math.hypot(...tx(touch).map((v,i)=>v-tx(stop)[i]))<3?null:instrument.board);
    }
-   if(green){
-     const m=cupMarkerPosition(...flag,w,h);
-     if(m.off)offMapMarker(ctx,m,w,h,'CUP OFF MAP');
-     else{
-       ctx.save();ctx.translate(m.x,m.y);
-       ctx.beginPath();ctx.arc(0,0,6.8,0,Math.PI*2);ctx.strokeStyle=instrument.light;ctx.lineWidth=3.5;ctx.stroke();
-       ctx.strokeStyle='#192e36';ctx.lineWidth=1.6;ctx.stroke();
-       const hoverY=m.y<33?12:-22;
-       const bx=Math.min(w-m.x-34,Math.max(3-m.x,-14)),by=hoverY;
+   const f=cupMarkerPosition(...flag,w,h);
+   if(f.off)offMapMarker(ctx,f,w,h,green?'CUP OFF MAP':'PIN OFF MAP');
+   else{
+     ctx.save();ctx.translate(f.x,f.y);
+     if(green){
+       ctx.beginPath();ctx.arc(0,0,6.8,0,Math.PI*2);
+       ctx.strokeStyle='#192e36';ctx.lineWidth=3.5;ctx.stroke();
+       ctx.strokeStyle=instrument.pin;ctx.lineWidth=1.6;ctx.stroke();
+     }
+     // The red pennant has a dark edge to stay visible on both light and dark turf.
+     ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-10);
+     ctx.lineCap='round';ctx.strokeStyle='#192e36';ctx.lineWidth=3;ctx.stroke();
+     ctx.strokeStyle=instrument.light;ctx.lineWidth=1.2;ctx.stroke();
+     ctx.beginPath();ctx.moveTo(0,-10);ctx.lineTo(10,-7.2);ctx.lineTo(0,-4.5);ctx.closePath();
+     ctx.fillStyle=instrument.pin;ctx.fill();
+     ctx.lineJoin='round';ctx.strokeStyle='#192e36';ctx.lineWidth=1.2;ctx.stroke();
+     if(green){
+       const bx=Math.min(w-f.x-34,Math.max(3-f.x,-14)),by=f.y<33?12:-27;
        ctx.fillStyle=instrument.tag;ctx.fillRect(bx,by,31,13);
        ctx.font='bold 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
-       ctx.fillStyle=instrument.light;ctx.fillText('CUP',bx+15.5,by+6.7);ctx.restore();
+       ctx.fillStyle=instrument.light;ctx.fillText('CUP',bx+15.5,by+6.7);
      }
+     ctx.restore();
    }
-   const f=cupMarkerPosition(...flag,w,h);
    const badges=playerBallBadges(otherBalls,tx,w,h,[tx(actual||from),[f.x,f.y],...(hasAim?[tx(target)]:[])]);
    drawPlayerBadges(ctx,badges);
    dot(actual||from,6.6,'#89e2fa88',null);
