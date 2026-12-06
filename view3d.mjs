@@ -995,6 +995,7 @@ void main(){
  }
  if(botanyKind>=4){
    vec3 tint=botanyKind==5?nativeTurf+vec3(.039,.065,.028):nativeTurf+vec3(.014,.029,.010);
+   if(botanyKind==6)tint=mix(nativeTurf*.84,nativeHerb,species*.40)+vec3(.023,.026,-.008);
    shade=tint*mix(botanyKind==5?.84:.77,botanyKind==5?1.27:1.35,smoothstep(.03,.93,bladeT))*mix(.91,1.12,species);
  }
  shade*=mix(.68,1.17,light*mix(.76,1.,bendLight))*(1.-wet*.16);
@@ -1623,7 +1624,10 @@ export function view3d(canvas){
  );
  const shortQueue=makeRoughTileQueue(
    ()=>new Worker(new URL('./rough-tile-worker.mjs',import.meta.url),{type:'module'}),
-   (x,z)=>shortTurfTile(x,z,surface,hole.renderedGround),1
+   (x,z)=>{
+    const classify=hole.env?.code===1?(px,pz)=>decorationLie(surface(px,pz),currentHole.mappedAt(px,pz),true):surface;
+    return shortTurfTile(x,z,classify,hole.renderedGround);
+   },1
  );
  function resetRoughQueue(){
   const survey=typeof currentHole.scenery==='function',arid=hole.env?.code===1;
