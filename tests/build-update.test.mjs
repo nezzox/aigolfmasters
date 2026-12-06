@@ -21,7 +21,7 @@ test('release stamp in HTML matches the small version manifest',async()=>{
  assert.equal(index.match(/<meta name="agm-build" content="([^"]+)">/)?.[1],manifest.build);
 });
 test('archived multiplayer pages use the compatibility-aware update control',async()=>{
- for(const protocol of [3,4,5,6,7,8,9,10,11]){
+ for(const protocol of [3,4,5,6,7,8,9,10,11,12]){
   const html=await readFile(new URL('../compat-v'+protocol+'.html',import.meta.url),'utf8');
   const build=html.match(/<meta name="agm-build" content="([^"]+)">/)[1];
   const importMap=html.match(/<script type="importmap">([^<]+)<\/script>/);

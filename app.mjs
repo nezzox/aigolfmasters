@@ -616,7 +616,7 @@ function startHole(number,saved=null){
  offscreenSandTrails=[];
  if(number!==currentHole.number||currentCourse.id!==soloCourseId){selectHole(number,soloCourseId);render?.setCourse();}
  setHoleWeather(weatherForHole(season,saved?.elapsed??elapsedWeatherTime(),currentHole.bearing,saved?.weather),!saved);
- from=[...(saved?.ball??tee)];strokes=saved?.count??0;landingRewards=saved?.landingRewards??0;shot=null;activeSwing=null;snapshot=null;
+ from=[...(saved?.count>0?saved.ball:tee)];strokes=saved?.count??0;landingRewards=saved?.landingRewards??0;shot=null;activeSwing=null;snapshot=null;
  target=from.slice();
  zoomIndex=fitZoom;zoomCentre=null;ui.club.value=0;ui.curve.value=0;ui.spin.value=0;ui.pace.value=100;
  saveStroke();

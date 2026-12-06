@@ -66,15 +66,34 @@ function sceneryLoader(geometry,fromWorld,bounds){
  };
  return {scenery,sceneryPoints};
 }
+// The OSM route starts on the edge of this tee rather than at its centre.
+// Keep the source projection and survey polygon fixed; only change where
+// a fresh shot starts and where the shared pair of markers is placed.
+function correctedTee(survey,h){
+ if(survey.id!=='royal-melbourne'||h.number!==6)return h.tee;
+ const mapped=survey.geometry.polygons.find(([kind,id])=>kind==='tee'&&id===747778962);
+ if(!mapped)return h.tee;
+ const ring=mapped[2].map(p=>h.fromWorld(...p));
+ let twiceArea=0,x=0,z=0;
+ for(let i=0;i<ring.length;i++){
+  const [a,b]=ring[i],[c,d]=ring[(i+1)%ring.length],cross=a*d-b*c;
+  twiceArea+=cross;x+=(a+c)*cross;z+=(b+d)*cross;
+ }
+ if(Math.abs(twiceArea)<1)return h.tee;
+ const centre=[x/(3*twiceArea),z/(3*twiceArea)];
+ const [cx,cz]=centre;
+ return [-1.72,0,1.72].every(dx=>[cz-.15,cz+.15].every(dz=>h.mappedSurface(cx+dx,dz)==='tee'))?centre:h.tee;
+}
 function makeSourcedHole(survey,no,{seaHeight=null,theme='survey',profile=null,bunkerRelief=null}){
- const h=survey.toHole(no),modeled=Boolean(profile),teeElevation=modeled?0:h.height(...h.tee);
+ const surveyed=survey.toHole(no),tee=correctedTee(survey,surveyed);
+ const h={...surveyed,tee},modeled=Boolean(profile),teeElevation=modeled?0:h.height(...tee);
  const teeLie=h.mappedSurface(...h.tee),modeledTee=teeLie!=='tee';
  if(![3,4,5].includes(h.par)||!Number.isFinite(teeElevation)||!modeled&&!Number.isFinite(h.height(...h.pin))||
     ['water','building','sand'].includes(teeLie)||h.mappedSurface(...h.pin)!=='green'){
   throw new TypeError('Incomplete tee, green, par or elevation for hole '+no);
  }
- const route=Object.freeze(h.relative.map(p=>Object.freeze(p.slice())));
- const estimatedHeight=modeled?makeReferenceHeight(route,profile.grade):null;
+ const route=Object.freeze(h.relative.map((p,i)=>Object.freeze((i?p:tee).slice())));
+ const estimatedHeight=modeled?makeReferenceHeight(surveyed.relative,profile.grade):null;
  const positions=route.concat(h.greenPolygon??[]);
  const x=positions.map(p=>p[0]),z=positions.map(p=>p[1]);
  const bounds=Object.freeze([Math.floor(Math.min(...x)-115),Math.ceil(Math.max(...x)+115),
