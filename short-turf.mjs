@@ -1,6 +1,6 @@
 // Stable foreground cells for maintained turf. The terrain material carries
 // these same scales into the distance; the geometry is only the close nap.
-export const SHORT_TILE=3.6,SHORT_GRID=30,SHORT_REACH=8.6,SHORT_SINK=.0016;
+export const SHORT_TILE=3.6,SHORT_GRID=30,SHORT_REACH=11.4,SHORT_SINK=.0016;
 export const SHORT_BLADES=5;
 const lip=.064;
 

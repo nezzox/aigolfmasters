@@ -338,7 +338,7 @@ void main(){
      float grassLeaf=(texture(turfMap,leafAx*vec2(21.3,12.7)).r-.50)*.29*closest;
      float packed=(noise(leafAx*vec2(11.9,22.7))-.48)*.135*closest;
      float lay=(noise(leafAx*vec2(3.90,9.1))-.5)*.11*(1.-smoothstep(.14,.41,footprint));
-     float knitted=(texture(turfMap,leafAx*vec2(8.7,21.5)).r-.49)*.16*(1.-smoothstep(.036,.235,footprint));
+     float knitted=(texture(turfMap,leafAx*vec2(8.7,21.5)).r-.49)*.22*(1.-smoothstep(.040,.255,footprint));
      float fibres=turfFibre(leafAx,vec2(57.,39.),footprint)*(1.-smoothstep(.012,.061,footprint))*.17;
      float grain=grassLeaf+packed+lay+knitted+fibres;
      float coma=(.5+.5*abs(dot(normalize(view.xz+vec2(.0001)),vec2(.522,.853))))*(1.-max(0.,dot(n,view)))*.023;
@@ -353,8 +353,8 @@ void main(){
        float closeLeaves=1.-smoothstep(.034,.161,footprint);
        float fibres=(texture(turfMap,grassAx*vec2(15.8,25.9)).r-.46)*.43*closeLeaves;
        float lawnWeave=(noise(grassAx*vec2(18.5,8.0))-.5)*.106*(1.-smoothstep(.038,.25,footprint));
-       float tuftTone=(texture(turfMap,grassAx*vec2(4.6,9.3)+vec2(.17,.61)).r-.49)*.26*(1.-smoothstep(.058,.38,footprint));
-       float underFibre=turfFibre(grassAx,vec2(34.,24.),footprint)*(1.-smoothstep(.025,.107,footprint))*.22;
+       float tuftTone=(texture(turfMap,grassAx*vec2(4.6,9.3)+vec2(.17,.61)).r-.49)*.47*(1.-smoothstep(.090,.43,footprint));
+       float underFibre=turfFibre(grassAx,vec2(26.,18.),footprint)*(1.-smoothstep(.035,.145,footprint))*.35;
        float wave=(noise(grassAx*.95)-.53)*.069+tuftTone+underFibre;
        // The packed leaves have a directional sheen: two adjacent cuts
        // remain readable in overcast light as well as in direct sunlight.
@@ -1138,16 +1138,9 @@ export function view3d(canvas){
    quad(arr,c,M,...f);quad(arr,c,M,...g);
    for(let i=0;i<4;i++){const j=(i+1)%4;quad(arr,c,M,f[i],f[j],g[j],g[i]);}
  }
- const robotSurfaceData=[],bagSurfaceData=[],parkedBag=[];
+ const agent=makeRigStream(),parkedBag=makeRigStream(),misc=[];
  const finishes={lacquer:20,ceramic:21,rubber:22,metal:23,emissive:24,matte:MAT.robotMatte};
- const triSmooth=(arr,color,finish,a,b,d,n,m,p)=>{
-   let i=arr.length/7*4;
-   const data=arr===parkedBag?bagSurfaceData:robotSurfaceData;
-   data[i++]=n[0];data[i++]=n[1];data[i++]=n[2];data[i++]=0;
-   data[i++]=m[0];data[i++]=m[1];data[i++]=m[2];data[i++]=0;
-   data[i++]=p[0];data[i++]=p[1];data[i++]=p[2];data[i]=0;
-   tri(arr,color,finishes[finish]??MAT.metal,a,b,d);
- };
+ const triSmooth=(arr,color,finish,a,b,d,n,m,p)=>arr.triangle(color,finishes[finish]??MAT.metal,a,b,d,n,m,p);
  const characterArt={
    triSmooth,
    triSurface:(a,c,finish,p,n)=>triSmooth(a,c,finish,p[0],p[1],p[2],n[0],n[1],n[2]),
@@ -1185,6 +1178,14 @@ export function view3d(canvas){
  function upload(obj,data){
    uploadArray(obj,'positionStage',obj.buffer,data);
    obj.count=data.length/7;
+ }
+ function uploadRig(obj,stream){
+   const {count,positions,normals}=stream;
+   gl.bindBuffer(gl.ARRAY_BUFFER,obj.buffer);
+   gl.bufferData(gl.ARRAY_BUFFER,positions.subarray(0,count*7),gl.DYNAMIC_DRAW);
+   gl.bindBuffer(gl.ARRAY_BUFFER,obj.normalBuffer);
+   gl.bufferData(gl.ARRAY_BUFFER,normals.subarray(0,count*4),gl.DYNAMIC_DRAW);
+   obj.count=count;
  }
  function draw(obj){gl.bindVertexArray(obj.vao);gl.drawArrays(gl.TRIANGLES,0,obj.count);}
  function paintTurf(layout){
@@ -1592,7 +1593,6 @@ export function view3d(canvas){
  delete hole.staticMeshes;
 
  const ballMesh=mesh(ballSphere().flatMap(p=>[...p,.98,.98,.95,MAT.ball]));
- const agent=[],misc=[];
  const sandTraces=makeSandTraces(surface);
  function drawTurfStrike({from,aim,age}){
    const [x,z]=from,h=hole.renderedGround(x,z),dx=aim[0]-x,dz=aim[1]-z,mag=Math.hypot(dx,dz)||1;
@@ -1850,25 +1850,37 @@ export function view3d(canvas){
      if(geometry.teeMarks.count)shadowPass(small,hole.tm,[geometry.teeMarks]);
      bakeStaticShadow=false;
    }
-   agent.length=0;misc.length=0;
+   const {v,k,r,u}=lookAxes(eye,look,true), half=Math.tan(.82*.5),q=1/half,n=.16,g=1340;
+   const p=[q*h/w,0,0,0,0,q,0,0,0,0,(g+n)/(n-g),-1,0,0,2*g*n/(n-g),0];
+   const horizontal=half*w/h,vp=mul(p,v);
+   const planes=terrainClipPlanes(k,r,u,horizontal,half);
+   // Keep the entire local shadow volume, not just the visible character.
+   // During ball follow, both can safely be skipped once behind the camera.
+   const renderRig=!fly&&(phase!=='flight'||terrainTileVisible(
+     {center:[robot[0],height(...robot)+.9,robot[1]],half:RIG_SHADOW_HALF},eye,planes));
+   misc.length=0;
+   let flagVisible=false;
    // Cloth and pole share the lift, so the cup is clear before the ball
    // gets there. The cup and its physics remain completely independent.
    if(flagLift<1){
      const x=pin[0]+.28*flagLift*flagLift,y=hy+1.4*flagLift,z=pin[1];
-     if(previousFlagLift!==flagLift){
+     stepFlagWind(flagWind,windX,windZ,clock);
+     flagVisible=terrainTileVisible({center:[x,y+1.23,z],half:[1.6,1.5,1.6]},eye,planes);
+     if(flagVisible&&previousFlagLift!==flagLift){
        pole.length=0;
        box(pole,x,y+1.07,z,.020,2.14,.020,[.79,.766,.628],MAT.paint);
        upload(geometry.pole,pole);previousFlagLift=flagLift;
      }
-     stepFlagWind(flagWind,windX,windZ,clock);
-     flagMesh.update({...flagWind,x,y:y+2.10,z},currentHole.hasBurn?[.64,.225,.155]:[.91,.88,.79]);
-     gl.bindBuffer(gl.ARRAY_BUFFER,geometry.flag.buffer);
-     gl.bufferSubData(gl.ARRAY_BUFFER,0,flagMesh.pos);
-     gl.bindBuffer(gl.ARRAY_BUFFER,geometry.flag.normalBuffer);
-     gl.bufferSubData(gl.ARRAY_BUFFER,0,flagMesh.normal);
+     if(flagVisible){
+       flagMesh.update({...flagWind,x,y:y+2.10,z},currentHole.hasBurn?[.64,.225,.155]:[.91,.88,.79]);
+       gl.bindBuffer(gl.ARRAY_BUFFER,geometry.flag.buffer);
+       gl.bufferSubData(gl.ARRAY_BUFFER,0,flagMesh.pos);
+       gl.bindBuffer(gl.ARRAY_BUFFER,geometry.flag.normalBuffer);
+       gl.bufferSubData(gl.ARRAY_BUFFER,0,flagMesh.normal);
+     }
    }
 
-   if(!fly){
+   if(renderRig){
      // The robot and club cast a real moving silhouette during the swing.
      const active=phase==='swing'||phase==='flight';
      const fitKey=active&&selectedClub?JSON.stringify([robot,aim,swingClub,swingAnimation,selectedClub.id??selectedClub.name]):null;
@@ -1880,20 +1892,18 @@ export function view3d(canvas){
      const gear=bagClubs?.map(c=>c.id??c.name);
      const stamp=JSON.stringify([robot,aim,parts,swingClub,swingAnimation,selectedClub?.id??selectedClub?.name,gear,pickupProgress,hideBag,phase,windX,windZ,planningIdle?idleTime:null]);
      if(!lastShadowRobot||stamp!==lastShadowPose||lastShadowProgress!==swingProgress||lastShadowKind!==swingClub){
-       robotSurfaceData.length=0;
+       agent.count=0;
        const bagDraw=(slot,make)=>{
          const key=JSON.stringify([robot,gear,slot]);
          if(key===lastBagKey)return;
-         parkedBag.length=0;bagSurfaceData.length=0;
+         parkedBag.count=0;
          make(parkedBag);
-         upload(geometry.bag,parkedBag);
-         uploadArray(geometry.bag,'normalStage',geometry.bag.normalBuffer,bagSurfaceData,geometry.bag.count*4,true);
+         uploadRig(geometry.bag,parkedBag);
          lastBagKey=key;
        };
        if(!selectedClub||hideBag){geometry.bag.count=0;lastBagKey=null;}
        drawRobot(agent,{robot,aim,parts,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,hideBag,phase,planningIdle,idleTime,ball,clock,windX,windZ,groundHeight:renderedGround,swingFit},{...characterArt,bagDraw});
-       upload(geometry.robot,agent);
-       uploadArray(geometry.robot,'normalStage',geometry.robot.normalBuffer,robotSurfaceData,geometry.robot.count*4,true);
+       uploadRig(geometry.robot,agent);
        rm=sunMatrix([robot[0],height(...robot)+.9,robot[1]],7,3,38,hole.solar);
        shadowPass(dyn,rm,geometry.bag.count?[geometry.robot,geometry.bag]:[geometry.robot]);
        lastShadowRobot=robot;lastShadowPose=stamp;lastShadowProgress=swingProgress;lastShadowKind=swingClub;
@@ -1903,9 +1913,6 @@ export function view3d(canvas){
 
    if(turfStrike)drawTurfStrike(turfStrike);
    if(sandTraces.advance(sandTrail))upload(geometry.sandTrace,sandTraceMesh(sandTraces.marks,renderedGround));
-   const {v,k,r,u}=lookAxes(eye,look,true), half=Math.tan(.82*.5),q=1/half,n=.16,g=1340;
-   const p=[q*h/w,0,0,0,0,q,0,0,0,0,(g+n)/(n-g),-1,0,0,2*g*n/(n-g),0];
-   const horizontal=half*w/h,vp=mul(p,v);
    const motion=sampleGrassMotion(clock,windX,windZ);
    const near=!fly&&ball?[ball.x,ball.z,1-clamp((ball.y-height(ball.x,ball.z))/.55,0,1)]:[0,0,0];
    const coverArgs={eye,near,vp,motion};
@@ -1945,7 +1952,7 @@ export function view3d(canvas){
    gl.uniform3fv(loc.eye,eye);
    gl.uniform2fv(loc.cupCentre,pin);
    if(hole.lighting)gl.uniform4f(loc.poleShade,pin[0]+.28*flagLift*flagLift,pin[1],hy+1.4*flagLift,flagLift<1?1:0);
-   gl.uniform1f(loc.robotShadowOn,lastShadowRobot?1:0);gl.uniformMatrix4fv(loc.robotLight,false,rm);
+   gl.uniform1f(loc.robotShadowOn,renderRig&&lastShadowRobot?1:0);gl.uniformMatrix4fv(loc.robotLight,false,rm);
    gl.uniform3fv(loc.rightDir,r);gl.uniform3fv(loc.upDir,u);gl.uniform3fv(loc.forwardDir,k.map(x=>-x));
    gl.uniform2f(loc.rayScale,half*w/h,half);
    gl.disable(gl.DEPTH_TEST);gl.uniform1f(loc.skyPass,1);gl.uniformMatrix4fv(loc.vp,false,ident);draw(geometry.backdrop);
@@ -1966,7 +1973,6 @@ export function view3d(canvas){
    // exact AABB support against camera planes; do not lower resolution or
    // remove the source ground behind greens, water or moving cameras.
    gl.bindVertexArray(geometry.terrain.vao);
-   const planes=terrainClipPlanes(k,r,u,horizontal,half);
    let submitted=0;
    for(const tile of hole.terrainRanges){
      if(!terrainTileVisible(tile,eye,planes))continue;
@@ -1988,12 +1994,14 @@ export function view3d(canvas){
         Math.abs(dot(d,u))>forward*half+reach*planeY||(tile.detail&&Math.hypot(...d)-reach>66))continue;
      gl.drawArrays(gl.TRIANGLES,tile.start,tile.count);
    }
-   drawCover(shortToDraw.concat(coverToDraw),coverArgs,{wet,rain,sm,rm,hasRobot:lastShadowRobot});
+   drawCover(shortToDraw.concat(coverToDraw),coverArgs,{wet,rain,sm,rm,hasRobot:renderRig&&lastShadowRobot});
    if(plantAA)gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
    draw(geometry.water);draw(geometry.sea);
    if(!fly){
-     if(geometry.bag.count)draw(geometry.bag);
-     draw(geometry.robot);
+     if(renderRig){
+       if(geometry.bag.count)draw(geometry.bag);
+       draw(geometry.robot);
+     }
      if(ball){gl.uniform3f(loc.golfBallTint,1,1,1);draw(ballMesh);}
      const painted=[];
      if(ball)painted.push([ball.x,ball.z]);
@@ -2016,8 +2024,8 @@ export function view3d(canvas){
      }
    }
 
-   upload(geometry.actors,misc);draw(geometry.actors);
-   if(flagLift<1){draw(geometry.pole);draw(geometry.flag);}
+   if(misc.length){upload(geometry.actors,misc);draw(geometry.actors);}
+   if(flagVisible){draw(geometry.pole);draw(geometry.flag);}
    gl.frontFace(gl.CCW);
    resolveEdges(w,h);
    drawRain({width:w,height:h,rain,clock,crosswind:windX*r[0]+windZ*r[2]});
@@ -2027,6 +2035,33 @@ export function view3d(canvas){
  return render;
 }
 
+// The local shadow projection covers ±7 in the light plane and ±17.5
+// along the light axis. This sphere encloses it at any sun angle.
+const rigShadowRadius=Math.hypot(7,7,(38-3)/2)+.25;
+export const RIG_SHADOW_HALF=Object.freeze(Array(3).fill(rigShadowRadius));
+
+// Write float32 attributes directly instead of expanding two temporary JS
+// number arrays and coercing nearly 3 MB again on every animated frame.
+export function makeRigStream(){
+ const stream={count:0,positions:new Float32Array(7*2048),normals:new Float32Array(4*2048),triangle(color,material,a,b,c,n,m,k){
+   const first=stream.count;
+   if((first+3)*7>stream.positions.length){
+     const positions=new Float32Array(stream.positions.length*2),normals=new Float32Array(stream.normals.length*2);
+     positions.set(stream.positions);normals.set(stream.normals);
+     stream.positions=positions;stream.normals=normals;
+   }
+   const x=first*7,y=first*4,{positions:v,normals:t}=stream;
+   const r=color[0],g=color[1],b0=color[2];
+   v[x]=a[0];v[x+1]=a[1];v[x+2]=a[2];v[x+3]=r;v[x+4]=g;v[x+5]=b0;v[x+6]=material;
+   v[x+7]=b[0];v[x+8]=b[1];v[x+9]=b[2];v[x+10]=r;v[x+11]=g;v[x+12]=b0;v[x+13]=material;
+   v[x+14]=c[0];v[x+15]=c[1];v[x+16]=c[2];v[x+17]=r;v[x+18]=g;v[x+19]=b0;v[x+20]=material;
+   t[y]=n[0];t[y+1]=n[1];t[y+2]=n[2];
+   t[y+4]=m[0];t[y+5]=m[1];t[y+6]=m[2];
+   t[y+8]=k[0];t[y+9]=k[1];t[y+10]=k[2];
+   stream.count=first+3;
+ }};
+ return stream;
+}
 // Frustum normals are inward, with horizontal/vertical tangents at
 // the camera. Include a small margin for floating point and raster rules.
 export function terrainClipPlanes(back,right,up,h,v){
