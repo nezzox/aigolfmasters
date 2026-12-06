@@ -7,7 +7,7 @@ test('fairway has stable uniform short blades and green is half as high',()=>{
  const fair=shortTurfTile(0,0,()=> 'fairway',()=>2);
  const green=shortTurfTile(0,0,()=> 'green',()=>2);
  assert.equal(fair.length/6,SHORT_GRID**2);
- assert(fair.length/6*SHORT_BLADES/SHORT_TILE**2>170);
+ assert(fair.length/6*SHORT_BLADES/SHORT_TILE**2>=670);
  assert.deepEqual(fair,shortTurfTile(0,0,()=> 'fairway',()=>2));
  for(let k=0;k<fair.length;k+=6){
   assert.equal(fair[k],green[k]);assert.equal(fair[k+2],green[k+2]);

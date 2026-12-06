@@ -353,8 +353,8 @@ void main(){
        float closeLeaves=1.-smoothstep(.034,.161,footprint);
        float fibres=(texture(turfMap,grassAx*vec2(15.8,25.9)).r-.46)*.43*closeLeaves;
        float lawnWeave=(noise(grassAx*vec2(18.5,8.0))-.5)*.106*(1.-smoothstep(.038,.25,footprint));
-       float tuftTone=(texture(turfMap,grassAx*vec2(4.6,9.3)+vec2(.17,.61)).r-.49)*.47*(1.-smoothstep(.090,.43,footprint));
-       float underFibre=turfFibre(grassAx,vec2(26.,18.),footprint)*(1.-smoothstep(.035,.145,footprint))*.35;
+       float tuftTone=(texture(turfMap,grassAx*vec2(4.6,9.3)+vec2(.17,.61)).r-.49)*.53*(1.-smoothstep(.090,.43,footprint));
+       float underFibre=turfFibre(grassAx,vec2(26.,18.),footprint)*(1.-smoothstep(.035,.145,footprint))*.23;
        float wave=(noise(grassAx*.95)-.53)*.069+tuftTone+underFibre;
        // The packed leaves have a directional sheen: two adjacent cuts
        // remain readable in overcast light as well as in direct sunlight.
@@ -995,7 +995,7 @@ void main(){
  }
  if(botanyKind>=4){
    vec3 tint=botanyKind==5?nativeTurf+vec3(.039,.065,.028):nativeTurf+vec3(.014,.029,.010);
-   shade=tint*mix(.87,1.24,smoothstep(.03,.93,bladeT))*mix(.93,1.10,species);
+   shade=tint*mix(botanyKind==5?.84:.77,botanyKind==5?1.27:1.35,smoothstep(.03,.93,bladeT))*mix(.91,1.12,species);
  }
  shade*=mix(.68,1.17,light*mix(.76,1.,bendLight))*(1.-wet*.16);
  shade+=vec3(.135,.118,.053)*smoothstep(.47,.80,bladeT)*smoothstep(.66,1.,seed)*light*(botanyKind>=4?.25:.45);

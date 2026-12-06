@@ -63,10 +63,10 @@ void main(){
  species=fract(shape.z);stoneNormal=vec3(0.,1.,0.);
  if(kind==4||kind==5){
    int id=gl_VertexID%9,stem=gl_VertexID/9;
-   float f=float(stem),t=levels[id],a=placementSeed*TAU+2.399963*f;
+   float f=float(stem),t=levels[id],a=placementSeed*TAU+2.094395*f;
    vec2 axis=vec2(cos(a),sin(a)),side=vec2(-axis.y,axis.x);
    float r=fract(placementSeed*29.31+f*.251);
-   vec2 anchor=axis*(.013+.045*r);
+   vec2 anchor=axis*(.007+.024*r);
    float near=nearBall.z*(1.-smoothstep(.064,.16,length(root.xz+anchor-nearBall.xy)));
    float wind=length(plantWind);
    vec2 breeze=plantWind/(wind+4.);
@@ -76,7 +76,7 @@ void main(){
    if(kind==5)fade*=mix(1.,smoothstep(.016,.040,length(root.xz-nearBall.xy)),nearBall.z);
    fade=clamp(fade,0.,1.);
    h*=fade*(1.-.94*near);
-   vec2 point=anchor+side*sides[id]*(.0033+.0038*r)*(1.-t*.8)+h*t*t*(axis*.43+breeze*wave*.65);
+   vec2 point=anchor+side*sides[id]*(.0037+.0042*r)*(1.-t*.8)+h*t*t*(axis*(.50+.32*r)+breeze*wave*.62);
    vPos=root+vec3(point.x,h*t,point.y);
    bladeT=t;seed=r;bendLight=.88+.12*abs(dot(axis,vec2(.57,.82)));
    gl_Position=vp*vec4(vPos,1.);
