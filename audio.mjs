@@ -1,4 +1,5 @@
 import {recordings} from './audio-samples.mjs';
+import {makeRobotServo} from './robot-servo.mjs';
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 // These timings are normalized to the corresponding robot rig phase, not
 // wall-clock audio timers, so skipped/background frames cannot stack cues.
@@ -28,13 +29,8 @@ export function bindAudioResume(target,{shouldResume,resume}){
  for(const name of events)target.addEventListener(name,onInput);
  return ()=>{for(const name of events)target.removeEventListener(name,onInput);};
 }
-const servoVoice={
- step:[.105,147,223,171,.050],reach:[.222,240,433,206,.055],
- grip:[.080,381,280,150,.052],lift:[.245,196,490,300,.058],
- drive:[.227,274,613,242,.063],settle:[.170,276,371,125,.051],
-};
 export function createGolfAudio(){
- let ctx,master,fx,amb,wetLoop,windSource,windGain,muted=false,loading;
+ let ctx,master,fx,amb,wetLoop,windSource,windGain,muted=false,loading,servo;
  let weatherState={side:0,tail:0,wet:0};
  const samples={};
  function gainBus(volume,target){
@@ -94,6 +90,7 @@ export function createGolfAudio(){
  }
  function mute(yes){
   muted=Boolean(yes);
+  if(muted)servo?.stop();
   if(master) master.gain.setTargetAtTime(muted?0:.74,ctx.currentTime,.06);
  }
  function weather(w){weatherState=w??{};updateWeather();}
@@ -143,26 +140,17 @@ export function createGolfAudio(){
    if(!soft)tone({vol:.065*v,time:.073,freq:185,end:62});
   }
  }
- function robotMotion({kind,pan=0,strength=1}={}){
-  if(!ctx||ctx.state!=='running'||muted||!Object.hasOwn(servoVoice,kind))return;
-  const [time,startFreq,peakFreq,endFreq,level]=servoVoice[kind],start=ctx.currentTime;
-  const q=clamp(strength,.15,1),release=start+time,turn=start+time*.38;
-  const stereo=ctx.createStereoPanner?.();
-  if(stereo){stereo.pan.value=clamp(pan,-.48,.48);stereo.connect(fx);}
-  const g=gainBus(.001,stereo??fx);
-  const primary=ctx.createOscillator(),gear=ctx.createOscillator(),gearLevel=gainBus(.20,g);
-  primary.type='triangle';gear.type='sine';
-  for(const [osc,multiple,dest] of [[primary,1,g],[gear,2.38,gearLevel]]){
-   osc.frequency.setValueAtTime(startFreq*multiple,start);
-   osc.frequency.exponentialRampToValueAtTime(peakFreq*multiple,turn);
-   osc.frequency.exponentialRampToValueAtTime(endFreq*multiple,release);
-   osc.connect(dest);osc.start(start);osc.stop(release+.015);
-  }
-  g.gain.setValueAtTime(.001,start);
-  g.gain.exponentialRampToValueAtTime(Math.max(.002,level*q),start+.014);
-  g.gain.exponentialRampToValueAtTime(.001,release);
-  gear.onended=()=>{primary.disconnect();gear.disconnect();gearLevel.disconnect();g.disconnect();stereo?.disconnect();};
-  if(kind==='grip'||kind==='step')burst({vol:.023*q,time:.046,freq:kind==='grip'?1450:490,q:kind==='grip'?1.4:.82});
+ function robotMotion({kind,strength=1}={}){
+  if(!ctx||ctx.state!=='running'||muted)return;
+  // Actual physical contacts only. The pitch now comes from the
+  // continuous servo that follows the rig, not discrete bleeps.
+  if(kind==='step')burst({vol:.020*strength,time:.044,freq:510,q:.80});
+  if(kind==='grip')burst({vol:.026*strength,time:.036,freq:1550,q:1.55});
+ }
+ function robotServo(phase,progress){
+  if(!ctx||ctx.state!=='running'||muted||!phase){servo?.stop();return;}
+  servo??=makeRobotServo(ctx,fx,noise(.34));
+  servo.tick(phase,progress);
  }
  function cue(name){
   if(name==='whoosh'){
@@ -170,5 +158,5 @@ export function createGolfAudio(){
   }
  }
 
- return {unlock,mute,weather,shot,impact,cue,robotMotion,get running(){return ctx?.state==='running';}};
+ return {unlock,mute,weather,shot,impact,cue,robotMotion,robotServo,get running(){return ctx?.state==='running';}};
 }

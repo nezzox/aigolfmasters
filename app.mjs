@@ -1038,7 +1038,7 @@ function beginSwing(spec,label,t=performance.now(),silent=false,prepared=null,re
  enter('swing',t);
  const startLie=surface(...spec.from),pickupDuration=startLie==='green'?0:CLUB_PICKUP_MS;
  activeSwing={type,startLie,club:spec.club.name,selectedClub:spec.club,animation:swingAnimation(spec),pickupStart:phaseTime,pickupDuration,
-   duration:type==='putt'?1500:2450,start:phaseTime+pickupDuration,whoosh:false,servoPickup:-.01,servoSwing:-.01,
+   duration:type==='putt'?1500:2450,start:phaseTime+pickupDuration,whoosh:false,servoPickup:-.01,
    ownVideo,videoScope:replayScope(),
    nextEvent:0,spin:spec.spin,rotation:null,heading:null,playbackTime:phaseTime,playbackClock:{},reference,ring};
  if(!reference&&!silent){
@@ -1280,9 +1280,6 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
   if(pickupProgress!==null){
    if(!staleCues)for(const cue of robotMotionCues('pickup',swing.servoPickup,pickupProgress))audio.robotMotion(cue);
    swing.servoPickup=pickupProgress;
-  }else{
-   if(!staleCues)for(const cue of robotMotionCues(swingClub,swing.servoSwing,progress))audio.robotMotion(cue);
-   swing.servoSwing=progress;
   }
   if(swingClub==='full'&&!swing.whoosh&&progress>=SWING_IMPACT-.065){
    swing.whoosh=true;if(!staleCues)audio.cue('whoosh');
@@ -1302,6 +1299,10 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
   finish(catchUp?ends:now,hidden||staleCues);
   if(!catchUp||phase!=='waiting'||!(mpReplay?.at<=now))break;
  }
+ if(!hidden&&!sceneCovered&&!staleCues&&activeSwing&&['swing','flight'].includes(phase)){
+  if(pickupProgress!==null)audio.robotServo('pickup',pickupProgress);
+  else audio.robotServo(swingClub,progress);
+ }else audio.robotServo(null);
  let frameIndex=0,flightElapsed=0;
  if(phase==='flight'){
   flightElapsed=Math.max(0,(playbackTime-phaseTime)/1000*MOTION_FPS);
