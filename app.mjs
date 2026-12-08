@@ -368,6 +368,7 @@ const spin=()=>club().loft?Number(ui.spin.value):0;
 const pace=()=>club().loft?1:Number(ui.pace.value)/100;
 const minStroke=()=>club().loft?.38:.018;
 const greenMap=()=>surface(...from)==='green'||!club().loft&&distance(from,pin)<35;
+const closeGreenView=()=>greenMap()&&!club().loft;
 const zoomLimit=()=>club().kind==='wedge'||club().slot?.startsWith('wedge-')?zoomLevels.length-1:standardZoomLimit;
 let viewportGreen=null;
 const newLieRules=()=>!inMatch()||!mp.legacy;
@@ -375,7 +376,7 @@ function changeZoom(index,anchor=null,reset=false){
  // Club changes retain a close-up; only new zoom-in requests are restricted.
  index=cl(index,0,Math.max(zoomIndex,zoomLimit()));
  if(phase!=='plan'||index===zoomIndex&&!reset)return;
- if(reset){zoomCentre=null;viewportGreen=greenMap();}
+ if(reset){zoomCentre=null;viewportGreen=closeGreenView();}
  else{
   const c=plan.inverse([ui.map.width/2,ui.map.height/2]);
   const m=cupMarkerPosition(...plan.tx(pin),ui.map.width,ui.map.height);
@@ -463,9 +464,7 @@ const greenGradeKey=$('green-grade-key');
 greenGradeKey.style.setProperty('--green-ramp',greenPaletteRamp);
 function rangeUpdate(){
  const isPlan=phase==='plan',canSpin=Boolean(club().loft);
- const onGreen=isPlan&&surface(...from)==='green';
- ui.club.disabled=!isPlan||onGreen;
- ui.club.closest('label').hidden=onGreen;
+ ui.club.disabled=!isPlan;
  for(const id of ['open-build','replay-fly'])ui[id].disabled=!isPlan;
  ui['replay-fly'].hidden=!isPlan||inMatch();
  ui['open-menu'].disabled=!isPlan&&!(inMatch()&&['waiting','fly'].includes(phase));
@@ -575,7 +574,7 @@ function chooseAtBall(){
  ui.curve.value=0;ui.spin.value=0;
  if(lie==='sand')i=3;
  i=availableClubs().findIndex(c=>c.slot===['driver','iron-5','wedge-pw','wedge-sw','putter'][i]);
- ui.club.value=i;viewportGreen=greenMap();
+ ui.club.value=i;viewportGreen=closeGreenView();
  // A starter club saves clicks, but the game never supplies a landing target.
  adjust(from);
 }
@@ -1514,7 +1513,7 @@ ui.map.addEventListener('keydown',e=>{
   else changeZoom(zoomIndex+(e.key==='-'?-1:1));
   return;
  }
- const step=greenMap()?cl((e.shiftKey?6:1.75)/plan.scale,.004,.085):2,dir={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,step],ArrowDown:[0,-step]}[e.key];
+ const step=closeGreenView()?cl((e.shiftKey?6:1.75)/plan.scale,.004,.085):2,dir={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,step],ArrowDown:[0,-step]}[e.key];
  if(dir){e.preventDefault();adjust([target[0]+dir[0],target[1]+dir[1]]);}
 });
 ui['zoom-in'].onclick=()=>changeZoom(zoomIndex+1);
@@ -1526,7 +1525,12 @@ ui.map.addEventListener('wheel',e=>{
  const now=performance.now();if(now-lastWheel<105)return;
  lastWheel=now;changeZoom(zoomIndex+(e.deltaY<0?1:-1),inputMap(e));
 },{passive:false});
-ui.club.onchange=()=>adjust();
+ui.club.onchange=()=>{
+ // Keep the requested zoom and aim; lofted shots from the green use the
+ // whole-hole projection so players can actually aim off the green.
+ if(surface(...from)==='green')viewportGreen=closeGreenView();
+ adjust();
+};
 ui.curve.oninput=ui.spin.oninput=ui.pace.oninput=()=>adjust();
 ui['skip-fly'].onclick=()=>ready(performance.now());
 ui['replay-fly'].onclick=()=>startFly();
