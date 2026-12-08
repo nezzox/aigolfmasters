@@ -37,7 +37,7 @@ test('shot execution gets less dispersed as control increases on neutral air sho
 
 test('forecast factors in carry limits, hazards, lie and prevailing crosswind',async()=>{
  selectHole(1);
- const spec={from:tee,target:[0,195],club:clubs[0],skills:{...skills,control:175,power:0}};
+ const spec={from:tee,target:[0,240],club:clubs[0],skills:{...skills,control:175,power:0}};
  const weak=await forecast(spec),strong=await forecast({...spec,skills:{...spec.skills,power:160}});
  assert(weak.chance<strong.chance);
  assert.equal(strong.kind,'landing');

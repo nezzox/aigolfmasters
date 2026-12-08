@@ -149,12 +149,12 @@ test('a modeled Bethpage woodland tree now affects playable shots through bark a
   const tree=surveyTreeCollision(layout,height).find(t=>t.id===12677394);
   assert(tree&&!tree.mapped);
   assert(surveyTrees(layout).some(t=>t.id===tree.id));
-  const cross=spec([tree.x+16,tree.z],[tree.x-100,tree.z],clubs[1]);
+  const cross=spec([tree.x+16,tree.z],[tree.x-60,tree.z],clubs[1]);
   const leaves=simulate(cross);
   assert.equal(contact(leaves)?.contact,'crown');
   assert.equal(contact(leaves)?.treeId,tree.id);
   assert.equal(leaves.events.filter(e=>e.treeId===tree.id&&e.contact==='crown').length,1);
-  assert(leaves.end[0]>tree.x-29,'the stock shot used to fly to x=-20 through this crown');
+  assert(leaves.end[0]>tree.x-29,'the canopy slows the ball before the intended carry');
   assert.deepEqual(simulate(cross),leaves,'forecast and replay repeat the same canopy crossing');
   const trunk=simulate(spec([tree.x,tree.z+4],[tree.x,tree.z-100],clubs[1]));
   assert.equal(contact(trunk)?.contact,'trunk');
@@ -168,7 +168,7 @@ test('St Andrews edge trees are no longer explicitly ghosted out of flight',()=>
  selectHole(1);
  const id='links:1:5:6',tree=oldCourseTreeCollision({...currentHole,tee,pin,bounds},height).find(t=>t.id===id);
  assert(tree);
- const shot=spec([tree.x-42.42,tree.z+42.42],[tree.x+70.7,tree.z-70.7],clubs[1]);
+ const shot=spec([tree.x-53,tree.z+53],[tree.x+65,tree.z-65],clubs[1]);
  assert.notEqual(surface(...shot.from),'out');
  assert.equal(simulate(shot).events.find(e=>e.treeId===id)?.contact,'crown');
 });

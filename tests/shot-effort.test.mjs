@@ -30,10 +30,12 @@ test('pressing to the limit worsens normalized miss while high Control still hel
  const fullWidth=simulate(full).dispersion.lateral, controlledWidth=simulate(controlled).dispersion.lateral;
  assert(controlledWidth/.8<fullWidth);
  assert(simulate({...full,skills:{...skills,control:200}}).dispersion.lateral<fullWidth*.5);
- assert.equal(maxCarry(full.from,full.club,skills,weather),previousRange(full.from,full.club,skills,weather));
- const nominal=simulate(full),previous=before(full);
- // Club effort remains a scatter feature. The separately calibrated turf
- // can change the run, but not the trajectory through first contact.
+ const oldRange=previousRange(full.from,full.club,skills,weather);
+ assert(maxCarry(full.from,full.club,skills,weather)>oldRange);
+ // Compare a fixed shot inside both reach limits: its ideal flight
+ // through contact is unchanged even though the full-power target moved.
+ const fixed={...full,target:[tee[0],tee[1]+oldRange*.85],seed:0};
+ const nominal=simulate(fixed),previous=before(fixed);
  const toContact=s=>s.frames.slice(0,s.frames.findIndex(f=>f.phase==='contact')+1);
  assert.deepEqual(nominal.landing,previous.landing);
  assert.deepEqual(toContact(nominal),toContact(previous));

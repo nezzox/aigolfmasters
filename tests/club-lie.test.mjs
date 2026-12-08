@@ -41,7 +41,7 @@ test('bad driver contact produces a shorter, lower, less accurate shot, not a ha
  assert(apex(newDeck)<apex(oldDeck)*.68);
  assert(newDeck.dispersion.lateral>oldDeck.dispersion.lateral*1.6);
  assert(newDeck.dispersion.longitudinal>oldDeck.dispersion.longitudinal*1.6);
- const maximal=play(driver,{target:[12,300]}),oldMax=play(driver,{target:[12,300],liePenalty:false});
+ const maximal=play(driver,{target:[12,340]}),oldMax=play(driver,{target:[12,340],liePenalty:false});
  assert(Math.abs(maximal.landing[1]-fairway[1]-reach(fairway,driver))<1e-8);
  assert(oldMax.landing[1]-maximal.landing[1]>45);
  assert(maximal.frames.some(f=>f.phase==='air'));

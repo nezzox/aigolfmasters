@@ -82,7 +82,7 @@ test('rolling resistance expresses a flat Stimpmeter run without changing puttin
 });
 
 test('real holes retain air frames, carry, and timing for different swings and wind',()=>{
- const spec={from:tee,target:[0,155],club:clubs[0],weather:{side:3,tail:-2,wet:.5},skills:{power:20,control:15,curve:10,spin:5},spin:70,curve:10,seed:777};
+ const spec={from:tee,target:[0,155],club:clubs[0],weather:{side:3,tail:-2,wet:.5},skills:{power:20,control:15,curve:10,spin:5},spin:70,curve:10,seed:0};
  const pre=s=>s.frames.slice(0,s.frames.findIndex(f=>f.phase==='contact')+1);
  for(const shot of [spec,{...spec,from:[pin[0],pin[1]-45],target:pin,club:clubs[2]}]){
   const fresh=simulate(shot),v41=previous(shot);

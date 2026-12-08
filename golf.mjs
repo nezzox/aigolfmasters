@@ -53,10 +53,11 @@ export function clubLieProfile(club,lie,liePenalty=true){
  return {carry:reach,spread,launch};
 }
 function carryFor(club,skills,curve,factor,lie){
- // More headroom from a tee without changing approach shots, accuracy,
- // lie/shape penalties or the putting curve.
+ // Lift zero-skill carry by 25% without inflating the fully trained
+ // ceiling. The bonus tapers as Power is earned; putting is unchanged.
  const power=clamp(skills.power/200,0,1);
- const reach=lie==='tee'?.705+.395*power:.61+.39*power;
+ const baseline=(lie==='tee'?.705:.61)*1.25,ceiling=lie==='tee'?1.10:1;
+ const reach=baseline+(ceiling-baseline)*power;
  return club.loft?Math.max(3,club.carry*reach*factor*(1-Math.abs(curve)/320)):
    club.carry*(.84+.16*skills.power/200)*factor;
 }

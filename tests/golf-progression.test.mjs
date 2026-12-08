@@ -1,26 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tee,pin} from '../course.mjs';
+import {tee,pin,surface} from '../course.mjs';
 import {clubs,simulate,maxCarry,CUP_RADIUS,PHYSICAL_BALL_RADIUS,cupCaptureRadius} from '../golf.mjs';
 
 const calm={side:0,tail:0,wet:0},starter={power:13,control:13,curve:12,spin:12};
 const putter=clubs.at(-1),driver=clubs[0];
 const putt=(from,target,opts={})=>simulate({from,target,club:putter,spin:0,curve:0,skills:starter,weather:calm,...opts});
 
-test('driver starts about 15% longer, grows smoothly to +10% at max; putting is unchanged',()=>{
- const legacy=p=>driver.carry*(.61+.39*p/200);
+test('all lofted clubs gain 25% baseline carry at tee and fairway without inflating the maximum or putting',()=>{
  const level=p=>({...starter,power:p});
- const balanced=maxCarry(tee,driver,starter,calm);
- const allIn=maxCarry(tee,driver,level(50),calm);
- const trained=maxCarry(tee,driver,level(150),calm);
- assert(Math.abs(maxCarry(tee,driver,level(0),calm)/legacy(0)-1.15)<.01);
- assert.equal(+(balanced/legacy(13)).toFixed(2),1.15);
- assert(allIn>balanced+12);
- assert(trained>balanced+53);
+ const baseline=(point,club)=>maxCarry(point,club,level(0),calm);
+ const fairway=Array.from({length:36},(_,i)=>[0,25+i*5]).find(p=>surface(...p)==='fairway');
+ assert(fairway);
+ for(const point of [tee,fairway])for(const club of clubs.filter(c=>c.loft)){
+   const max=maxCarry(point,club,level(200),calm);
+   const fromTee=point===tee;
+   const old=max*(fromTee?.705/1.10:.61);
+   assert(Math.abs(baseline(point,club)/old-1.25)<1e-12);
+   for(let p=1;p<=200;p++)assert(maxCarry(point,club,level(p),calm)>maxCarry(point,club,level(p-1),calm));
+ }
  assert.equal(+(maxCarry(tee,driver,level(200),calm)/driver.carry).toFixed(2),1.10);
- for(let p=1;p<=200;p++)assert(maxCarry(tee,driver,level(p),calm)>maxCarry(tee,driver,level(p-1),calm));
- const result=simulate({from:tee,target:[tee[0],tee[1]+900],club:driver,spin:0,curve:0,skills:starter,weather:calm});
- assert(Math.abs(Math.hypot(result.landing[0]-tee[0],result.landing[1]-tee[1])-balanced)<1e-6);
+ const target=[tee[0],tee[1]+900];
+ const result=simulate({from:tee,target,club:driver,spin:0,curve:0,skills:starter,weather:calm});
+ assert(Math.abs(Math.hypot(result.landing[0]-tee[0],result.landing[1]-tee[1])-maxCarry(tee,driver,starter,calm))<1e-6);
  for(const p of [0,13,50,100,200])assert.equal(maxCarry(pin,putter,level(p),calm),putter.carry*(.84+.16*p/200));
 });
 
