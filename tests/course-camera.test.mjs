@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lookAxes,planningCamera,cinematicFrameDelta,ballChasePose} from '../course-camera.mjs';
+import {lookAxes,planningCamera,cinematicFrameDelta,ballChasePose,smoothTrackingView} from '../course-camera.mjs';
 import {pathPoint} from '../golf.mjs';
 
 const projectX=({r,k},eye,point)=>{
@@ -85,4 +85,33 @@ test('extra contact samples do not move the ball camera look-ahead in time',()=>
  const old=ballChasePose(regular,18,sample,[0,1],16,()=>0,false,1);
  const current=ballChasePose(extra,18,sample,[0,1],16,()=>0,false,1,lookup);
  assert.deepEqual(current,old);
+});
+
+
+test('fast ball stays in the same part of the view across uneven refresh intervals',()=>{
+ let view=null,time=0;
+ for(const dt of [8,17,34,8,7,48,16,9,33]){
+  time+=dt;
+  const ball={x:time*.017,y:time*.012,z:time*.071};
+  const eye=[ball.x+.91,ball.y+2.9,ball.z-7.6];
+  const look=[ball.x,ball.y-.30,ball.z+1.46];
+  view=smoothTrackingView(view,eye,look,ball,dt,1);
+  view.eye.forEach((v,i)=>assert(Math.abs(v-eye[i])<1e-10));
+  view.look.forEach((v,i)=>assert(Math.abs(v-look[i])<1e-10));
+ }
+ // Still smooth a sudden change in desired orbit relative to the ball.
+ const ball={x:1,y:2,z:5};
+ const previous={eye:[0,4,0],look:[0,2,6],anchor:[0,2,3]};
+ const tracked=smoothTrackingView(previous,[5,6,2],[5,2,8],ball,16,1);
+ assert(tracked.eye[0]>1&&tracked.eye[0]<5);
+ assert.equal(tracked.eye[2],2);
+ const transition=smoothTrackingView(previous,[5,6,2],[5,2,8],ball,16,0);
+ assert(transition.eye[2]>0&&transition.eye[2]<1);
+});
+
+test('passing a timeline sample on a curve does not step the chase heading',()=>{
+ const frames=Array.from({length:64},(_,i)=>({x:.018*i*i,y:3,z:i*.36,phase:'air'}));
+ const pose=t=>ballChasePose(frames,t,{x:.018*t*t,y:3,z:t*.36},[0,1],16,()=>0);
+ const a=pose(23.999),b=pose(24.001);
+ assert(Math.hypot(a.heading[0]-b.heading[0],a.heading[1]-b.heading[1])<.00005);
 });

@@ -72,18 +72,32 @@ function smoothMax(a,b,width){
  const feather=Math.max(0,1-Math.abs(a-b)/width);
  return Math.max(a,b)+width*.25*feather*feather;
 }
-const sampleHeight=(frames,t)=>{
+const sampleAxis=(frames,t,key)=>{
  const index=clamp(t,0,frames.length-1),i=Math.floor(index),j=Math.min(i+1,frames.length-1);
- return frames[i].y+(frames[j].y-frames[i].y)*(index-i);
+ return frames[i][key]+(frames[j][key]-frames[i][key])*(index-i);
 };
+// Dampen orbit and terrain corrections, not the movement of the subject.
+// Filtering absolute world coordinates makes a fast ball surge ahead of the
+// camera on long refresh intervals and drift back on short ones.
+export function smoothTrackingView(previous,eye,look,ball,dt,follow){
+ const anchor=[ball.x,ball.y,ball.z];
+ if(!previous)return {eye,look,anchor};
+ const response=1-Math.exp(-dt/64);
+ const correction=(prior,next)=>next.map((value,i)=>{
+   const translated=prior[i]+(previous.anchor?(anchor[i]-previous.anchor[i])*follow:0);
+   return translated+(value-translated)*response;
+ });
+ return {eye:correction(previous.eye,eye),look:correction(previous.look,look),anchor};
+}
 // Follow the physical ball for framing, but guide the rig with a wider
 // tangent and a soft vertical rail. Small bounces and low-speed reversals
 // never change the facing by an instant half-turn.
 export function ballChasePose(frames,t,ball,heading,dt,ground,putt=false,side=1,toIndex=null){
  const at=Math.min(frames.length-1,Math.floor(toIndex?toIndex(frames,t):t));
- const indexAt=offset=>Math.floor(clamp(toIndex?toIndex(frames,t+offset):t+offset,0,frames.length-1));
- const before=frames[indexAt(-8)],after=frames[indexAt(9)];
- const vx=after.x-before.x,vz=after.z-before.z,speed=Math.hypot(vx,vz);
+ const indexAt=offset=>toIndex?toIndex(frames,t+offset):t+offset;
+ const before=indexAt(-8),after=indexAt(9);
+ const delta=key=>sampleAxis(frames,after,key)-sampleAxis(frames,before,key);
+ const vx=delta('x'),vz=delta('z'),speed=Math.hypot(vx,vz);
  let [dx,dz]=heading;
  if(speed>(putt?.045:.15)&&frames[at].phase!=='cup'){
   const angle=Math.atan2(dx*vz-dz*vx,dx*vx+dz*vz);
@@ -94,7 +108,7 @@ export function ballChasePose(frames,t,ball,heading,dt,ground,putt=false,side=1,
    [dx,dz]=[dx*cos-dz*sin,dx*sin+dz*cos];
   }
  }
- const h0=offset=>sampleHeight(frames,toIndex?toIndex(frames,t+offset):t+offset);
+ const h0=offset=>sampleAxis(frames,indexAt(offset),'y');
  const h=(h0(-6)+2*h0(-3)+4*ball.y+2*h0(3)+h0(6))/10;
  const y=ball.y+clamp(h-ball.y,-.32,.32),groundY=ground(ball.x,ball.z);
  const air=smooth((y-groundY-.13)/6),trail=putt?2.45:5.25+2.35*air,flank=putt?.64:.91;

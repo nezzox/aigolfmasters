@@ -6,7 +6,7 @@ import {localMultiplayerPrizeTotal,multiplayerPrizePool,recordMultiplayerPrize} 
 import {HOLE_GOAL_REWARD,getHoleGoal} from './multiplayer-hole-goals.mjs';
 import {hasMultiplayerHoleGoalReward,localShotRewardTotal,recordMultiplayerShotRewards,shotTouchdownReward} from './shot-rewards.mjs';
 import {tee,pin,bounds,height,surface,currentHole,currentCourse,selectHole,holes,loadCourse,getCourse,OLD_COURSE_ID,COURSE_CATALOG} from './course.mjs';
-import {addressCamera,planningCamera,cinematicFrameDelta,ballChasePose} from './course-camera.mjs';
+import {addressCamera,planningCamera,cinematicFrameDelta,ballChasePose,smoothTrackingView} from './course-camera.mjs';
 import {makePresentationPacer,startGameLoop} from './game-loop.mjs';
 import {flagApproachTime,flagLiftProgress} from './flag-cloth.mjs';
 import {greenPaletteRamp} from './green-relief.mjs';
@@ -1286,7 +1286,7 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
   if(catchUp){
    playbackTime=swing.playbackTime=Math.max(swing.playbackTime,now);
    swing.playbackClock={previous:now};
-  }else playbackTime=swing.playbackTime+=cinematicFrameDelta(swing.playbackClock,now);
+  }else playbackTime=swing.playbackTime+=cinematicFrameDelta(swing.playbackClock,Number.isFinite(stamp)?stamp:now);
   if(phase==='swing'&&playbackTime<swing.start&&swing.pickupDuration){
    pickupProgress=cl((playbackTime-swing.pickupStart)/swing.pickupDuration,0,1);
   }else if(phase==='swing'&&ui['scene-detail'].textContent.startsWith('Selecting ')){
@@ -1334,8 +1334,9 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
  // cadence; prepare the 3D view only when the standing scene is due.
  const mode=['fly','flight','swing'].includes(phase)?'moving':phase==='setup'||phase==='finished'?'backdrop':'standing';
  if(!render||!presentation.due(stamp,mode,Boolean(offscreenSandTrails.length||sandTrail)))return;
- const cameraDt=cl(now-(lastCameraTime??now-16.67),1,68);
- lastCameraTime=now;
+ const cameraTime=Number.isFinite(stamp)?stamp:now;
+ const cameraDt=cl(cameraTime-(lastCameraTime??cameraTime-16.67),1,68);
+ lastCameraTime=cameraTime;
  while(offscreenSandTrails.length&&(offscreenSandTrails[0].courseId!==currentCourse.id||offscreenSandTrails[0].hole!==currentHole.number))offscreenSandTrails.shift();
  // Only the waiting view changes. Keep local from, target and strokes
  // intact, and let the existing shared replay take over for the shot.
@@ -1361,7 +1362,7 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
  const renderedGolfer=waitingGolfer??mpReplay?.player??mpSelf;
  const waitingBag=waitingGolfer?playerBag(waitingGolfer):null;
  const waitingClub=waitingBag?.find(c=>c.slot===(surface(...waitingGolfer.ball)==='green'?'putter':'iron-7'));
- let eye,look,robot=waitingGolfer?.ball??from;
+ let eye,look,trackingBlend=0,robot=waitingGolfer?.ball??from;
  let a=!waitingGolfer&&distance(from,target)>1e-6?target:distance(robot,pin)>1e-6?pin:[robot[0],robot[1]+1];
  let b={x:robot[0],z:robot[1],y:height(...robot)+MOTION_BALL_RADIUS},rotation=STILL_BALL,fly=false;
  if(waitingClub)swingClub=waitingClub.loft?'full':'putt';
@@ -1384,6 +1385,7 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
   const pan=smooth(sinceImpact/(isPutt?270:425));
   const handover=smooth((sinceImpact-(isPutt?25:55))/(isPutt?295:450));
   eye=mix3(side.eye,chase.eye,handover);look=mix3(side.look,chase.look,pan);
+  trackingBlend=handover;
 
   const moved=Math.floor(distance(shotStart,[b.x,b.z])/5)*5;
   if(moved!==lastDistance||remaining===1){
@@ -1410,11 +1412,16 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
      look=mix3([caddie.look[0]+dx,caddie.look[1],caddie.look[2]+dz],look,settle);
     }
  }
- if(viewMemory&&phase!=='fly'&&phase!=='setup'){
-  const response=1-Math.exp(-cameraDt/(phase==='flight'?64:phase==='swing'?43:64));
-  eye=mix3(viewMemory.eye,eye,response);look=mix3(viewMemory.look,look,response);
+ if(phase==='flight'){
+  viewMemory=smoothTrackingView(viewMemory,eye,look,b,cameraDt,trackingBlend);
+  ({eye,look}=viewMemory);
+ }else{
+  if(viewMemory&&phase!=='fly'&&phase!=='setup'){
+   const response=1-Math.exp(-cameraDt/(phase==='swing'?43:64));
+   eye=mix3(viewMemory.eye,eye,response);look=mix3(viewMemory.look,look,response);
+  }
+  viewMemory={eye,look,anchor:phase==='swing'?[b.x,b.y,b.z]:null};
  }
- viewMemory={eye,look};
  const holedAtRest=phase==='finished'&&!inMatch()&&shot?.result==='holed'||phase==='waiting'&&!waitingGolfer&&(mpReplay?.current?mpReplay.current.result==='holed':mpSelf?.holeReason==='holed');
  const strikeAge=phase==='flight'?(playbackTime-phaseTime)/1000:0;
  const turfStrike=phase==='flight'&&swingClub==='full'&&strikeAge>=0&&strikeAge<.55&&
