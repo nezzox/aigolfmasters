@@ -453,42 +453,72 @@ function pickupPose(state,p,mirror){
  const aroundWaist=smooth(.855,.884,t)*(1-smooth(.930,.974,t));
  const carryClearance=add(mul(up,-.30),add(mul(front,.10),mul(s,-.17)));
  const heldHand=add(lerp(extracted,carry,transfer),mul(carryClearance,aroundWaist));
- const halfTurn=twist(stored.handleAxis,unit(cross(up,f),x),transfer*2.68);
- const getShaft=unit(halfTurn,stored.handleAxis);
- const getSide=unit(reject(lerp(stored.clubSide,s,transfer),getShaft),s);
+ const turnSide=unit(cross(up,f),x),carryTurn=transfer*2.68;
+ const getShaft=unit(twist(stored.handleAxis,turnSide,carryTurn),stored.handleAxis);
+ // Transport the shaft and its roll basis together; projecting a body
+ // axis onto the rotating shaft can go singular partway through the lift.
+ const getSide=unit(reject(twist(stored.clubSide,turnSide,carryTurn),getShaft),stored.clubSide);
  const getGrip=sub(heldHand,mul(getShaft,holdT*heldLength));
- const grip=lerp(getGrip,p.grip,settle);
+ let grip=lerp(getGrip,p.grip,settle);
  const turnAxis=cross(getShaft,p.handleAxis);
  const axis=unit(twist(getShaft,unit(turnAxis,getSide),settle*Math.atan2(length(turnAxis),dot(getShaft,p.handleAxis))),p.handleAxis);
  // Blend only the intended length, not two grip-to-heel vectors whose
  // interpolation would visibly shorten the club while it turns.
  const reach=heldLength+(length(sub(p.shaftTip,p.grip))-heldLength)*settle;
- const shaftTip=add(grip,mul(axis,reach)),clubSide=unit(reject(lerp(getSide,p.clubSide,settle),axis),p.clubSide);
+ const transportedRoll=(shaft,side)=>{
+   const crossAxis=cross(shaft,p.handleAxis),turn=Math.atan2(length(crossAxis),dot(shaft,p.handleAxis));
+   return twist(side,unit(crossAxis,side),turn);
+ };
+ const carriedSide=unit(reject(twist(getSide,unit(turnAxis,getSide),settle*Math.atan2(length(turnAxis),dot(getShaft,p.handleAxis))),axis),getSide);
+ const endSide=transportedRoll(twist(stored.handleAxis,turnSide,2.68),twist(stored.clubSide,turnSide,2.68));
+ const rollToAddress=Math.atan2(dot(cross(endSide,p.clubSide),p.handleAxis),dot(endSide,p.clubSide));
+ const clubSide=unit(twist(carriedSide,axis,settle*rollToAddress),p.clubSide);
+ const shoulderFor=(arm,sign)=>lerp(add(c,add(mul(s,.203*sign),mul(up,.016))),arm.shoulder,settle);
+ const isPutting=state.swingClub==='putt';
+ const trailStation=holdT*heldLength*(1-settle)+RIGHT_GRIP*settle;
+ const soloBlend=1-smooth(.855,.985,t);
+ // Once the club clears the bag, keep the wrist inside both arms'
+ // working reach, moving the club with it rather than stretching skin.
+ if(t>.675&&t<1){
+   const carryWeight=smooth(.675,.738,t),leadWeight=smooth(.89,.99,t);
+   for(let pass=0;pass<2;pass++)for(const [i,sign,station,weight,solo] of [[0,1,LEFT_GRIP,leadWeight,0],[1,-1,trailStation,carryWeight,soloBlend]]){
+     if(!weight)continue;
+     const palm=twist(clubSide,axis,wristRoll(sign,isPutting));
+     const g=golfGlove(sign,isPutting,add(grip,mul(axis,station)),axis,palm,p.bladeF,{solo});
+     const span=sub(g.wrist,shoulderFor(p.arms[i],sign)),distance=length(span),excess=Math.max(0,distance-.585);
+     if(excess>0)grip=sub(grip,mul(span,excess/distance*weight));
+   }
+ }
+ const shaftTip=add(grip,mul(axis,reach));
  const bladeUp=unit(lerp(mul(getShaft,-1),p.bladeUp,settle),p.bladeUp),bladeF=unit(cross(clubSide,bladeUp),p.bladeF);
  const clubHead=sub(shaftTip,clubSocket(clubSide,bladeUp,bladeF));
  Object.assign(targetRig,{pickup:{slot:idx,opening:stored.opening,axis:stored.handleAxis,grab,butt:clubButt(grip,axis)},grip,shaftTip,clubHead,clubSide,bladeUp,bladeF,handleAxis:axis,showClub:t>=pickupGripAt});
  targetRig.arms=p.arms.map((arm,i)=>{
    const sign=i===0?1:-1;
-   const shoulder=lerp(add(c,add(mul(s,.203*sign),mul(up,.016))),arm.shoulder,settle);
+   const shoulder=shoulderFor(arm,sign);
    const idle=add(core,add(mul(up,.842),add(mul(s,sign*.243),mul(front,.115+sign*walk*.105*Math.sin(t*49)))));
-   const shaftPalm=twist(clubSide,axis,wristRoll(sign,state.swingClub==='putt'));
-   const hold=i===1?smooth(.31,pickupGripAt,t):smooth(.845,.981,t);
+   const putt=isPutting;
+   const shaftPalm=twist(clubSide,axis,wristRoll(sign,putt));
+   const reaching=i===1?smooth(.285,.409,t):smooth(.845,.981,t);
+   // Use one hand mesh through the entire motion. Approach open, close on
+   // the actual shaft; the free hand stays relaxed until the club arrives.
+   const gripAmount=i===1?smooth(.398,pickupGripAt,t):smooth(.900,.993,t);
    const point=i===1?(t<pickupGripAt?lerp(approach,grab,reachFromApproach):heldHand):add(grip,mul(axis,LEFT_GRIP));
-   const reaching=i===1?smooth(.285,.409,t):hold;
    const hand=i===1&&t>=pickupGripAt
-     ?add(grip,mul(axis,holdT*heldLength*(1-settle)+RIGHT_GRIP*settle))
+     ?add(grip,mul(axis,trailStation))
      :lerp(lerp(idle,point,reaching),arm.hand,settle);
-   const palm=unit(lerp(front,shaftPalm,hold),shaftPalm);
-   const solo=1-smooth(.855,.985,t);
-   const glove=t>=pickupGripAt&&(i===1||hold>=.6)?golfGlove(sign,state.swingClub==='putt',hand,axis,palm,bladeF,{solo}):null;
-   const wrist=glove?.wrist??hand;
-   // At rest the forearm folds forward; the elbow points behind it. The
-   // previous forward pole pushed the elbows in front of hanging hands.
+   const solo=i===1?soloBlend:0;
+   const closed=golfGlove(sign,putt,hand,axis,shaftPalm,bladeF,{solo});
+   // At rest the forearm folds forward; the elbow points behind it.
    const relaxedPole=add(mul(front,-.88),add(mul(s,sign*.18),mul(up,-.12)));
    const reachPole=add(mul(front,-.38),add(mul(s,sign*.54),mul(up,-.71)));
-   const pole=lerp(relaxedPole,reachPole,hold);
-   const elbow=joint(shoulder,wrist,lerp(pole,sub(arm.elbow,shoulder),settle),upperArm,forearm);
-   return {shoulder,hand,wrist,palm,elbow,glove};
+   const pole=lerp(lerp(relaxedPole,reachPole,reaching),sub(arm.elbow,shoulder),settle);
+   const freeElbow=joint(shoulder,hand,pole,upperArm,forearm);
+   const open=pickupFreeGlove(targetRig,{wrist:hand,elbow:freeElbow},sign);
+   const glove=blendPickupGlove(open,closed,gripAmount);
+   const wrist=glove.wrist,elbow=joint(shoulder,wrist,pole,upperArm,forearm);
+   return {shoulder,hand,wrist,palm:glove.palmFrame[3],elbow,glove,gripAmount};
+
  });
  // Shift out of the side-on golf stance into short, alternate
  // footsteps. These are world-space planted targets, not cumulative
@@ -545,6 +575,37 @@ export function relaxedHandPose(rig,arm,side){
   return [at(x,.035,0),at(x*1.10,.044+span*.43,.005),at(x*1.14,.043+span,.017)];
  });
  return {frame,fingers,thumb:[at(.016,.008,0),at(.030,.021,.005),at(.035,.035,.012),at(.031,.050,.019)]};
+}
+
+function pickupFreeGlove(rig,arm,side){
+ const {frame,fingers,thumb}=relaxedHandPose(rig,arm,side);
+ const [wrist,x,y,normal]=frame,z=mul(normal,side);
+ const at=(a,b,c)=>add(wrist,add(mul(x,a),add(mul(y,b),mul(normal,c))));
+ return {wrist,heel:at(0,.009,0),palmBase:at(0,.022,0),knuckles:at(0,.037,.001),
+  palmFrame:[at(0,.028,0),x,y,z],free:1,
+  fingers:fingers.map(([a,b,c])=>[a,lerp(a,b,.57),b,lerp(b,c,.55),c]),
+  thumb:[thumb[0],lerp(thumb[0],thumb[1],.62),thumb[1],thumb[2],thumb[3]]};
+}
+function blendPickupGlove(open,closed,t){
+ if(t<=0)return open;
+ if(t>=1)return closed;
+ const at=key=>lerp(open[key],closed[key],t);
+ const [a,ax,ay,az]=open.palmFrame,[b,bx,by,bz]=closed.palmFrame;
+ const y=unit(lerp(ay,by,t),by),x=unit(reject(lerp(ax,bx,t),y),bx);
+ return {wrist:at('wrist'),heel:at('heel'),palmBase:at('palmBase'),knuckles:at('knuckles'),free:1-t,
+  palmFrame:[lerp(a,b,t),x,y,unit(lerp(az,bz,t),bz)],
+  fingers:open.fingers.map((f,i)=>f.map((p,j)=>lerp(p,closed.fingers[i][j],t))),
+  thumb:open.thumb.map((p,i)=>lerp(p,closed.thumb[i],t))};
+}
+
+const HAND_VISUAL_SCALE=1.5;
+// Add material to the back of a gripping hand, not toward the shaft.
+// The fingertip contact patches and wrist/socket positions stay fixed.
+export function handVisualPoint(point,wrist,centre,palm,free){
+ const open=add(wrist,mul(sub(point,wrist),HAND_VISUAL_SCALE));
+ const positive=dot(sub(point,centre),palm);
+ const raise=(HAND_VISUAL_SCALE-1)*Math.max(0,positive-.021)*smooth(.020,.036,positive);
+ return lerp(add(point,mul(palm,raise)),open,free);
 }
 
 function displayPose(state,mirror){
@@ -1723,7 +1784,13 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
      [mix(as.hue,armInset,Math.max(.25,.78*smooth(.62,.95,e),r>18.8?.76:0))],.0032,0,true);
 
    if(a.glove){
-     const {palmFrame,palmBase,heel,knuckles,fingers,thumb}=a.glove;
+     const {palmFrame,free=0}=a.glove;
+     const visual=p=>handVisualPoint(p,a.wrist,a.hand,palmFrame[3],free);
+     const palmBase=visual(a.glove.palmBase),heel=visual(a.glove.heel),knuckles=visual(a.glove.knuckles);
+     const fingers=a.glove.fingers.map(f=>f.map((p,i)=>i===4&&!free?p:visual(p)));
+     const thumb=a.glove.thumb.map((p,i)=>i===4&&!free?p:visual(p));
+     const palmWidth=(1-.27*free)*(1+.40*free);
+     const padScale=1+.38*free;
      // A continuous molded glove connects the forearm cuff to the entire
      // knuckle row. Blunt sculpted pads bend around, rather than pointing
      // towards, the handle. No floating balls or shiny individual bars.
@@ -1731,12 +1798,12 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
        [lerp(a.elbow,a.wrist,.950),.021,.020,.11],
        [lerp(a.elbow,a.wrist,.990),.022,.019,.08],
        [lerp(a.wrist,heel,.22),.023,.018,.06],
-       [heel,.027,.014,.025],[palmBase,.034,.013,.01],[palmFrame[0],.035,.013,.005],
-       [knuckles,.036,.012,.02],[lerp(knuckles,fingers[2][1],.46),.029,.009,.12],
+       [heel,.027*palmWidth,.014,.025],[palmBase,.034*palmWidth,.017,.01],[visual(palmFrame[0]),.035*palmWidth,.018,.005],
+       [knuckles,.036*palmWidth,.012,.02],[lerp(knuckles,fingers[2][1],.46),.029*palmWidth,.009,.12],
      ],handArmor,fingerPads,{hint:palmFrame[2],facets:14});
      for(let j=0;j<fingers.length;j++){
-       const points=fingers[j],taper=j===0?.85:j===3?.94:1;
-       const start=lerp(points[0],palmFrame[0],.28);
+       const points=fingers[j],taper=(j===0?.85:j===3?.94:1)*padScale;
+       const start=lerp(points[0],visual(palmFrame[0]),.28);
        flowingSkin([
          [start,.009*taper,.009*taper,.08],
          [points[0],.009*taper,.009*taper,.025],
@@ -1755,13 +1822,14 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
      ],handArmor,fingerPads,{hint:palmFrame[1],facets:12});
    }else if(p.relaxedHands||state.studio){
      const {frame,fingers,thumb}=relaxedHandPose(p,a,sign);
+     const scaled=v=>add(a.wrist,mul(sub(v,a.wrist),HAND_VISUAL_SCALE));
      const shell=[...frame.slice(0,3),mul(frame[3],sign)];
-     bubble(shell,[0,.019,0],[.025,.032,.0145],handArmor,9,16,.68,'ceramic');
-     for(const [base,mid,tip] of fingers){
-       stem(base,mid,.0070,.0060,handArmor,8,'ceramic',false);
-       stem(mid,tip,.0061,.0044,handArmor,8,'ceramic');
+     bubble(shell,[0,.019*HAND_VISUAL_SCALE,0],mul([.025,.032,.0145],HAND_VISUAL_SCALE),handArmor,9,16,.68,'ceramic');
+     for(const [base,mid,tip] of fingers.map(f=>f.map(scaled))){
+       stem(base,mid,.0097,.0083,handArmor,8,'ceramic',false);
+       stem(mid,tip,.0085,.0060,handArmor,8,'ceramic');
      }
-     traced(thumb,.0073,handArmor);
+     traced(thumb.map(scaled),.0101,handArmor);
    }else{
      const palmAxis=unit(sub(a.wrist,a.elbow));
      const palmFront=unit(reject(p.xAxis,palmAxis),p.clubSide);

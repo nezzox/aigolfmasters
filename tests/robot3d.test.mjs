@@ -1,7 +1,7 @@
 import {bagSlots,starterClubs,shopClubs} from '../equipment.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {robotPose,drawRobot,robotShoe,SWING_IMPACT} from '../robot3d.mjs';
+import {robotPose,drawRobot,robotShoe,SWING_IMPACT,handVisualPoint} from '../robot3d.mjs';
 import {fixedRobotModels,faceNames,robotFaceModel,screenFace} from '../robot-face.mjs';
 import {height} from '../course.mjs';
 
@@ -535,7 +535,7 @@ test('full and putter grips keep palm and pads on the handle while the caddie gr
   }
  }
  const picked=robotPose({...scene,phase:'swing',pickupProgress:.53,selectedClub:starterClubs[0]});
- assert.equal(picked.arms[0].glove,null,'secondary hand does not form its overlap prematurely');
+ assert.equal(picked.arms[0].gripAmount,0,'secondary hand does not form its overlap prematurely');
  for(const finger of picked.arms[1].glove.fingers){
   const [,r]=dimension(picked,finger.at(-1));
   assert.ok(r>.012&&r<.016,'all four pads close on the thinner steel when lifting from the bag');
@@ -680,4 +680,39 @@ test('the sternum plate stays on the same skin segment throughout the idle sway'
   if(previous)assert.ok(len(centre,previous)<.004,'sternum jumped sideways between poses');
   previous=centre;
  }
+});
+
+
+test('pickup hands open and close continuously, with no mesh switch at the bag',()=>{
+ for(const aim of [[-20,110],[22,111],[19,-84]])for(const slot of ['driver','iron-7','wedge-sw']){
+  const state={...scene,aim,phase:'swing',selectedClub:starterClubs.find(c=>c.slot===slot)};
+  const pose=t=>robotPose({...state,pickupProgress:t});
+  for(const [t,i,grip] of [[.20,0,0],[.20,1,0],[.42,1,null],[.47,1,1],[.70,0,0],[.96,0,null],[1,0,1]]){
+   const hand=pose(t).arms[i];
+   assert.ok(hand.glove?.fingers.length===4 && hand.glove.thumb.length===5);
+   if(grip===null)assert(hand.gripAmount>0&&hand.gripAmount<1);
+   else assert.equal(hand.gripAmount,grip);
+  }
+  for(const t of [.37,.398,.47,.651,.875,.90,.993,1]){
+   const a=pose(t-.0001),b=pose(t);
+   for(let i=0;i<2;i++){
+    assert.ok(len(a.arms[i].wrist,b.arms[i].wrist)<.008,'wrist jumped');
+    assert.ok(len(a.arms[i].glove.thumb.at(-1),b.arms[i].glove.thumb.at(-1))<.010,'thumb jumped');
+    for(let j=0;j<4;j++)assert.ok(len(a.arms[i].glove.fingers[j].at(-1),b.arms[i].glove.fingers[j].at(-1))<.010,'fingertip jumped');
+   }
+  }
+  const picked=pose(1),address=robotPose({...state,pickupProgress:null,swingProgress:0});
+  for(let i=0;i<2;i++){
+   near(len(picked.arms[i].wrist,address.arms[i].wrist),0);
+   near(len(picked.arms[i].glove.thumb.at(-1),address.arms[i].glove.thumb.at(-1)),0);
+  }
+ }
+});
+
+test('larger hands preserve the cuff and the closed hand contact patch',()=>{
+ const wrist=[0,0,0],palm=[0,0,1],centre=[0,0,0],tip=[0,.084,.013];
+ assert.deepEqual(handVisualPoint(wrist,wrist,centre,palm,1),wrist);
+ assert.deepEqual(handVisualPoint(tip,wrist,centre,palm,0),tip);
+ near(len(handVisualPoint(tip,wrist,centre,palm,1),wrist),1.5*len(tip,wrist));
+ assert(handVisualPoint([0,0,.045],wrist,centre,palm,0)[2]>.055);
 });
