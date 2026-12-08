@@ -145,8 +145,7 @@ export function createGolfAudio(){
  }
  function robotMotion({kind,strength=1}={}){
   if(!ctx||ctx.state!=='running'||muted)return;
-  // Actual physical contacts only. The pitch now comes from the
-  // continuous servo that follows the rig, not discrete bleeps.
+  // Physical foot and grip contacts; motor loads follow the joint animation.
   if(kind==='step')burst({vol:.020*strength,time:.044,freq:510,q:.80});
   if(kind==='grip')burst({vol:.026*strength,time:.036,freq:1550,q:1.55});
  }

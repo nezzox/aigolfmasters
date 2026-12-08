@@ -1,83 +1,81 @@
-// Motor demand follows the authored rig's normalized timeline. The reversal
-// around .52 precedes the fast downswing, with club strike at .67.
+// Short gearmotor loads rather than a rotor that stays spinning. These
+// windows follow the rig: lift, unload at reversal, drive just before .67
+// impact, then two brief movements as the arms and wrists settle.
 const profiles={
  full:[
-  [0,0,168],[.045,.14,191],[.16,.35,254],[.32,.56,335],[.45,.42,294],[.515,.13,220],
-  [.57,.58,355],[.635,1,548],[.666,.81,478],[.705,.59,402],[.78,.44,338],[.875,.27,257],[.95,.07,190],[1,0,168],
+  [0,0,180],[.07,0,180],[.13,.15,217],[.20,0,188],
+  [.23,0,188],[.32,.42,248],[.39,.14,214],[.45,0,180],[.52,0,180],
+  [.585,.37,230],[.633,1,344],[.661,.63,288],[.69,0,190],
+  [.72,0,190],[.76,.29,256],[.82,.15,205],[.87,0,180],
+  [.90,0,180],[.923,.07,205],[.96,0,180],[1,0,180],
  ],
  putt:[
-  [0,0,165],[.13,.052,181],[.27,.13,219],[.44,.20,264],[.52,.055,176],
-  [.59,.20,252],[.65,.35,332],[.685,.23,276],[.81,.18,224],[.93,.035,174],[1,0,164],
+  [0,0,170],[.15,0,170],[.27,.13,192],[.40,.11,183],[.46,0,170],
+  [.53,0,170],[.61,.12,200],[.65,.24,227],[.67,.11,200],[.71,0,170],
+  [.77,0,170],[.81,.08,186],[.88,0,170],[1,0,170],
  ],
  pickup:[
-  [0,0,158],[.22,0,158],[.33,.16,220],[.40,.28,281],[.48,.07,184],
-  [.55,.32,285],[.66,.25,244],[.75,.08,167],[.87,.15,217],[.96,0,164],[1,0,164],
+  [0,0,165],[.29,0,165],[.37,.17,206],[.46,0,165],
+  [.49,0,165],[.57,.25,235],[.64,.13,193],[.71,0,165],
+  [.84,0,165],[.88,.12,200],[.94,0,165],[1,0,165],
  ],
 };
-const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 export function servoProfile(phase,progress){
  const keys=Object.hasOwn(profiles,phase)?profiles[phase]:null;
- if(!keys||!Number.isFinite(progress)||progress<=0||progress>=1)return {level:0,rpm:168};
+ if(!keys||!Number.isFinite(progress)||progress<=0||progress>=1)return {level:0,hz:180};
  let i=1;while(keys[i][0]<progress)i++;
  const [a,low,slow]=keys[i-1],[b,high,fast]=keys[i],u=(progress-a)/(b-a);
  const t=u*u*(3-2*u);
- return {level:low+(high-low)*t,rpm:slow+(fast-slow)*t};
+ return {level:low+(high-low)*t,hz:slow+(fast-slow)*t};
 }
 
-// One voice for the whole motion, rather than a fresh pitch sweep on every
-// animation key. Harmonics model the rotating motor and reduction gear;
-// quiet band-limited noise and commutation ripple restore the mechanical edge.
 export function makeRobotServo(ctx,output,noiseBuffer){
  let voice=null;
  function gain(value,to){
   const n=ctx.createGain();n.gain.value=value;n.connect(to);return n;
  }
- function startup(t){
-  const volume=gain(0,output),ripple=gain(.86,volume),body=ctx.createBiquadFilter();
-  body.type='lowpass';body.frequency.value=2950;body.Q.value=.34;body.connect(ripple);
-  const motor=ctx.createOscillator(),gear=ctx.createOscillator(),pulse=ctx.createOscillator(),hiss=ctx.createBufferSource();
-  const motorAmps=new Float32Array([0,.66,.30,.15,.07,.07,.022,.035,.01]);
-  motor.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(motorAmps.length),motorAmps));
-  gear.type='triangle';gear.connect(gain(.16,body));motor.connect(gain(.61,body));
-  const pulseMix=ctx.createGain();pulseMix.gain.value=.105;pulseMix.connect(ripple.gain);pulse.connect(pulseMix);
-  const air=ctx.createBiquadFilter();air.type='bandpass';air.frequency.value=1740;air.Q.value=.71;
-  air.connect(gain(.20,ripple));hiss.buffer=noiseBuffer;hiss.loop=true;hiss.connect(air);
-  const sources=[motor,gear,pulse,hiss];
-  for(const source of sources)source.start(t);
-  return {volume,motor,gear,pulse,air,sources,last:-Infinity};
+ function startup(t,hz){
+  const volume=gain(0,output);
+  const motor=ctx.createOscillator(),mesh=ctx.createBiquadFilter(),brush=ctx.createBufferSource();
+  // One quiet pitched component, with no propeller-like modulation or
+  // separate high-pitched oscillator. Most of the sound is gear texture.
+  const real=new Float32Array(5),imag=new Float32Array([0,.76,.14,.045,.02]);
+  motor.setPeriodicWave(ctx.createPeriodicWave(real,imag));
+  motor.frequency.value=hz;
+  motor.connect(gain(.17,volume));
+  mesh.type='bandpass';mesh.frequency.value=460+hz*1.7;mesh.Q.value=1.35;
+  brush.buffer=noiseBuffer;brush.loop=true;brush.connect(mesh);
+  mesh.connect(gain(.82,volume));
+  const sources=[motor,brush];
+  for(const s of sources)s.start(t);
+  return {volume,motor,mesh,sources,last:-Infinity};
  }
  function stop(t=ctx.currentTime){
   if(!voice)return;
   const last=voice;voice=null;
   const g=last.volume.gain;
   if(g.cancelAndHoldAtTime)g.cancelAndHoldAtTime(t);else g.cancelScheduledValues(t);
-  g.setTargetAtTime(0,t,.024);
-  for(const source of last.sources)source.stop(t+.13);
+  g.setTargetAtTime(0,t,.013);
+  for(const source of last.sources)source.stop(t+.075);
   last.sources.at(-1).onended=()=>last.volume.disconnect();
  }
  function tick(phase,progress){
   if(ctx.state!=='running')return;
   const profile=servoProfile(phase,progress),t=ctx.currentTime;
-  if(!phase||progress>=1){stop(t);return;}
+  if(!Object.hasOwn(profiles,phase)||!Number.isFinite(progress)||progress>=1){stop(t);return;}
   if(!voice){
    if(profile.level<.009)return;
-   voice=startup(t);
-   voice.motor.frequency.value=profile.rpm;
-   voice.gear.frequency.value=profile.rpm*3.13;
-   voice.pulse.frequency.value=42;
+   voice=startup(t,profile.hz);
   }
   if(t-voice.last<.014)return;
   voice.last=t;
-  const {volume,motor,gear,pulse,air}=voice;
-  const g=volume.gain;
+  const {volume,motor,mesh}=voice,g=volume.gain;
   if(g.cancelAndHoldAtTime)g.cancelAndHoldAtTime(t);else g.cancelScheduledValues(t);
-  g.setTargetAtTime(profile.level*.149,t,.017);
-  // Fade if the animation pauses or the browser stops providing frames.
-  g.setTargetAtTime(0,t+.15,.037);
-  motor.frequency.setTargetAtTime(profile.rpm,t,.024);
-  gear.frequency.setTargetAtTime(profile.rpm*3.13+11,t,.026);
-  pulse.frequency.setTargetAtTime(36+profile.rpm*.069,t,.067);
-  air.frequency.setTargetAtTime(1140+profile.rpm*1.95,t,.051);
+  g.setTargetAtTime(profile.level*.207,t,profile.level===0?.011:.018);
+  // Decay naturally on a long frame or when the tab stops rendering.
+  g.setTargetAtTime(0,t+.09,.025);
+  motor.frequency.setTargetAtTime(profile.hz,t,.018);
+  mesh.frequency.setTargetAtTime(460+profile.hz*1.7,t,.028);
  }
  return {tick,stop};
 }
