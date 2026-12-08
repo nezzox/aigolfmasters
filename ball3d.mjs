@@ -1,4 +1,4 @@
-import {PHYSICAL_BALL_RADIUS} from './golf.mjs';
+import {MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs';
 
 // Outward triangle list for a smooth spherical silhouette even in a close shot.
 export function ballSphere(segments=40,rings=20){
@@ -26,6 +26,36 @@ export function ballSphere(segments=40,rings=20){
 // Retained for older renderer modules loaded during a Pages update. The
 // camera alone affects apparent size; the ball uses its real world radius.
 export function visibleBallRadius(){return PHYSICAL_BALL_RADIUS;}
+
+const onSurface=frame=>['roll','contact','rest','cup'].includes(frame.phase);
+// Feet and the ball on the turf sit on the rendered triangles. During
+// flight, keep the vertical coordinate from the physics track instead of
+// adding the shifting terrain-mesh discrepancy under the ball. Only
+// blend the two near known contact times, not when crossing a cliff lip.
+export function ballGroundWeight(frames,index){
+ const end=frames.length-1,at=Math.max(0,Math.min(end,index));
+ const i=Math.floor(at),j=Math.min(end,i+1);
+ if(onSurface(frames[i])&&onSurface(frames[j]))return 1;
+ const ti=frames[i].time??i,tj=frames[j].time??j,now=ti+(tj-ti)*(at-i);
+ const blendSpan=5;
+ let nearest=blendSpan;
+ for(let k=i;k>=0;k--){
+   const distance=now-(frames[k].time??k);
+   if(distance>=nearest)break;
+   if(k===0||onSurface(frames[k])){nearest=distance;break;}
+ }
+ for(let k=j;k<=end;k++){
+   const distance=(frames[k].time??k)-now;
+   if(distance>=nearest)break;
+   if(onSurface(frames[k])){nearest=distance;break;}
+ }
+ const alpha=1-nearest/blendSpan;
+ return alpha*alpha*(3-2*alpha);
+}
+export function displayedBallHeight(ball,physicsGround,renderedGround,groundWeight=1){
+ const height=ball.y-MOTION_BALL_RADIUS+PHYSICAL_BALL_RADIUS;
+ return groundWeight===0?height:height+(renderedGround(ball.x,ball.z)-physicsGround(ball.x,ball.z))*groundWeight;
+}
 
 const peerTints=[[.80,.71,1],[.98,.70,.42],[.42,.84,.99],[1,.59,.65],[.97,.94,.46],[.55,.91,.77]];
 export const peerBallTint=number=>peerTints[((number-1)%peerTints.length+peerTints.length)%peerTints.length]??peerTints[0];

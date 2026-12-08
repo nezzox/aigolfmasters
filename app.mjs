@@ -18,7 +18,7 @@ import {robotStudio} from './robot-studio.mjs';
 import {planner,cupMarkerPosition,panMapCentre,zoomMapCentre} from './planner.mjs?v=mapzoom1';
 import {SWING_IMPACT,SWING_SIDE,CLUB_PICKUP_MS,swingAnimation,bagCameraFocus,bagFacing,defaultRobotColors} from './robot3d.mjs?v=bag2';
 import {bindAudioResume,createGolfAudio,robotMotionCues} from './audio.mjs';
-import {ballRotationTrack,interpolatedBallRotation,STILL_BALL} from './ball3d.mjs';
+import {ballRotationTrack,interpolatedBallRotation,STILL_BALL,ballGroundWeight} from './ball3d.mjs';
 
 import {holeRating,holeResult,roundTotal,scoreLabel,ROUND_OPTIONS,multiplayerSections,validCheckpoint} from './round.mjs';
 import {weatherForHole,windRead} from './weather.mjs';
@@ -1370,7 +1370,8 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
   const elapsed=flightElapsed,f=frameIndex;
   const i=Math.min(shot.frames.length-1,Math.floor(f)),next=shot.frames[Math.min(i+1,shot.frames.length-1)],first=shot.frames[i],k=cl(f-i,0,1);
   sandTrail={frames:shot.frames,index:i};
-  b={x:first.x+(next.x-first.x)*k,y:first.y+(next.y-first.y)*k,z:first.z+(next.z-first.z)*k};
+  b={x:first.x+(next.x-first.x)*k,y:first.y+(next.y-first.y)*k,z:first.z+(next.z-first.z)*k,
+    groundWeight:ballGroundWeight(shot.frames,f)};
   if(grounded(first.phase)&&grounded(next.phase))b.y=height(b.x,b.z)+MOTION_BALL_RADIUS;
   robot=shotStart;a=aim;
   activeSwing.rotation??=ballRotationTrack(shot.frames,activeSwing.spin,PHYSICAL_BALL_RADIUS);

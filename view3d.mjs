@@ -8,7 +8,7 @@ import {gameplayCameraGuard,makeShotOccluders,shotProtectionTargets} from './sho
 import {lookAxes} from './course-camera.mjs';
 import {MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS,CUP_RADIUS} from './golf.mjs';
 import {drawRobot,fitSwingClub} from './robot3d.mjs?v=caddie1';
-import {ballSphere,STILL_BALL,peerBallTint} from './ball3d.mjs';
+import {ballSphere,STILL_BALL,peerBallTint,displayedBallHeight} from './ball3d.mjs';
 import {createAntialias} from './antialias.mjs';
 import {createRainOverlay,visualReveal} from './weather-visuals.mjs';
 import {makeResolutionController} from './render-resolution.mjs';
@@ -1846,9 +1846,9 @@ export function view3d(canvas){
  function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,rain=Math.max(0,(wet-.58)/.42),wind=0,windX=wind,windZ=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',swingAnimation,selectedClub,bagClubs,pickupProgress=null,hideBag=false,sandTrail=null,peerBalls=[],phase='plan',planningIdle=false,idleTime=0,flagLift=0}){
    const [w,h]=sceneResolution(canvas.clientWidth,canvas.clientHeight,devicePixelRatio,clock,phase);
    if(w<1||h<1)return;
+   const ballY=!fly&&ball?displayedBallHeight(ball,height,hole.renderedGround,ball.groundWeight):0;
    if(!fly&&ball&&robot){
-     const y=hole.renderedGround(ball.x,ball.z)+PHYSICAL_BALL_RADIUS+ball.y-height(ball.x,ball.z)-MOTION_BALL_RADIUS;
-     const subjects=shotProtectionTargets([ball.x,y,ball.z],robot,aim,hole.renderedGround,phase,pickupProgress);
+     const subjects=shotProtectionTargets([ball.x,ballY,ball.z],robot,aim,hole.renderedGround,phase,pickupProgress);
      eye=hole.guardShot(eye,subjects,clock);
    }
    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
@@ -1971,9 +1971,8 @@ export function view3d(canvas){
      // Actual size everywhere, including at the cup and in the chase view.
      const radius=PHYSICAL_BALL_RADIUS;
      const lift=ball.y-height(ball.x,ball.z)-MOTION_BALL_RADIUS;
-     const y=renderedGround(ball.x,ball.z)+radius+lift;
      const air=Math.max(0,lift);
-     gl.uniform4f(loc.golfBall,ball.x,y,ball.z,radius);
+     gl.uniform4f(loc.golfBall,ball.x,ballY,ball.z,radius);
      gl.uniform4fv(loc.golfBallRotation,rotation);
      gl.uniform4f(loc.golfBallShadow,ball.x-hole.solar[0]*(.025+air),ball.z-hole.solar[2]*(.025+air),
        radius*1.52+.28*air,Math.max(0,.52-.69*air));
