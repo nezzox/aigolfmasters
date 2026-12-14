@@ -12,6 +12,8 @@ import { installLandforms, makeLandformBed } from './landforms.mjs';
 import { installBuildings,loadBuildings } from './buildings.mjs';
 import { installVegetation,loadVegetation } from './vegetation.mjs';
 import { installClubhouseYard } from './clubhouse-yard.mjs';
+import { commentaryFinish,commentaryLanding,commentaryOpening } from './commentary-lines.mjs';
+import { makeCommentary } from './commentary-audio.mjs';
 import { loadDryland, addDryland, loadCompressedGlb } from './dryland.mjs';
 import { layClippedTurf, layUndergrowth, loadSward } from './sward.mjs';
 import { linksTurf } from '../links-turf.mjs';
@@ -341,10 +343,16 @@ async function main(){
  const ds=[],shot={ active:false, startsAt:0, run:null, last:null };
  const rollAxis=v(),rollAngle=new T.Quaternion();
  let first=0,previous=0,fixedWind=null;
+ const announcer=makeCommentary($('#commentToggle'),$('#commentCaption'));
+ let count=0,announcedLanding=false;
  const swingDuration=1.75;
  const press=()=>{
   const args={from:start,target:pin,club:putter,spin:0,curve:0,skills:{power:13,control:15,curve:11,spin:11},weather:{wet:0},seed:0};
+  announcer.stop();announcer.unlock();
   shot.run=simulate(args);shot.last=shot.run.frames.at(-1);shot.startsAt=performance.now()/1000;shot.active=true;
+  announcedLanding=false;
+  if(count++%3===0&&shot.last.time>4.1*MOTION_FPS)
+   announcer.play(commentaryOpening({from:start,pin,fromLie:surface(...start),putter:putter.loft===0}));
   ball.position.set(bx,by,bz);ball.quaternion.identity();$('#shot').disabled=true;$('#status').textContent='Putt · ordinarie bollfysik';
  };
  function frame(ms){
@@ -355,6 +363,10 @@ async function main(){
    pose(progress);
    if(progress>=SWING_IMPACT){
     const t=(elapsed-swingDuration*SWING_IMPACT)*MOTION_FPS,frames=shot.run.frames,idx=shotTimelineIndex(frames,t),i=Math.floor(idx),a=frames[i],b=frames[Math.min(i+1,frames.length-1)],f=idx-i;
+    if(!announcedLanding&&announcer.enabled&&putter.loft!==0){
+     const line=commentaryLanding(shot.run,false,t);
+     if(line){announcedLanding=true;announcer.play(line);}
+    }
     const nextX=lerp(a.x,b.x,f),nextZ=lerp(a.z,b.z,f);
     const dx=nextX-ball.position.x,dz=nextZ-ball.position.z;
     const distance=Math.hypot(dx,dz);
@@ -366,6 +378,8 @@ async function main(){
     ball.position.set(nextX,lerp(a.y,b.y,f)-yBallOffset,nextZ);
     if(elapsed>=swingDuration&&t>=shot.last.time){
      shot.active=false;$('#shot').disabled=false;
+     announcer.play(commentaryFinish({run:shot.run,pin,fromLie:surface(...start),
+      endLie:surface(...shot.run.end),putter:putter.loft===0}),{urgent:['holed','water','out'].includes(shot.run.result)});
      $('#status').textContent=shot.run.result==='holed'?'I hål · verifierad scen':'Bollen stannade · klar';
     }
    }
@@ -375,7 +389,7 @@ async function main(){
  const resize=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);};
  addEventListener('resize',resize);
  $('#shot').onclick=press;$('#view').onclick=()=>setView((selected+1)%viewRefs.length);
- $('#shot').disabled=false;$('#view').disabled=false;$('#loading').hidden=true;$('#status').textContent='Grafikprov · inte live';
+ $('#shot').disabled=false;$('#view').disabled=false;$('#commentToggle').disabled=false;$('#loading').hidden=true;$('#status').textContent='Grafikprov · inte live';
  window.lab={
   view:setView,
   viewNames:viewRefs.map(v=>v.name),
@@ -384,6 +398,7 @@ async function main(){
   pose,
   freezeWind:(seconds)=>{fixedWind=seconds;},
   terrainCheck,
+  commentary:announcer.status,
   frameInfo:()=>({gpu:dbg?ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL):ctx.getParameter(ctx.RENDERER),stats:{...renderer.info.render},ds:ds.slice(),tuftCount,shadowTufts,terrainNodes,undergrowthCount,clippedTurf,bankSections,landforms,planting,buildings,yard:yardInfo,coastalStrata:Boolean(cliffs),sea:currentHole.seaLevel,y,ball:ball.position.toArray(),ballRotation:ball.quaternion.toArray(),pin:pin.slice(),courseMode:currentCourse.terrainMode,initialLie:surface(...start),courseId:id,holeNumber:number,start:start.slice(),shot:shot.run&&{active:shot.active,end:shot.run.end,result:shot.run.result,frames:shot.run.frames.length,events:shot.run.events.map(e=>e.kind),last:shot.last}}),
  };
  requestAnimationFrame(frame);

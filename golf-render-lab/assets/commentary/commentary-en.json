@@ -1,0 +1,436 @@
+{
+  "open_long": [
+    {
+      "id": "open_long-01",
+      "text": "A long putt. Pace is the first job here.",
+      "start": 0.0,
+      "duration": 2.846712
+    },
+    {
+      "id": "open_long-02",
+      "text": "Take a look at how much green there is to cover.",
+      "start": 2.976689,
+      "duration": 2.742222
+    },
+    {
+      "id": "open_long-03",
+      "text": "The hole is a fair way off. Leave a good second putt if it doesn't drop.",
+      "start": 5.848889,
+      "duration": 4.681088
+    },
+    {
+      "id": "open_long-04",
+      "text": "It's a long way to the cup from there.",
+      "start": 10.659955,
+      "duration": 2.196553
+    }
+  ],
+  "open_short": [
+    {
+      "id": "open_short-01",
+      "text": "Not much between the ball and the cup.",
+      "start": 12.986485,
+      "duration": 2.161723
+    },
+    {
+      "id": "open_short-02",
+      "text": "This one is within reach. It still needs the right pace.",
+      "start": 15.278186,
+      "duration": 3.79873
+    },
+    {
+      "id": "open_short-03",
+      "text": "A short putt, nothing to force.",
+      "start": 19.206893,
+      "duration": 2.440363
+    },
+    {
+      "id": "open_short-04",
+      "text": "Not the longest putt today, but they'll want to make it count.",
+      "start": 21.777234,
+      "duration": 4.414059
+    }
+  ],
+  "open_recovery": [
+    {
+      "id": "open_recovery-01",
+      "text": "There's a bit of work to do from that lie.",
+      "start": 26.32127,
+      "duration": 2.719002
+    },
+    {
+      "id": "open_recovery-02",
+      "text": "The ball isn't sitting perfectly. Clean contact matters here.",
+      "start": 29.170249,
+      "duration": 3.90322
+    },
+    {
+      "id": "open_recovery-03",
+      "text": "Getting back into position would be a good result.",
+      "start": 33.203447,
+      "duration": 3.136961
+    },
+    {
+      "id": "open_recovery-04",
+      "text": "The lie makes this a much tougher shot.",
+      "start": 36.470385,
+      "duration": 2.150113
+    }
+  ],
+  "landing_green": [
+    {
+      "id": "landing_green-01",
+      "text": "First bounce on the green.",
+      "start": 38.750476,
+      "duration": 1.650884
+    },
+    {
+      "id": "landing_green-02",
+      "text": "That's landed on the putting surface. Let's see the roll.",
+      "start": 40.531338,
+      "duration": 3.322721
+    },
+    {
+      "id": "landing_green-03",
+      "text": "It finds the green on the first bounce.",
+      "start": 43.984036,
+      "duration": 2.707392
+    },
+    {
+      "id": "landing_green-04",
+      "text": "Down on the green. It still has some roll left.",
+      "start": 46.821406,
+      "duration": 3.078912
+    }
+  ],
+  "landing_fairway": [
+    {
+      "id": "landing_fairway-01",
+      "text": "First bounce in the fairway.",
+      "start": 50.030295,
+      "duration": 1.801814
+    },
+    {
+      "id": "landing_fairway-02",
+      "text": "That's landed on the short grass.",
+      "start": 51.962086,
+      "duration": 2.208163
+    },
+    {
+      "id": "landing_fairway-03",
+      "text": "A fairway bounce to start with.",
+      "start": 54.300227,
+      "duration": 1.883084
+    },
+    {
+      "id": "landing_fairway-04",
+      "text": "Down in the fairway. Now watch what the slope does.",
+      "start": 56.313288,
+      "duration": 3.334331
+    }
+  ],
+  "holed": [
+    {
+      "id": "holed-01",
+      "text": "And in it goes. Nicely done.",
+      "start": 59.777596,
+      "duration": 2.556463
+    },
+    {
+      "id": "holed-02",
+      "text": "That's down. The pace was just right.",
+      "start": 62.464036,
+      "duration": 2.602902
+    },
+    {
+      "id": "holed-03",
+      "text": "It drops!",
+      "start": 65.196916,
+      "duration": 1.000726
+    },
+    {
+      "id": "holed-04",
+      "text": "And that is in the cup.",
+      "start": 66.327619,
+      "duration": 1.569615
+    },
+    {
+      "id": "holed-05",
+      "text": "In the hole. Good finish.",
+      "start": 68.027211,
+      "duration": 1.871474
+    }
+  ],
+  "close": [
+    {
+      "id": "close-01",
+      "text": "That stopped close to the cup.",
+      "start": 70.028662,
+      "duration": 1.732154
+    },
+    {
+      "id": "close-02",
+      "text": "Very close. Just the finish left.",
+      "start": 71.890794,
+      "duration": 2.498413
+    },
+    {
+      "id": "close-03",
+      "text": "It stays out, but there's not much left.",
+      "start": 74.519184,
+      "duration": 2.858322
+    },
+    {
+      "id": "close-04",
+      "text": "Almost. That's a short one coming back.",
+      "start": 77.507483,
+      "duration": 2.939592
+    },
+    {
+      "id": "close-05",
+      "text": "Not in this time, but it's left close.",
+      "start": 80.577052,
+      "duration": 3.020862
+    }
+  ],
+  "putt_left": [
+    {
+      "id": "putt_left-01",
+      "text": "That leaves another putt.",
+      "start": 83.727891,
+      "duration": 1.616054
+    },
+    {
+      "id": "putt_left-02",
+      "text": "It stays on the green, but there's work left.",
+      "start": 85.473923,
+      "duration": 3.183401
+    },
+    {
+      "id": "putt_left-03",
+      "text": "It doesn't drop this time.",
+      "start": 88.787302,
+      "duration": 1.685714
+    },
+    {
+      "id": "putt_left-04",
+      "text": "Still a putt to make from there.",
+      "start": 90.602993,
+      "duration": 1.941134
+    },
+    {
+      "id": "putt_left-05",
+      "text": "And that's where it comes to rest.",
+      "start": 92.674104,
+      "duration": 2.126893
+    }
+  ],
+  "water": [
+    {
+      "id": "water-01",
+      "text": "Oh, that's found the water.",
+      "start": 94.930975,
+      "duration": 1.778594
+    },
+    {
+      "id": "water-02",
+      "text": "Into the water it goes.",
+      "start": 96.839546,
+      "duration": 1.929524
+    },
+    {
+      "id": "water-03",
+      "text": "That's wet. It'll be a drop from here.",
+      "start": 98.899048,
+      "duration": 2.614512
+    },
+    {
+      "id": "water-04",
+      "text": "The water has this one.",
+      "start": 101.643537,
+      "duration": 1.511565
+    }
+  ],
+  "out": [
+    {
+      "id": "out-01",
+      "text": "That one's gone out of bounds.",
+      "start": 103.285079,
+      "duration": 2.115283
+    },
+    {
+      "id": "out-02",
+      "text": "It's outside the boundary.",
+      "start": 105.53034,
+      "duration": 1.616054
+    },
+    {
+      "id": "out-03",
+      "text": "Out of bounds, unfortunately.",
+      "start": 107.276372,
+      "duration": 1.952744
+    },
+    {
+      "id": "out-04",
+      "text": "That's gone beyond the course boundary.",
+      "start": 109.359093,
+      "duration": 2.312653
+    }
+  ],
+  "sand": [
+    {
+      "id": "sand-01",
+      "text": "Well, that's stayed in the bunker.",
+      "start": 111.801723,
+      "duration": 1.999184
+    },
+    {
+      "id": "sand-02",
+      "text": "It finishes in the sand. A different shot from there.",
+      "start": 113.930884,
+      "duration": 3.357551
+    },
+    {
+      "id": "sand-03",
+      "text": "Finds the bunker in the end.",
+      "start": 117.418413,
+      "duration": 1.952744
+    },
+    {
+      "id": "sand-04",
+      "text": "The next shot is coming from the sand.",
+      "start": 119.501134,
+      "duration": 2.451973
+    }
+  ],
+  "tree": [
+    {
+      "id": "tree-01",
+      "text": "There was definite contact with the tree on that one.",
+      "start": 122.083084,
+      "duration": 2.869932
+    },
+    {
+      "id": "tree-02",
+      "text": "It caught the tree on the way through.",
+      "start": 125.082993,
+      "duration": 2.254603
+    },
+    {
+      "id": "tree-03",
+      "text": "The tree got a piece of it.",
+      "start": 127.467574,
+      "duration": 1.546395
+    },
+    {
+      "id": "tree-04",
+      "text": "That deflection came off the tree.",
+      "start": 129.143946,
+      "duration": 1.929524
+    }
+  ],
+  "stone": [
+    {
+      "id": "stone-01",
+      "text": "A big change of direction off the rock.",
+      "start": 131.203447,
+      "duration": 2.242993
+    },
+    {
+      "id": "stone-02",
+      "text": "It took a bounce off the stone.",
+      "start": 133.576417,
+      "duration": 1.894694
+    },
+    {
+      "id": "stone-03",
+      "text": "That's the rock making its presence felt.",
+      "start": 135.601088,
+      "duration": 2.510023
+    },
+    {
+      "id": "stone-04",
+      "text": "It clipped the stone on the way through.",
+      "start": 138.241088,
+      "duration": 2.045624
+    }
+  ],
+  "fairway": [
+    {
+      "id": "fairway-01",
+      "text": "And it holds the fairway.",
+      "start": 140.416689,
+      "duration": 1.627664
+    },
+    {
+      "id": "fairway-02",
+      "text": "That's finished on the short grass.",
+      "start": 142.174331,
+      "duration": 2.068844
+    },
+    {
+      "id": "fairway-03",
+      "text": "Good position for the next shot.",
+      "start": 144.373152,
+      "duration": 2.173333
+    },
+    {
+      "id": "fairway-04",
+      "text": "Safe in the fairway.",
+      "start": 146.676463,
+      "duration": 1.511565
+    }
+  ],
+  "rough": [
+    {
+      "id": "rough-01",
+      "text": "It settles in the rough.",
+      "start": 148.318005,
+      "duration": 1.407075
+    },
+    {
+      "id": "rough-02",
+      "text": "That's staying out in the longer grass.",
+      "start": 149.855057,
+      "duration": 2.417143
+    },
+    {
+      "id": "rough-03",
+      "text": "In the rough. They'll have to have a look at the lie.",
+      "start": 152.402177,
+      "duration": 2.777052
+    },
+    {
+      "id": "rough-04",
+      "text": "Not quite the fairway on that one.",
+      "start": 155.309206,
+      "duration": 1.999184
+    }
+  ],
+  "green": [
+    {
+      "id": "green-01",
+      "text": "That stays on the green.",
+      "start": 157.438367,
+      "duration": 1.534785
+    },
+    {
+      "id": "green-02",
+      "text": "On the putting surface. Now for the putt.",
+      "start": 159.103129,
+      "duration": 2.510023
+    },
+    {
+      "id": "green-03",
+      "text": "It holds the green.",
+      "start": 161.743129,
+      "duration": 1.337415
+    },
+    {
+      "id": "green-04",
+      "text": "That's a ball on the green.",
+      "start": 163.210522,
+      "duration": 1.523175
+    }
+  ]
+}

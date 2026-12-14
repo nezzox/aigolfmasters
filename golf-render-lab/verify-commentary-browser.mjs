@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import {readFile,mkdir} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {loadCourse,selectHole,pin} from '../course.mjs';
+import {clubs,simulate} from '../golf.mjs';
+
+const pw=process.env.PLAYWRIGHT_MODULE;
+const {chromium}=await import(pw?pathToFileURL(pw).href:'playwright');
+const url=process.env.LAB_URL||'http://127.0.0.1:8743/golf-render-lab/';
+const output=process.env.LAB_SCREENSHOTS||'.qa/commentary';
+await mkdir(output,{recursive:true});
+const browser=await chromium.launch({args:['--no-sandbox','--enable-gpu','--use-gl=angle','--use-angle=gl','--ozone-platform=headless']});
+try {
+ const errors=[];
+ function monitor(page){
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',err=>errors.push(String(err)));
+  page.on('response',r=>{if(r.status()>=400)errors.push(`${r.status()} ${r.url()}`);});
+ }
+ const page=await browser.newPage({viewport:{width:1600,height:940}});
+ monitor(page);
+ let bytesFetched=0;
+ page.on('request',req=>{if(req.url().includes('assets/commentary/'))bytesFetched++;});
+ await page.goto(url);await page.waitForFunction(()=>window.lab,{},{timeout:20000});
+ const state=()=>page.evaluate(()=>window.lab.commentary());
+ assert.equal((await state()).enabled,false);
+ assert.equal(bytesFetched,0,'mute by default, no audio downloads');
+ const toggle=page.locator('#commentToggle');
+ await toggle.click();
+ await page.waitForFunction(()=>window.lab.commentary().loadState==='ready',{},{timeout:20000});
+ assert.equal((await state()).context,'running');
+ assert.equal(bytesFetched,2,'one line manifest, one bundled audio request');
+ const info=await page.evaluate(()=>window.lab.frameInfo());
+ await loadCourse('pebble-beach',{fetchFile:async u=>new Response(await readFile(u))});selectHole(7,'pebble-beach');
+ const from=info.start;
+ const fixture=simulate({from,target:pin,club:clubs.find(c=>c.name==='Putter'),spin:0,curve:0,skills:{power:13,control:15,curve:11,spin:11},weather:{wet:0},seed:0});
+ await page.locator('#shot').click();
+ await page.waitForFunction(()=>window.lab.frameInfo().shot?.active===false,{},{timeout:16000});
+ const shot=await page.evaluate(()=>window.lab.frameInfo().shot);
+ assert.deepEqual(shot.end,fixture.end);assert.deepEqual(shot.last,fixture.frames.at(-1));
+ const outcome=await state();
+ assert.ok(outcome.spoken>=1);
+ assert.ok(['putt_left','close','holed'].includes(outcome.last.category));
+ assert.equal(await page.locator('#commentCaption').textContent(),outcome.last.text);
+ await page.screenshot({path:`${output}/Kommentator-Pebble-7.jpg`,quality:92});
+ await toggle.click();
+ assert.equal((await state()).playing,false);
+ assert.equal(await page.locator('#commentCaption').isHidden(),true);
+ assert.equal((await state()).enabled,false);
+ console.log(JSON.stringify({requests:bytesFetched,outcome,originalEnd:shot.end}));
+ const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
+ monitor(mobile);
+ await mobile.goto(url+'?course=st-andrews-old&hole=18');
+ await mobile.waitForFunction(()=>window.lab,{},{timeout:20000});
+ await mobile.locator('#commentToggle').tap();
+ await mobile.waitForFunction(()=>window.lab.commentary().loadState==='ready',{},{timeout:20000});
+ assert.equal(await mobile.locator('#commentToggle').getAttribute('aria-pressed'),'true');
+ assert.equal(await mobile.locator('#shot').isVisible(),true);
+ await mobile.screenshot({path:`${output}/Kommentator-mobil.jpg`,quality:89});
+ assert.deepEqual(errors,[]);
+ console.log('Bundled English Web Audio, real putt, instant mute and emulated mobile activation verified.');
+}finally{await browser.close();}

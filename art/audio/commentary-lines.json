@@ -1,0 +1,101 @@
+{
+  "open_long": [
+    "A long putt. Pace is the first job here.",
+    "Take a look at how much green there is to cover.",
+    "The hole is a fair way off. Leave a good second putt if it doesn't drop.",
+    "It's a long way to the cup from there."
+  ],
+  "open_short": [
+    "Not much between the ball and the cup.",
+    "This one is within reach. It still needs the right pace.",
+    "A short putt, nothing to force.",
+    "Not the longest putt today, but they'll want to make it count."
+  ],
+  "open_recovery": [
+    "There's a bit of work to do from that lie.",
+    "The ball isn't sitting perfectly. Clean contact matters here.",
+    "Getting back into position would be a good result.",
+    "The lie makes this a much tougher shot."
+  ],
+  "landing_green": [
+    "First bounce on the green.",
+    "That's landed on the putting surface. Let's see the roll.",
+    "It finds the green on the first bounce.",
+    "Down on the green. It still has some roll left."
+  ],
+  "landing_fairway": [
+    "First bounce in the fairway.",
+    "That's landed on the short grass.",
+    "A fairway bounce to start with.",
+    "Down in the fairway. Now watch what the slope does."
+  ],
+  "holed": [
+    "And in it goes. Nicely done.",
+    "That's down. The pace was just right.",
+    "It drops!",
+    "And that is in the cup.",
+    "In the hole. Good finish."
+  ],
+  "close": [
+    "That stopped close to the cup.",
+    "Very close. Just the finish left.",
+    "It stays out, but there's not much left.",
+    "Almost. That's a short one coming back.",
+    "Not in this time, but it's left close."
+  ],
+  "putt_left": [
+    "That leaves another putt.",
+    "It stays on the green, but there's work left.",
+    "It doesn't drop this time.",
+    "Still a putt to make from there.",
+    "And that's where it comes to rest."
+  ],
+  "water": [
+    "Oh, that's found the water.",
+    "Into the water it goes.",
+    "That's wet. It'll be a drop from here.",
+    "The water has this one."
+  ],
+  "out": [
+    "That one's gone out of bounds.",
+    "It's outside the boundary.",
+    "Out of bounds, unfortunately.",
+    "That's gone beyond the course boundary."
+  ],
+  "sand": [
+    "Well, that's stayed in the bunker.",
+    "It finishes in the sand. A different shot from there.",
+    "Finds the bunker in the end.",
+    "The next shot is coming from the sand."
+  ],
+  "tree": [
+    "There was definite contact with the tree on that one.",
+    "It caught the tree on the way through.",
+    "The tree got a piece of it.",
+    "That deflection came off the tree."
+  ],
+  "stone": [
+    "A big change of direction off the rock.",
+    "It took a bounce off the stone.",
+    "That's the rock making its presence felt.",
+    "It clipped the stone on the way through."
+  ],
+  "fairway": [
+    "And it holds the fairway.",
+    "That's finished on the short grass.",
+    "Good position for the next shot.",
+    "Safe in the fairway."
+  ],
+  "rough": [
+    "It settles in the rough.",
+    "That's staying out in the longer grass.",
+    "In the rough. They'll have to have a look at the lie.",
+    "Not quite the fairway on that one."
+  ],
+  "green": [
+    "That stays on the green.",
+    "On the putting surface. Now for the putt.",
+    "It holds the green.",
+    "That's a ball on the green."
+  ]
+}
