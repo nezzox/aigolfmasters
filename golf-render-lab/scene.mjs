@@ -8,7 +8,7 @@ import { pacificTerrain } from '../pebble-world.mjs';
 import { loadDryland, addDryland, loadCompressedGlb } from './dryland.mjs';
 import { loadSward } from './sward.mjs';
 import { linksTurf } from '../links-turf.mjs';
-import { installCoastalProps, oceanSpectrum } from './coastal-assets.mjs';
+import { coastalSky, installCoastalProps, maskOffshore, makeShoreMap, oceanSpectrum } from './coastal-assets.mjs';
 
 const $=s=>document.querySelector(s),v=(a,b,c)=>Array.isArray(a)?new T.Vector3(...a):new T.Vector3(a,b,c);
 const step=(n,s)=>{ $('#progress').value=n;$('#progressLabel').textContent=s; };
@@ -20,7 +20,7 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const color=value=>new T.Color(value);
 const wind={value:0};
 
-function groundGrid(scene, turf, sand, patch={x0:-78,z0:53,nx:321,nz:280,dx:.39,dz:.39}, far=false){
+function groundGrid(scene, turf, sand, patch={x0:-78,z0:53,nx:321,nz:280,dx:.39,dz:.39}, far=false, shore=null){
  const {x0,z0,nx,nz,dx,dz}=patch;
  const hole=currentCourse.holes[6];
  const ground=(x,z)=>far?pacificTerrain(hole,x,z):height(x,z);
@@ -80,6 +80,7 @@ function groundGrid(scene, turf, sand, patch={x0:-78,z0:53,nx:321,nz:280,dx:.39,
       float determinant=dot(dFdx(vViewPosition),sgR);
       if(abs(determinant)>.00000001)normal=normalize(normal-sgn(sgR*dFdx(materialHeight)+sgS*dFdy(materialHeight), determinant));`.replace('sgn(sgR*dFdx(materialHeight)+sgS*dFdy(materialHeight), determinant)','(sgR*dFdx(materialHeight)+sgS*dFdy(materialHeight))/determinant*.8'));
  };
+ if(shore)maskOffshore(material,shore);
  const geometry=new T.Mesh(mesh,material);geometry.receiveShadow=true;scene.add(geometry);
 }
 
@@ -178,13 +179,15 @@ function flagAssembly(scene){
 const loadTexture=(src)=>new T.TextureLoader().loadAsync(src).then(tex=>{tex.colorSpace=T.SRGBColorSpace;return tex;});
 async function main(){
  await prep(0,'Hämtar inmätt bana och material');
- const [_,sky,turf,gltf,dryland,sand,props,spectrum,sward]=await Promise.all([
+ const originalCoast=new URLSearchParams(location.search).get('coast')==='original';
+ const [_,sky,turf,gltf,dryland,sand,props,spectrum,sward,cliffs]=await Promise.all([
   loadCourse('pebble-beach'),loadTexture(linksSky),loadTexture(linksTurf),
   loadCompressedGlb(new URL('./assets/links-golfer.glb',import.meta.url)),loadDryland(),loadTexture('./assets/raked-sand.webp'),
-  new GLTFLoader().loadAsync('./assets/blender-coastal-props.glb'),oceanSpectrum('./assets/blender-ocean-spectrum.rgba'),loadSward()
+  new GLTFLoader().loadAsync('./assets/blender-coastal-props.glb'),oceanSpectrum('./assets/blender-ocean-spectrum.rgba'),loadSward(),
+  originalCoast?null:loadCompressedGlb(new URL('./assets/pebble-7-cliffs.glb',import.meta.url))
  ]);
  selectHole(7,'pebble-beach');
- const scene=new T.Scene();
+ const scene=new T.Scene(),shore=makeShoreMap(currentHole,Boolean(cliffs));
  scene.fog=new T.FogExp2(0x9da1a1,.0027);
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.4));renderer.setSize(window.innerWidth,window.innerHeight);
@@ -192,7 +195,9 @@ async function main(){
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.06;
  $('#stage').append(renderer.domElement);
  sky.mapping=T.EquirectangularReflectionMapping;
- scene.background=sky;scene.backgroundRotation.y=-.54;scene.environment=sky;scene.environmentRotation.y=-.54;
+ if(cliffs)coastalSky(scene,sky);
+ else scene.background=sky;
+ scene.backgroundRotation.y=-.54;scene.environment=sky;scene.environmentRotation.y=-.54;
  scene.environmentIntensity=.54;scene.backgroundIntensity=.86;
  const camera=new T.PerspectiveCamera(43,window.innerWidth/window.innerHeight,.045,1500);
  scene.add(new T.HemisphereLight(0xb9c9e6,0xa48d69,.58));
@@ -204,11 +209,16 @@ async function main(){
  for(const tex of [turf,sand]){tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
  await prep(1,'Bygger terräng, gräs och hav');
  const {tuftCount,shadowTufts,terrainNodes,terrainCheck,undergrowthCount,clippedTurf}=addDryland(scene,dryland,wind,Math.min(8,renderer.capabilities.getMaxAnisotropy()),sward);
+ if(cliffs){
+  const materials=new Set();
+  dryland.scene.getObjectByName('Pebble7_terrain_render').traverse(o=>{if(o.isMesh)materials.add(o.material);});
+  for(const material of materials)maskOffshore(material,shore);
+ }
  for(const [x0,x1,z0,z1] of [[-480,-78,-180,353],[47.19,400,-180,353],[-78,47.19,-180,53],[-78,47.19,162.2,353]]){
   const nx=Math.ceil((x1-x0)/4),nz=Math.ceil((z1-z0)/4);
-  groundGrid(scene,turf,sand,{x0,z0,nx,nz,dx:(x1-x0)/nx,dz:(z1-z0)/nz},true);
+  groundGrid(scene,turf,sand,{x0,z0,nx,nz,dx:(x1-x0)/nx,dz:(z1-z0)/nz},true,cliffs?shore:null);
  }
- const animateFlag=flagAssembly(scene),ball=installCoastalProps(scene,props.scene,spectrum,currentCourse.holes[6],wind,(x,z)=>x>=-78&&x<=47.19&&z>=53&&z<=162.2?height(x,z):pacificTerrain(currentCourse.holes[6],x,z));
+ const animateFlag=flagAssembly(scene),ball=installCoastalProps(scene,props.scene,spectrum,currentCourse.holes[6],wind,(x,z)=>x>=-78&&x<=47.19&&z>=53&&z<=162.2?height(x,z):pacificTerrain(currentCourse.holes[6],x,z),cliffs?.scene,shore);
  const [bx,bz]=ballPosition,by=height(bx,bz)+PHYSICAL_BALL_RADIUS;
  ball.position.set(bx,by,bz);
  const putter=clubs.find(c=>c.name==='Putter');
@@ -221,6 +231,7 @@ async function main(){
   {name:'green',from:[bx-3.31,y+1.69,bz-2.53],toward:[bx+1.67,y+.64,bz+2.87],fov:49},
   {name:'kust',from:[bx+9.4,y+3.5,bz-10.4],toward:[bx+5,y+.6,bz+11],fov:53},
   {name:'robot',from:[bx+2.46,y+1.26,bz-1.42],toward:[bx-.36,y+.92,bz+.12],fov:39},
+  ...(cliffs?[{name:'havsbrant',from:[-15,y+1.4,131],toward:[-141,y-8,104],fov:52}]:[]),
  ];
  let selected=0;
  function setView(index){
@@ -233,7 +244,7 @@ async function main(){
  const ctx=renderer.getContext(),dbg=ctx.getExtension('WEBGL_debug_renderer_info');
  const ds=[],shot={ active:false, startsAt:0, run:null, last:null };
  const rollAxis=v(),rollAngle=new T.Quaternion();
- let first=0,previous=0;
+ let first=0,previous=0,fixedWind=null;
  const swingDuration=1.75;
  const press=()=>{
   const args={from:ballPosition,target:pin,club:putter,spin:0,curve:0,skills:{power:13,control:15,curve:11,spin:11},weather:{wet:0},seed:0};
@@ -242,7 +253,7 @@ async function main(){
  };
  function frame(ms){
   if(previous&&ds.length<600)ds.push(ms-previous);previous=ms;if(!first)first=ms;
-  const now=ms/1000;wind.value=(ms-first)/1000;animateFlag(wind.value);
+  const now=ms/1000;wind.value=fixedWind??(ms-first)/1000;animateFlag(wind.value);
   if(shot.active){
    const elapsed=now-shot.startsAt,progress=Math.max(0,Math.min(1,elapsed/swingDuration));
    pose(progress);
@@ -273,8 +284,9 @@ async function main(){
   view:setView,
   tune:(from,toward,fov)=>{camera.position.fromArray(from);camera.lookAt(v(toward));camera.fov=fov;camera.updateProjectionMatrix();},
   pose,
+  freezeWind:(seconds)=>{fixedWind=seconds;},
   terrainCheck,
-  frameInfo:()=>({gpu:dbg?ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL):ctx.getParameter(ctx.RENDERER),stats:{...renderer.info.render},ds:ds.slice(),tuftCount,shadowTufts,terrainNodes,undergrowthCount,clippedTurf,sea:currentHole.seaLevel,y,ball:ball.position.toArray(),ballRotation:ball.quaternion.toArray(),pin:pin.slice(),courseMode:currentCourse.terrainMode,initialLie:surface(...ballPosition),shot:shot.run&&{active:shot.active,end:shot.run.end,result:shot.run.result,frames:shot.run.frames.length,events:shot.run.events.map(e=>e.kind),last:shot.last}}),
+  frameInfo:()=>({gpu:dbg?ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL):ctx.getParameter(ctx.RENDERER),stats:{...renderer.info.render},ds:ds.slice(),tuftCount,shadowTufts,terrainNodes,undergrowthCount,clippedTurf,coastalStrata:Boolean(cliffs),sea:currentHole.seaLevel,y,ball:ball.position.toArray(),ballRotation:ball.quaternion.toArray(),pin:pin.slice(),courseMode:currentCourse.terrainMode,initialLie:surface(...ballPosition),shot:shot.run&&{active:shot.active,end:shot.run.end,result:shot.run.result,frames:shot.run.frames.length,events:shot.run.events.map(e=>e.kind),last:shot.last}}),
  };
  requestAnimationFrame(frame);
 }

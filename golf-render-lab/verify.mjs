@@ -45,6 +45,7 @@ try {
  await page.locator('#shot').click();
  await page.waitForFunction(()=>window.lab.frameInfo().shot?.active===false,{},{timeout:15000});
  const info=await page.evaluate(()=>window.lab.frameInfo());
+ assert.equal(info.coastalStrata,true);
  const timings=info.ds.sort((a,b)=>a-b);delete info.ds;
  assert.equal(info.courseMode,'measured');
  assert.ok(info.tuftCount>1000&&info.shadowTufts>0&&info.terrainNodes>=4);
@@ -74,6 +75,28 @@ try {
  console.log(JSON.stringify({...info,terrainRayChecks:rayChecks,fixtureMaxGradeDeltaMetres:exactDifference,frameIntervals:timings.length,p50ms:pct(.50),p95ms:pct(.95)},null,2));
  await page.close();
 
+ // Identical browser camera, fixed wind and pose for the visual comparison.
+ const capture=async (original)=>{
+  const comparison=await browser.newPage({viewport:{width:1600,height:900}});
+  monitor(comparison);
+  const target=new URL(url);
+  if(original)target.searchParams.set('coast','original');
+  await comparison.goto(target.href);
+  await comparison.waitForFunction(()=>window.lab,{},{timeout:20000});
+  const data=await comparison.evaluate(()=>{
+   const {y,coastalStrata,ball,pin}=window.lab.frameInfo();
+   window.lab.tune([-42,y+.3,136],[-133,y-8.2,102],53);
+   window.lab.freezeWind(2.6);
+   window.lab.pose(0);
+   return {coastalStrata,ball,pin};
+  });
+  assert.equal(data.coastalStrata,!original);
+  await comparison.waitForTimeout(100);
+  await comparison.screenshot({path:resolve(output,original?'Pebble-7-Kust-fore.png':'Pebble-7-Kust-efter.png')});
+  await comparison.close();
+  return {ball:data.ball,pin:data.pin};
+ };
+ assert.deepEqual(await capture(true),await capture(false));
  const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
  monitor(mobile);
  await mobile.goto(url);await mobile.waitForFunction(()=>window.lab,{},{timeout:20000});
