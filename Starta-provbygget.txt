@@ -1,0 +1,14 @@
+AI Golf Masters | Grafikprov
+
+1. Packa upp hela zip-filen.
+2. Starta Spela-provbygget.cmd i Windows (kräver Python 3).
+   På Linux/macOS: kör python3 preview-local.py i den uppackade mappen.
+3. Öppna http://127.0.0.1:8775/ om webbläsaren inte öppnas av sig själv.
+   Låt terminalfönstret vara öppet medan du spelar.
+
+Välj Pebble Beach, Prestwick, Royal County Down eller Turnberry för att
+se den nya grafiken. Provbygget är separat från liveversionen och har
+separata lokala sparningar. Välj Single Player för provspel.
+Export Career och Import Career finns i huvudmenyn.
+
+Det här är ett pågående grafikprov, inte en uppdatering till liveversionen.

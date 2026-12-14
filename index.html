@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-73">
+  <meta name="agm-build" content="links-preview-dec14">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-73">
+  <link rel="stylesheet" href="./style.css?v=links-preview-dec14">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./game-entry.mjs?v=true-courses-73"></script>
+  <script type="module" src="./game-entry.mjs?v=links-preview-dec14"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -18,7 +18,7 @@
     <div id="flyover-shade" class="flyover-shade" aria-hidden="true"></div>
     <header class="masthead">
       <strong class="brand"><i aria-hidden="true">◈</i> AI GOLF MASTERS</strong>
-      <span class="edition">THE LINKS COLLECTION</span>
+      <span class="edition">GRAPHICS PREVIEW</span>
       <button id="sound" class="glass small" type="button" aria-pressed="false" aria-label="Mute sound">Sound on</button>
       <button id="update-game" class="glass small" type="button" disabled aria-label="No update detected" title="No update detected">
         <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 8A6.5 6.5 0 1 0 16 13m.5-9v4h-4"/></svg><span>Update</span>
@@ -116,7 +116,7 @@
   <dialog id="main-menu" aria-labelledby="menu-title">
     <div class="menu-wrap">
       <header class="menu-header">
-        <p class="menu-wordmark"><span aria-hidden="true">◈</span> THE LINKS COLLECTION</p>
+        <p class="menu-wordmark"><span aria-hidden="true">◈</span> GRAPHICS PREVIEW</p>
         <button id="menu-close" class="icon-btn" type="button" aria-label="Close main menu" hidden>×</button>
       </header>
       <div class="menu-hero">
@@ -181,12 +181,15 @@
           <button type="button" id="menu-edit-golfer">Edit golfer</button>
           <button type="button" id="menu-update" disabled>Update game</button>
           <span id="menu-update-status" class="menu-update-status" role="status"></span>
+          <button type="button" id="export-career">Export Career</button>
+          <button type="button" id="import-career">Import Career</button>
+          <input type="file" id="career-file" accept=".json,application/json" hidden>
           <button type="button" id="new-career" aria-haspopup="dialog" aria-controls="confirm-new-career">New Career</button>
         </div>
       </section>
       <section id="menu-panel-courses" class="menu-page menu-detail" aria-labelledby="course-library-title" hidden>
         <button class="menu-back" type="button" data-menu-back>← Main menu</button>
-        <p class="menu-status">THE LINKS COLLECTION</p>
+        <p class="menu-status">GRAPHICS PREVIEW</p>
         <h3 id="course-library-title">Courses</h3>
         <div class="course-list" aria-labelledby="course-true-heading">
           <h4 id="course-true-heading">True Courses</h4>
@@ -344,6 +347,11 @@
       <p id="hole-goal-reward" class="hole-goal-reward"></p>
       <button class="primary" type="submit" autofocus>Plan your shot</button>
     </form>
+  </dialog>
+  <dialog id="course-loading" aria-labelledby="course-loading-title" aria-describedby="course-loading-detail">
+    <h2 id="course-loading-title">Preparing course</h2>
+    <p id="course-loading-detail" role="status">Reading course data…</p>
+    <progress max="100" value="0" aria-label="Course loading progress"></progress>
   </dialog>
   <dialog id="result" aria-labelledby="rating">
     <div class="result-wrap">

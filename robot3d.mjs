@@ -1240,7 +1240,7 @@ export function robotShoe(leg,ground){
  return rings;
 }
 
-export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
+export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContact}){
  const mirror=stanceMirror(state),p=displayPose(state,mirror);
  // The suit is fitted to the same rig. Wind only stirs the loose
  // creases, never the hands, footwear, head, or skeleton.
@@ -1250,8 +1250,18 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
  const windPhase=(clock%40)*Math.PI*.6;
  const [hs,as,ts,ls]=[0,1,2,3].map(i=>style(state.parts,i));
  let robotSurface=true;
+ let suppressMesh=false;
+ const armor=state.armorPreview===true;
+ if(armor&&soleContact)p.legs.forEach(({toe,heel},i)=>{
+   const sole=lerp(toe,heel,.54);
+   soleContact(mirror?mirror.point(sole):sole,i);
+ });
+ const robotFinish=finish=>!robotSurface?finish:
+   finish==='emissive'?(armor?'matte':'emissive'):
+   armor&&['ceramic','rubber','visor'].includes(finish)?finish:'matte';
  const emit=(c,finish,ps,ns)=>{
-   if(robotSurface&&finish!=='emissive')finish='matte';
+   if(suppressMesh)return;
+   finish=robotFinish(finish);
    if(triSurface){
      const n=ns?null:unit(cross(sub(ps[1],ps[0]),sub(ps[2],ps[0])));
      const normals=ns??[n,n,n];
@@ -1265,8 +1275,9 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
    emit(c,finish,[a,b,d]);if(e)emit(c,finish,[a,d,e]);
  };
  const quadSmooth=(c,finish,a,b,d,e)=>{
+   if(suppressMesh)return;
    if(triSmooth&&!mirror){
-     const surface=robotSurface&&finish!=='emissive'?'matte':finish;
+     const surface=robotFinish(finish);
      triSmooth(arr,c,surface,a.p,b.p,d.p,a.n,b.n,d.n);
      triSmooth(arr,c,surface,a.p,d.p,e.p,a.n,d.n,e.n);
      return;
@@ -1341,7 +1352,7 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
      for(let i=1;i<rows.length;i++)for(let j=1;j<15;j++){
        const a=rows[i-1],b=rows[i];
        const bezel=i===1||i===26||j===1||j===14;
-       quadSmooth(bezel?glaze.rim:glaze.color,'lacquer',a[j-1],a[j],b[j],b[j-1]);
+       quadSmooth(bezel?glaze.rim:glaze.color,bezel?'matte':'visor',a[j-1],a[j],b[j],b[j-1]);
      }
      for(let dotIndex=0;dotIndex<3;dotIndex++){
        const x=(dotIndex-1)*.059,v=-.665,r=.013;
@@ -1352,7 +1363,7 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
        const rows=stroke.map(pair=>pair.map(([x,v])=>surface(x*.85,v*.68+.01,.0058)));
        for(let i=1;i<rows.length;i++){
          const a=rows[i-1],b=rows[i];
-         quadSmooth(glaze.face.color,'emissive',a[0],a[1],b[1],b[0]);
+         quadSmooth(armor?mix(glaze.color,glaze.face.color,.13):glaze.face.color,'emissive',a[0],a[1],b[1],b[0]);
        }
      }
    }
@@ -1482,6 +1493,24 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
  const chassis=mix([.029,.038,.049],ts.shadow,.14);
  const trimFor=(hue)=>mix([.019,.025,.032],hue,.14);
  const backing=trimFor(ts.hue),yoke=mix(porcelain,backing,.33);
+ // Render-only armor follows the established pose. Keep each plate back
+ // from the actual joint so it can't change the club grip or foot plant.
+ function armorFrame(a,b,normal){
+   const axis=unit(sub(b,a),p.torsoUp),front=unit(reject(normal,axis),p.gaze);
+   return [lerp(a,b,.5),unit(cross(axis,front),p.torsoSide),axis,front];
+ }
+ function armorSleeve(a,b,normal,color,width,depth,coverage=.64){
+   const frame=armorFrame(a,b,normal),span=length(sub(b,a));
+   stem(a,b,width*.44,width*.39,chassis,10,'rubber',false);
+   bubble(frame,[0,.004,.007],[width,span*coverage*.50,depth],color,12,20,.62,'ceramic');
+ }
+ function pivotCap(center,side,color,r){
+   const axis=unit(side,p.torsoSide),upAxis=unit(reject(p.torsoUp,axis),up);
+   const frame=[center,axis,upAxis,cross(axis,upAxis)];
+   bubble(frame,[r*.57,0,0],[r*.64,r,r],chassis,8,14,.86,'rubber');
+   bubble(frame,[r,0,0],[r*.30,r*.76,r*.76],color,8,14,1,'ceramic');
+ }
+
  const fromHip=(h,f=0)=>add(p.hip,add(mul(p.pelvisUp,h),mul(p.hipFront,f)));
 
  // Sculpt and skin an unbroken taper from the hip insert through the
@@ -1541,6 +1570,13 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
      const collar=smooth(12.20,13.50,y);
      const cuff=collar*.72;
      const fabric=mix(backing,mix(ts.hue,backing,.79),.70+.30*Math.cos(y*7));
+     if(armor){
+       const collarDepth=smooth(11.9,13.2,y);
+       const waist=1.-smooth(3.2,5.3,y);
+       const joint=Math.max(collarDepth,waist,sideInsert*.9);
+       const gasket=mix(backing,chassis,.62+.08*Math.cos(y*7));
+       return [mix(mix(frontShell,shadow,sides*.24),gasket,joint),joint>.65?'rubber':'ceramic'];
+     }
      return [mix(mix(mix(shadow,frontShell,.84*upper+.09),fabric,.77*sideInsert),backing,cuff),'matte'];
  };
  // The sleeves are sewn to the same torso mesh. Side apertures share
@@ -1548,7 +1584,7 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
  const socketLow=22,socketHigh=28,socketHalf=3,socketMid=(socketLow+socketHigh)/2;
  const {rim:hipRim,next:hipAbove,rings:bodyRings}=flowingSkin(body,porcelain,ts.shadow,{hint:pelvisSide,facets:32,subdivide:3,curved:true,
    opening:(i,j)=>i>socketLow&&i<=socketHigh&&Math.min(Math.abs((j+.5)%16),16-(j+.5)%16)<socketHalf,
-   cloth:(station,radial)=>torsoCloth(station+3,radial),
+   cloth:(station,radial)=>torsoCloth(station+3,radial)*(armor?.22:1),
    material:bodyPaint
  });
  // Clavicle bridge and chest fairing, with an inset isolation gasket
@@ -1561,10 +1597,16 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
  fittedPanel(bodyRings,sternumColumn,[[20.5,.39],[22,1.9],[24.7,3.51],[27.5,4.05],[29.8,3.77],[32.1,2.01],[33.0,.64]],ceramic,.0041,0,true);
  // Sternum charge/status pill and two engraved identification dashes.
  fittedPanel(bodyRings,sternumColumn,[[27.9,.18],[28.45,1.08],[29.35,1.01],[29.7,.28]],()=>[backing],.0053,0,true);
- fittedPanel(bodyRings,sternumColumn,[[28.47,.60],[29.24,.60]],(_,e)=>[mix([.13,.37,.45],[.32,.71,.83],1-e),'emissive'],.0063);
+ fittedPanel(bodyRings,sternumColumn,[[28.47,.60],[29.24,.60]],(_,e)=>[armor?backing:mix([.13,.37,.45],[.32,.71,.83],1-e),'emissive'],.0063);
  fittedPanel(bodyRings,sternumColumn,[[25.1,.55],[25.4,.63]],()=>[yoke],.0053,-1.45,true);
  fittedPanel(bodyRings,sternumColumn,[[25.7,.42],[26.0,.50]],()=>[yoke],.0053,-1.60,true);
  fittedPanel(bodyRings,napeColumn,[[19.5,.30],[21,1.7],[26,3.25],[29,3.50],[31.6,1.75],[32.8,.34]],(r,e)=>[mix(backing,yoke,.18+.21*(1-e)+((r>29.7&&r<30.7)?.29:0))],.0024,0,true);
+ if(armor){
+   // A broad rear shell and two shoulder fairings follow the existing
+   // fitted mesh. No new bones, collider or animation constraints.
+   fittedPanel(bodyRings,napeColumn,[[16.5,.35],[18.3,2.4],[22,4.4],[26,4.9],[29,4.0],[30.4,1.9]],
+     (r,e)=>[mix(porcelain,yoke,.08+.27*smooth(.65,.97,e)+.10*smooth(23,28,r)),'ceramic'],.007,0,true);
+ }
  // Sew the single waist ring into both thigh openings. The two sides
  // share the actual crotch edge, so neither pose creates a floating
  // centre insert, exposed thigh cap, or a gap at the hip joint.
@@ -1616,12 +1658,22 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
      quadSmooth(pigment,'matte',a[j],a[k],b[k],b[j]);
    }
  }
+ if(armor){
+   const chestFrame=[p.chest,p.torsoSide,p.torsoUp,p.torsoFront];
+   const hipFrame=[p.hip,pelvisSide,p.pelvisUp,p.hipFront];
+   bubble(chestFrame,[0,-.045,.014],[.207,.182,.123],backing,12,22,.86,'rubber');
+   bubble(chestFrame,[0,-.017,.041],[.199,.150,.121],porcelain,12,24,.82,'ceramic');
+   bubble(chestFrame,[0,-.034,-.047],[.184,.142,.094],porcelain,10,22,.77,'ceramic');
+   for(const side of [-1,1]){
+     bubble(hipFrame,[side*.084,-.014,.016],[.09,.088,.106],porcelain,10,18,.73,'ceramic');
+   }
+ }
  const headF=[p.head,p.headSide,p.headUp,p.gaze];
  const helmet=makeProfile('short-nape-cowl',cowlProfile);
  const cowlSurface=skin(headF,helmet,.122,hs.hue,hs.shadow,{
    lat:30,lon:48,finish:'ceramic',
    zone:(y,a)=>.20*(1-smooth(-.62,-.29,y))*(.55+.45*Math.abs(Math.cos(a)))*smooth(-.03,.22,Math.sin(a)),
-   glaze:{wrap:1.04,lower:-.41,upper:.66,rim:[.041,.055,.068],color:[.009,.017,.025],face:screenFace(hs.face)},
+   glaze:{wrap:armor?1.26:1.04,lower:armor?-.52:-.41,upper:armor?.72:.66,rim:[.041,.055,.068],color:[.009,.017,.025],face:screenFace(hs.face)},
  });
  const helmetTrim=trimFor(hs.hue);
  const placeOnCowl=(phi,y,lift)=>{
@@ -1706,7 +1758,7 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
      hint=transport(shoulderDatum.front,shoulderDatum.extent,axis);
    }
    return flowingSkin(rows,style.hue,style.shadow,{hint,facets:24,axialRoll,subdivide:2,curved:true,
-     cloth:(station,...args)=>limbCloth(station+(leg?2:0),...args),
+     cloth:(station,...args)=>limbCloth(station+(leg?2:0),...args)*(armor?.34:1),
      material:(station,radial,tone)=>{
        station+=2;
        const back=-dot(radial,rear),fold=station>4.5&&station<8.5;
@@ -1721,7 +1773,9 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
        const outer=leg?dot(radial,p.hipFront):Math.abs(dot(radial,p.torsoSide));
        const joint=smooth(4.85,5.75,station)*(1-smooth(6.6,7.8,station));
        const stitch=joint*smooth(.09,.59,outer);
-       return [mix(mix(style.hue,style.shadow,tone+seam),lining,Math.max(ratio*.64,stitch*.52)),ratio>.75?'rubber':'ceramic'];
+       const isolate=armor?Math.max(ratio*.64,joint*(.72+.24*outer)):Math.max(ratio*.64,stitch*.52);
+       return [mix(mix(style.hue,style.shadow,tone+seam),lining,isolate),
+         (armor?isolate>.54:ratio>.75)?'rubber':'ceramic'];
      }
    });
  }
@@ -1774,13 +1828,23 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
    const centre=sign>0?0:16,ring=bodyRings[socketMid],upper=bodyRings[socketHigh][centre].p,lower=bodyRings[socketLow][centre].p;
    const front=unit(sub(ring[(centre+sign*socketHalf+32)%32].p,ring[(centre-sign*socketHalf+32)%32].p),p.torsoFront);
    const extent=mul(unit(cross(front,unit(sub(upper,lower))),p.torsoSide),sign);
+   suppressMesh=armor;
    const sleeve=limbSkin(a.shoulder,a.elbow,a.wrist,'arm',as,front,!!a.glove,a.skinRoll?.roll??0,{front,extent});
-   shoulderBridge(sign,a,sleeve);
+   suppressMesh=false;
+   if(!armor)shoulderBridge(sign,a,sleeve);
    // The plate rides the same sleeve vertices through elbow flex and
    // forearm roll, rather than snapping toward the world-facing side.
    const plateColumn=sleeve.rings[0].length*(sign>0?.25:.75);
    const armInset=trimFor(as.hue);
-   fittedPanel(sleeve.rings,plateColumn,[[12.5,.34],[14.5,1.6],[16.4,2.3],[18.4,1.95],[20.7,.8]],(r,e)=>
+   if(armor){
+     const f=armorFrame(a.shoulder,a.elbow,front);
+     bubble(f,[sign*.024,-.112,.008],[.098,.089,.092],as.hue,12,20,.89,'ceramic');
+     armorSleeve(lerp(a.shoulder,a.elbow,.22),a.elbow,front,as.hue,.075,.069,.72);
+     armorSleeve(a.elbow,a.wrist,front,as.hue,.070,.064,.73);
+     pivotCap(a.elbow,extent,armInset,.054);
+   }
+
+   if(!armor)fittedPanel(sleeve.rings,plateColumn,[[12.5,.34],[14.5,1.6],[16.4,2.3],[18.4,1.95],[20.7,.8]],(r,e)=>
      [mix(as.hue,armInset,Math.max(.25,.78*smooth(.62,.95,e),r>18.8?.76:0))],.0032,0,true);
 
    if(a.glove){
@@ -1848,10 +1912,23 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
      traced(thumb,.0075,trimArm);
    }
    const leg=p.legs[i],legRoot=add(leg.hip,add(mul(p.hipLine,-sign*.019),mul(p.pelvisUp,.034)));
+   suppressMesh=armor;
    const thigh=limbSkin(legRoot,leg.knee,leg.ankle,'leg',ls,p.hipLine);
-   hipBridge(sign,thigh);
+   suppressMesh=false;
+   if(!armor)hipBridge(sign,thigh);
+   else stem(leg.hip,legRoot,.069,.044,chassis,10,'rubber');
+   if(armor){
+     const outside=mul(pelvisSide,sign);
+     armorSleeve(legRoot,leg.knee,p.hipFront,ls.hue,.091,.084,.78);
+     armorSleeve(leg.knee,leg.ankle,p.hipFront,ls.hue,.082,.074,.76);
+     pivotCap(leg.knee,outside,ls.hue,.073);
+     const kneecap=armorFrame(leg.ankle,leg.knee,p.hipFront);
+     kneecap[0]=leg.knee;
+     bubble(kneecap,[0,-.009,.057],[.059,.063,.029],ls.hue,9,16,.74,'ceramic');
+   }
+
    const shinInset=trimFor(ls.hue);
-   fittedPanel(thigh.rings,p.hipFront,[[12.2,.30],[14.0,1.71],[16.0,2.28],[18.0,2.2],[20.8,1.09],[21.3,.52]],(r,e)=>
+   if(!armor)fittedPanel(thigh.rings,p.hipFront,[[12.2,.30],[14.0,1.71],[16.0,2.28],[18.0,2.2],[20.8,1.09],[21.3,.52]],(r,e)=>
      [mix(ls.hue,shinInset,Math.max(.30,.87*smooth(.68,.94,e),r>19.65?.75:0))],.0023);
 
    const rings=robotShoe(leg,footGround),sides=rings[0].length,soleTone=mix(chassis,legShell,.22);
@@ -1860,7 +1937,7 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw}){
      const sole=k>=sides/2;
      const welt=k===0||k===sides/2-1;
      const leather=mix(legShell,soleTone,welt?.68:j>6?.15:.26);
-     quadSmooth(sole?soleTone:leather,'matte',a[k],b[k],b[next],a[next]);
+     quadSmooth(sole?soleTone:leather,armor?(sole?'rubber':'ceramic'):'matte',a[k],b[k],b[next],a[next]);
    }
 
  }

@@ -1,5 +1,7 @@
 import {SOLID_STONE_MIN} from './rough-stones.mjs';
 import {referenceLight} from './reference-light.mjs';
+import {linksTurf} from './links-turf.mjs';
+import {linksSky} from './links-sky.mjs';
 import {shorelineSegments,localShorePatches,interpolatedGround} from './shore-detail.mjs';
 import {makeFlagClothMesh,stepFlagWind} from './flag-cloth.mjs';
 import {height,surface,bounds,pin,tee,currentHole,burnZ} from './course.mjs';
@@ -87,10 +89,11 @@ flat in int material;
 in vec4 groundData;
 in vec3 timberNormal;
 uniform vec3 eye, rightDir, upDir, forwardDir, sun;
-uniform float monterey,refLighting;
+uniform float monterey,refLighting,linksArt;
 uniform vec3 refSky,refBounce,refDirect;
 uniform vec4 golfBall;
 uniform vec4 golfBallShadow;
+uniform vec4 soleShadows[2];
 uniform vec2 cupCentre;
 uniform vec4 poleShade;
 uniform vec4 golfBallRotation;
@@ -107,7 +110,7 @@ uniform float coverShadowOn;
 uniform sampler2D turfMap, roughMap, stoneMap, skyMap, leafMap, reedMap, treeMap;
 uniform highp sampler2DShadow staticShadow, robotShadow, teeShadow, greenShadow, coverShadow;
 uniform vec3 teeShade;
-uniform sampler2D sourcePaint;
+uniform sampler2D sourcePaint, linksTurfMap, linksSkyMap;
 uniform vec4 paintBounds;
 uniform int landscapeCode;
 uniform vec3 surveyedSand,shortTurf,roughEarth;
@@ -139,6 +142,15 @@ vec3 skyColor(vec3 ray,float sunHalo){
  vec3 fair=mix(cleanBlue,clamp(photo*1.14+.035,0.,1.),cloud*.87);
  fair=mix(vec3(.77,.85,.89),fair,smoothstep(-.014,.102,ray.y));
  float align=max(0.,dot(ray,sun));
+ if(linksArt>.5){
+   float vt=clamp(.532-asin(clamp(ray.y,0.,1.))*.32,0.,.532);
+   vec2 ddx=vec2(dot(azimuth,dFdx(ray.xz)),dFdx(vt));
+   vec2 ddy=vec2(dot(azimuth,dFdy(ray.xz)),dFdy(vt));
+   vec3 coast=textureGrad(linksSkyMap,vec2(u,vt),ddx,ddy).rgb;
+   luma=dot(coast,vec3(.21,.72,.07));
+   coast=mix(vec3(luma),coast,.80)*vec3(1.035,1.,.98);
+   fair=mix(vec3(.64,.72,.78),coast,smoothstep(-.025,.075,ray.y));
+ }
  if(monterey>.5){
    // A clear maritime sky preserves cool distance and a directional
    // horizon glow without turning every scene into an orange sunset.
@@ -345,6 +357,14 @@ void main(){
      float coma=(.5+.5*abs(dot(normalize(view.xz+vec2(.0001)),vec2(.522,.853))))*(1.-max(0.,dot(n,view)))*.023;
      groomed*=vec3(1.+grain*.89,1.+grain,1.+grain*.54+coma);
    }
+   if(linksArt>.5&&trueGround){
+     // The existing spatial lie masks still determine every boundary.
+     float russet=smoothstep(.31,.77,bowl+.11*(fleck-.5))*smoothstep(.15,.83,irregular);
+     vec3 straw=linearColor(vec3(.47,.394,.245))*(.69+.66*t2);
+     base=mix(base,straw,.31*russet);
+     float mowWave=sin((p.x*.31+p.y*.112)*PI)*(1.-smoothstep(.22,.75,footprint));
+     groomed*=vec3(1.16,1.08,.88)*(1.+mowWave*.136);
+   }
    base=mix(base,groomed,green);
    if(trueGround){
      base*=1.-dampShore*.39*(1.-green);
@@ -377,6 +397,13 @@ void main(){
    if(fineLod>.001&&green<.998){
      vec2 grains=vec2(texture(turfMap,a+vec2(.026,0.)).r-detailed,texture(turfMap,a+vec2(0.,.026)).r-detailed);
      n=normalize(n+vec3(grains.x,0.,grains.y)*mix(.41,.84,irregular)*fineLod*(1.-green)*exp2(-dist*.027));
+   }
+   if(linksArt>.5&&trueGround&&fineLod>.001){
+     // A single mipmapped photographic leaf tile gives the existing
+     // grass colors real fine detail. No extra blades or draw pass.
+     vec3 tile=texture(linksTurfMap,p*mix(2.35,5.25,green)).rgb;
+     float grain=dot(tile,vec3(.29,.64,.07))-.33;
+     base*=mix(vec3(1.),vec3(1.+grain*1.72,1.+grain*1.83,1.+grain*1.40),fineLod*.82);
    }
    base*=1.-wet*.24;
    rough=mix(mix(.96,.85,green),.57,wet*(.75+.25*bowl));
@@ -441,6 +468,11 @@ void main(){
        float sediment=texture(stoneMap,vec2(p.x*.62+p.y*.23,pos.y*3.65)).r;
        dune*=1.-lip*(.36+.055*seam)-liesInShadow*(.16+.11*sediment);
        dune=mix(dune,dune*vec3(.99,.88,.72),face*.38);
+       if(linksArt>.5){
+         float bands=.50+.50*sin(pos.y*38.+(sediment-.5)*5.);
+         dune=mix(dune,dune*vec3(.52,.38,.26),face*lip*.66);
+         dune*=1.-face*lip*bands*.21*fineLod;
+       }
        // Grazing light picks up shallow rake furrows without changing
        // the actual bunker geometry or its ball contact surface.
        if(fineLod>.001){
@@ -550,6 +582,10 @@ void main(){
      vec3 shallows=mix(vec3(.046,.136,.134),vec3(.084,.219,.190),swell);
      under=mix(shallows,offshore,smoothstep(2.5,63.,-c.r));
      f=mix(f,max(f,.51),smoothstep(320.,1120.,dist));
+     if(linksArt>.5){
+       under*=vec3(.77,.83,.94);
+       reflection=mix(reflection,vec3(.24,.28,.32),.34);
+     }
    }
    if(pond){
      vec3 tone=landscapeCode==1?vec3(.046,.124,.116):vec3(.028,.073,.060);
@@ -600,6 +636,13 @@ void main(){
      float lace=smoothstep(.37,.69,textureA+.31*textureB);
      float foam=(.86*crest*exp2(-shore*.133)*lace+exp2(-shore*1.2)*.48*textureA)
           *(1.-smoothstep(.47,2.1,footprint));
+     if(linksArt>.5){
+       vec2 wake=pos.xz*.19;
+       float packet=noise(wake*.49+vec2(.34,-elapsed*.10));
+       float foamHead=pow(max(0.,cos(dot(wake,vec2(.91,2.52))+packet*4.9+elapsed*.73)),12.);
+       float breaks=smoothstep(.57,.84,noise(wake*2.7+packet*.71));
+       foam=max(foam,foamHead*breaks*.48*(1.-smoothstep(.38,2.24,footprint)));
+     }
      if(monterey>.5){
        // Irregular broken breakers and entrained foam, with finer
        // detail near the camera and wider, lower contrast offshore.
@@ -729,6 +772,18 @@ void main(){
     float pores=1.-smoothstep(.11,.38,photo.r);
     vec3 patina=vec3(.77,.85,.66)*(1.-wet*.13);
     base=mix(base,base*patina,weathered*.48+pores*.23*(1.-smoothstep(.035,.18,footprint)));
+    if(linksArt>.5){
+      // Project staggered masonry onto vertical render faces only.
+      // Screen-space filtering suppresses the pattern from a distance.
+      float horizontal=w.x*pos.z+w.z*pos.x;
+      vec2 uv=vec2(horizontal*2.7,pos.y*4.4);
+      uv.x+=.50*mod(floor(uv.y),2.);
+      vec2 cell=fract(uv),edge=min(cell,1.-cell);
+      float masonry=1.-smoothstep(.03,.095,min(edge.x,edge.y));
+      float relief=1.-smoothstep(.13,.74,max(fwidth(uv.x),fwidth(uv.y)));
+      float dye=noise(floor(uv)*1.13)-.5;
+      base*=1.+w.y*(-.04)+(1.-w.y)*relief*(dye*.27-masonry*.19);
+    }
    }else{
     vec2 p=pos.xz;
     float seam=(1.-smoothstep(.04,.09,distance(fract(p.y*3.2+p.x*.03),.06)));
@@ -754,7 +809,7 @@ void main(){
    float chips=texture(stoneMap,p*.85).r;
    base*=.58+chips*.82+noise(p*.23)*.23;
    rough=mix(.94,.39,wet);
- }else if((material>=20&&material<=24)||material==${MAT.robotMatte}){
+ }else if((material>=20&&material<=24)||material==${MAT.robotMatte}||material==35){
    if(dot(groundData.xyz,groundData.xyz)>.05)n=normalize(groundData.xyz);
    if(dot(n,view)<0.)n=-n;
    if(material==20){metal=.55;rough=.24;}
@@ -767,6 +822,19 @@ void main(){
    if(material==22){metal=.025;rough=.88;}
    if(material==23){metal=.72;rough=.32;}
    if(material==24){metal=.17;rough=.28;}
+   if(linksArt>.5&&material==21){
+     float closeFine=1.-smoothstep(.004,.023,length(fwidth(pos)));
+     float coat=texture(stoneMap,(pos.xz+pos.xy*.381)*23.).r-.48;
+     float neutral=1.-smoothstep(.035,.22,max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)));
+     base*=mix(vec3(1.),vec3(1.054,1.023,.965),neutral)*(.94+coat*.10*closeFine);
+     rough=.71+coat*.11*closeFine;
+   }
+   if(linksArt>.5&&material==22){
+     float grain=texture(roughMap,(pos.zy+pos.xy*.21)*9.).r-.5;
+     base*=.69+grain*.14;
+     rough=.96;
+   }
+   if(material==35){metal=0.;rough=.30;}
    if(material==${MAT.robotMatte}){
      metal=0.;rough=1.;
      // Diffuse-only player finish. Even black keeps enough ambient value
@@ -812,7 +880,7 @@ void main(){
  float teeFade=1.-smoothstep(2.70,3.15,length(pos.xz-teeShade.xy));
  if(lawn&&teeShade.z>.5&&teeFade>0.)
    shadow=min(shadow,mix(1.,visibility(teeShadow,teeLight,.82/512.,.00024),teeFade));
- bool selfShade=refLighting>.5&&((material>=20&&material<=24)||material==${MAT.robotMatte});
+ bool selfShade=refLighting>.5&&((material>=20&&material<=24)||material==${MAT.robotMatte}||material==35);
  if(robotShadowOn>.5 && (lawn||material==5||material==4||material==11||material==13||selfShade)){
    float robotBias=refLighting>.5?.00030+.00072*(1.-NoL):.00065+.0014*(1.-NoL);
    if(selfShade)robotBias+=.00050;
@@ -867,6 +935,11 @@ void main(){
    if(metal>.4)reflected*=vec3(.11)+sqrt(base)*.82;
    if(refLighting>.5&&material==7)reflected*=.32;
  }
+ if(material==35){
+   // Static sky environment: no second rendering of the course.
+   float glassFresnel=.035+.17*pow(1.-NoV,3.);
+   reflected=linearColor(skyColor(reflect(-view,n),.15))*glassFresnel;
+ }
  float grazing=pow(1.-NoV,3.);
  if(lawn&&trueGround)diffuse+=base*vec3(.50,.62,.44)*grazing*sunAmt*(.34+.42*clamp(groundData.w,0.,1.));
  if(foliage>.1){
@@ -877,6 +950,15 @@ void main(){
  vec3 surfaceGloss=material==${MAT.robotMatte}?vec3(0.):sunAmt*directColor*F*min(3.,spec*NoL/fres)*.72+reflected;
  vec3 lit=diffuse+surfaceGloss+max(c-1.,0.)*.83+emit;
  lit*=1.-.17*coverOcclusion;
+ if(linksArt>.5&&trueGround&&robotShadowOn>.5){
+   float occlusion=0.;
+   for(int i=0;i<2;i++){
+     vec2 D=pos.xz-soleShadows[i].xy;
+     occlusion=max(occlusion,soleShadows[i].w*(1.-smoothstep(.046,.22,length(D))));
+   }
+   lit*=1.-occlusion*.48;
+ }
+
  if(trueGround && golfBallShadow.w>0.){
    vec2 delta=(pos.xz-golfBallShadow.xy)/golfBallShadow.z;
    lit*=1.-golfBallShadow.w*(1.-smoothstep(.20,1.,dot(delta,delta)));
@@ -1078,14 +1160,14 @@ function makeReedTexture(){
  }
  return canvas;
 }
-function addImage(gl,src,unit,fallback,clampVertical=false,onReady=null){
+function addImage(gl,src,unit,fallback,clampVertical=false,onReady=null,preload=null){
  const tex=gl.createTexture();
  gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(fallback.length===4?fallback:[...fallback,255]));
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,clampVertical?gl.CLAMP_TO_EDGE:gl.REPEAT);
- if(clampVertical&&unit!==3)gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ if(clampVertical&&unit!==3&&unit!==15)gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
  const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
  if(aniso&&unit!==3){
    gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
@@ -1096,18 +1178,21 @@ function addImage(gl,src,unit,fallback,clampVertical=false,onReady=null){
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
  }else if(src){
    const image=new Image();
+   const settle=preload?.();
+   image.addEventListener('error',()=>settle?.(),{once:true});
    image.addEventListener('load',()=>{
      gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);
      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
      gl.generateMipmap(gl.TEXTURE_2D);
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
      if(onReady)onReady();
+     settle?.();
    },{once:true});
    image.src=src;
  }
  return tex;
 }
-export function view3d(canvas){
+export function view3d(canvas,{linksPreview=true}={}){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
  if(!gl)throw Error('The 3D view requires WebGL 2.');
  const scene=makeProgram(gl,vertex,fragment),depth=makeProgram(gl,depthVertex,depthFragment);
@@ -1119,7 +1204,7 @@ export function view3d(canvas){
  const nativeSamples=gl.getParameter(gl.SAMPLES),plantAA=nativeSamples>1;
  const resolveEdges=createAntialias(gl,makeProgram,nativeSamples),drawRain=createRainOverlay(gl,makeProgram);
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksTurfMap','linksSkyMap','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024),small=makeDepthTarget(gl,512),fine=makeDepthTarget(gl,1536),plantDepth=makeDepthTarget(gl,COVER_SHADOW_SIZE);
@@ -1141,7 +1226,7 @@ export function view3d(canvas){
    for(let i=0;i<4;i++){const j=(i+1)%4;quad(arr,c,M,f[i],f[j],g[j],g[i]);}
  }
  const agent=makeRigStream(),parkedBag=makeRigStream(),misc=[];
- const finishes={lacquer:20,ceramic:21,rubber:22,metal:23,emissive:24,matte:MAT.robotMatte};
+ const finishes={lacquer:20,ceramic:21,rubber:22,metal:23,emissive:24,visor:35,matte:MAT.robotMatte};
  const triSmooth=(arr,color,finish,a,b,d,n,m,p)=>arr.triangle(color,finishes[finish]??MAT.metal,a,b,d,n,m,p);
  const characterArt={
    triSmooth,
@@ -1245,7 +1330,12 @@ export function view3d(canvas){
  const pebble=layout.theme==='pacific-coast';
  // The same coastal material treatment follows the Monterey course.
  const monterey=pebble;
- const lighting=referenceLight(layout);
+ const rawLight=referenceLight(layout);
+ const linksArt=linksPreview&&['prestwick','royal-county-down','turnberry-ailsa','pebble-beach'].includes(layout.courseId);
+ // Keep each surveyed hole and its world-space orientation; lower only
+ // the light angle, not the physical terrain or the game weather.
+ const lighting=rawLight&&linksArt?{...rawLight,sun:norm([rawLight.sun[0],rawLight.sun[1]*.70,rawLight.sun[2]]),
+   sky:[.36,.44,.53],bounce:[.223,.191,.144],direct:[2.44,2.06,1.58]}:rawLight;
  const solar=lighting?norm(lighting.sun):sun;
  const coast=mapped&&Number.isFinite(layout.seaLevel)&&Number.isFinite(layout.coastDistance?.(...tee));
  const env=mapped&&!pebble?landscapeProfile(layout.courseId):null;
@@ -1456,6 +1546,41 @@ export function view3d(canvas){
      aesthetics.foliage.push(...A,0,1,t,mat,...B,1,1,t,mat,...C,1,0,t,mat,...A,0,1,t,mat,...C,1,0,t,mat,...D,0,0,t,mat);
    }
  }
+ const sightObstacles=makeShotOccluders(aesthetics.foliage,aesthetics.built);
+ if(linksArt){
+   // Scenic-only rough banks. Ground lies and the shot/camera collision
+   // inputs above stay unchanged. Capped, batched cards, no extra pass.
+   const roughOnly=(x,z)=>['rough','heavy'].includes(surface(x,z));
+   const route=brushRoute.length>1?brushRoute:[tee,pin];
+   let rng=layout.number*941+83117,placed=0;
+   const rand=()=>((rng=(Math.imul(rng,1664525)+1013904223)|0)>>>0)/4294967296;
+   for(let i=1;i<route.length&&placed<760;i++){
+     const [a,b]=[route[i-1],route[i]],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+     if(length<.1)continue;
+     const steps=Math.ceil(length/1.6);
+     for(let k=0;k<steps&&placed<760;k++){
+       const t=(k+rand())/steps,sway=.60+.40*Math.sin(t*56.+i);
+       const cx=a[0]+t*dx,cz=a[1]+t*dz;
+       for(const side of [-1,1]) for(let m=0;m<5;m++){
+         const offset=side*(4+9*m+rand()*8.2);
+         const x=cx+offset*dz/length,z=cz-offset*dx/length;
+         const w=.30+rand()*.32,h=(.32+.58*rand())*sway;
+         if(x<bounds[0]+1||x>bounds[1]-1||z<bounds[2]+1||z>bounds[3]-1||
+            !roughOnly(x,z)||!roughOnly(x+w,z-w)||!roughOnly(x-w,z+w)||rand()>.42+sway*.37)continue;
+         const y=renderedGround(x,z)-.024;
+         if(!Number.isFinite(y)||pebble&&y<layout.seaLevel+.28)continue;
+         const base=rand()*Math.PI,shade=.72+.31*rand(),mat=MAT.fescue;
+         for(let j=0;j<2;j++){
+           const angle=base+j*1.41,ex=Math.cos(angle)*w,ez=Math.sin(angle)*w,top=h*(1-j*.12);
+           const A=[x-ex,y,z-ez],B=[x+ex,y,z+ez],C=[x+ex+h*.15,y+top,z+ez],D=[x-ex+h*.15,y+top,z-ez];
+           aesthetics.foliage.push(...A,0,1,shade,mat,...B,1,1,shade,mat,...C,1,0,shade,mat,
+             ...A,0,1,shade,mat,...C,1,0,shade,mat,...D,0,0,shade,mat);
+         }
+         placed++;
+       }
+     }
+   }
+ }
  // The new cards use procedural wind rather than per-tree ownership.
  const covers=new Float32Array(aesthetics.foliage.length/7*4);
  covers.set(aesthetics.flex);
@@ -1554,7 +1679,7 @@ export function view3d(canvas){
  };
  return {staticMeshes:{
    terrain:[land,landNormal],structures:[aesthetics.built],teeMarks:[aesthetics.teeMarks],plants:[plantTiles.packed,plantTiles.normals],water:[aesthetics.water],sea:[sea]
- },renderedGround,guardShot:gameplayCameraGuard(makeShotOccluders(aesthetics.foliage,aesthetics.built),renderedGround),flyover,ranges:plantTiles.ranges,terrainRanges,hy,sm,tm,gm,solar,lighting,monterey,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
+ },linksArt,renderedGround,guardShot:gameplayCameraGuard(sightObstacles,renderedGround),flyover,ranges:plantTiles.ranges,terrainRanges,hy,sm,tm,gm,solar,lighting,monterey,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
  }
  let hole=makeHoleGeometry();
  const flagMesh=makeFlagClothMesh(MAT.flag),flagWind={},pole=[];
@@ -1576,20 +1701,25 @@ export function view3d(canvas){
  }
  let bakeStaticShadow=true;
 
- addImage(gl,worldMaterials.turf,0,[110,110,110]);
- addImage(gl,worldMaterials.rough,1,[119,119,119]);
- addImage(gl,worldMaterials.stone,2,[155,151,143]);
+ const initialImages=[];
+ const trackImage=()=>{let finish;initialImages.push(new Promise(resolve=>{finish=resolve;}));return finish;};
+ addImage(gl,worldMaterials.turf,0,[110,110,110],false,null,trackImage);
+ addImage(gl,linksTurf,14,[84,84,84],false,null,trackImage);
+ addImage(gl,linksSky,15,[135,159,182],true,null,trackImage);
+ addImage(gl,worldMaterials.rough,1,[119,119,119],false,null,trackImage);
+ addImage(gl,worldMaterials.stone,2,[155,151,143],false,null,trackImage);
  // The panorama decodes asynchronously. Avoid swapping its luma,
  // cloud shape and reflections into a running scene in one frame.
  let skyDecodedAt=Infinity;
- addImage(gl,worldMaterials.sky,3,[128,155,182],true,()=>{skyDecodedAt=performance.now();});
- addImage(gl,worldMaterials.leaf,6,[51,63,29,0],true,()=>{bakeStaticShadow=true;});
+ addImage(gl,worldMaterials.sky,3,[128,155,182],true,()=>{skyDecodedAt=performance.now();},trackImage);
+ addImage(gl,worldMaterials.leaf,6,[51,63,29,0],true,()=>{bakeStaticShadow=true;},trackImage);
  addImage(gl,makeReedTexture(),8,[54,61,23,0],true);
  addImage(gl,makeTreeAtlas(),9,[54,61,23,0],true);
  for(const [unit,t] of [[4,stat],[5,dyn],[11,small],[12,fine],[13,plantDepth]]){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t.tex);}
  gl.useProgram(scene);
  ['turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap'].forEach((k,i)=>gl.uniform1i(loc[k],i));
  gl.uniform1i(loc.coverShadow,13);gl.uniform1i(loc.teeShadow,11);gl.uniform1i(loc.greenShadow,12);gl.uniform1i(loc.treeMap,9);gl.uniform1i(loc.sourcePaint,10);uploadSurvey(hole.paint);
+ gl.uniform1i(loc.linksTurfMap,14);gl.uniform1i(loc.linksSkyMap,15);
  gl.uniform1i(loc.reedMap,8); // Texture unit 7 is reserved for the edge resolver.
  gl.uniform3fv(loc.sun,sun);
  delete hole.staticMeshes;
@@ -1825,6 +1955,11 @@ export function view3d(canvas){
 
  let lastShadowRobot=null,lastShadowProgress=NaN,lastShadowKind='',lastShadowPose=null,lastBagKey=null,rm=ident;
  let swingFitKey=null,swingFit=null;
+ const soleShadows=new Float32Array(8);
+ const soleContact=(point,i)=>{
+   const [x,y,z]=point;
+   soleShadows.set([x,z,.22,1-clamp((y-hole.renderedGround(x,z)-.057)/.16,0,1)],i*4);
+ };
  function setCourse(){
    swingFitKey=null;swingFit=null;
    const next=makeHoleGeometry();
@@ -1843,6 +1978,13 @@ export function view3d(canvas){
    sandTraces.reset();geometry.sandTrace.count=0;
    hole=next;resetRoughQueue();bakeStaticShadow=true;lastShadowRobot=null;previousFlagLift=-1;lastBagKey=null;
  }
+ function prepareStaticShadows(){
+   if(!bakeStaticShadow)return;
+   shadowPass(stat,hole.sm,[geometry.structures,geometry.plants]);
+   if(hole.lighting)shadowPass(fine,hole.gm,[geometry.structures,geometry.plants]);
+   if(geometry.teeMarks.count)shadowPass(small,hole.tm,[geometry.teeMarks]);
+   bakeStaticShadow=false;
+ }
  function render({eye,look,ball,rotation=STILL_BALL,robot,aim,turfStrike,wet=0,rain=Math.max(0,(wet-.58)/.42),wind=0,windX=wind,windZ=0,clock=0,parts,fly=false,swingProgress=0,swingClub='full',swingAnimation,selectedClub,bagClubs,pickupProgress=null,hideBag=false,sandTrail=null,peerBalls=[],phase='plan',planningIdle=false,idleTime=0,flagLift=0}){
    const [w,h]=sceneResolution(canvas.clientWidth,canvas.clientHeight,devicePixelRatio,clock,phase);
    if(w<1||h<1)return;
@@ -1853,12 +1995,7 @@ export function view3d(canvas){
    }
    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
    const {renderedGround,hy,sm,ranges,sand,coastalProfile,surveyedSand,env}=hole;
-   if(bakeStaticShadow){
-     shadowPass(stat,sm,[geometry.structures,geometry.plants]);
-     if(hole.lighting)shadowPass(fine,hole.gm,[geometry.structures,geometry.plants]);
-     if(geometry.teeMarks.count)shadowPass(small,hole.tm,[geometry.teeMarks]);
-     bakeStaticShadow=false;
-   }
+   prepareStaticShadows();
    const {v,k,r,u}=lookAxes(eye,look,true), half=Math.tan(.82*.5),q=1/half,n=.16,g=1340;
    const p=[q*h/w,0,0,0,0,q,0,0,0,0,(g+n)/(n-g),-1,0,0,2*g*n/(n-g),0];
    const horizontal=half*w/h,vp=mul(p,v);
@@ -1881,7 +2018,7 @@ export function view3d(canvas){
        upload(geometry.pole,pole);previousFlagLift=flagLift;
      }
      if(flagVisible){
-       flagMesh.update({...flagWind,x,y:y+2.10,z},currentHole.hasBurn?[.64,.225,.155]:[.91,.88,.79]);
+       flagMesh.update({...flagWind,x,y:y+2.10,z},hole.linksArt?[.73,.124,.091]:currentHole.hasBurn?[.64,.225,.155]:[.91,.88,.79]);
        gl.bindBuffer(gl.ARRAY_BUFFER,geometry.flag.buffer);
        gl.bufferSubData(gl.ARRAY_BUFFER,0,flagMesh.pos);
        gl.bindBuffer(gl.ARRAY_BUFFER,geometry.flag.normalBuffer);
@@ -1901,7 +2038,7 @@ export function view3d(canvas){
      const gear=bagClubs?.map(c=>c.id??c.name);
      const stamp=JSON.stringify([robot,aim,parts,swingClub,swingAnimation,selectedClub?.id??selectedClub?.name,gear,pickupProgress,hideBag,phase,windX,windZ,planningIdle?idleTime:null]);
      if(!lastShadowRobot||stamp!==lastShadowPose||lastShadowProgress!==swingProgress||lastShadowKind!==swingClub){
-       agent.count=0;
+       agent.count=0;soleShadows.fill(0);
        const bagDraw=(slot,make)=>{
          const key=JSON.stringify([robot,gear,slot]);
          if(key===lastBagKey)return;
@@ -1911,7 +2048,7 @@ export function view3d(canvas){
          lastBagKey=key;
        };
        if(!selectedClub||hideBag){geometry.bag.count=0;lastBagKey=null;}
-       drawRobot(agent,{robot,aim,parts,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,hideBag,phase,planningIdle,idleTime,ball,clock,windX,windZ,groundHeight:renderedGround,swingFit},{...characterArt,bagDraw});
+       drawRobot(agent,{robot,aim,parts,armorPreview:hole.linksArt,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,hideBag,phase,planningIdle,idleTime,ball,clock,windX,windZ,groundHeight:renderedGround,swingFit},{...characterArt,bagDraw,soleContact:hole.linksArt?soleContact:null});
        uploadRig(geometry.robot,agent);
        rm=sunMatrix([robot[0],height(...robot)+.9,robot[1]],7,3,38,hole.solar);
        shadowPass(dyn,rm,geometry.bag.count?[geometry.robot,geometry.bag]:[geometry.robot]);
@@ -1936,6 +2073,8 @@ export function view3d(canvas){
    gl.uniformMatrix4fv(loc.coverLight,false,coverLight);gl.uniform1f(loc.coverShadowOn,coverStrength);
    gl.uniform1f(loc.monterey,Number(hole.monterey));
    gl.uniform1f(loc.refLighting,Number(Boolean(hole.lighting)));
+   gl.uniform1f(loc.linksArt,Number(hole.linksArt));
+   gl.uniform4fv(loc['soleShadows[0]'],soleShadows);
    if(hole.lighting){
      gl.uniformMatrix4fv(loc.greenLight,false,hole.gm);
      gl.uniform3fv(loc.refSky,hole.lighting.sky);
@@ -2039,6 +2178,18 @@ export function view3d(canvas){
    drawRain({width:w,height:h,rain,clock,crosswind:windX*r[0]+windZ*r[2]});
  }
  render.setCourse=setCourse;
+ render.assetsReady=Promise.all(initialImages);
+ render.warmCourse=({robot=tee,parts}={})=>{
+   const dx=pin[0]-robot[0],dz=pin[1]-robot[1],length=Math.hypot(dx,dz)||1;
+   const y=hole.renderedGround(...robot),away=[dx/length,dz/length];
+   // Draw a real standing frame, including material/shadow passes and the
+   // near-camera grass queue, before a player can address the first ball.
+   render({eye:[robot[0]-away[0]*2.9,y+1.85,robot[1]-away[1]*2.9],
+     look:[robot[0]+away[0]*2,y+.68,robot[1]+away[1]*2],
+     ball:{x:robot[0],z:robot[1],y:y+MOTION_BALL_RADIUS},robot,aim:pin,clock:performance.now(),parts,phase:'plan'});
+   if(!bakeStaticShadow) return;
+   prepareStaticShadows(); // No visible canvas size: still bake the scene.
+ };
  render.flyover=progress=>hole.flyover(progress);
  return render;
 }

@@ -1,4 +1,5 @@
 import {shotVideoCapture} from './shot-video.mjs';
+import {courseLoading,yieldForPaint} from './course-loading.mjs';
 import {shotDistanceNotice,shotDistanceMeters,lastShotLabel,shotRecap,shotRecapText,recapDiagram} from './shot-distance.mjs';
 import {faceNames,fixedRobotModels,normalizeRobotParts,robotFaceModel,robotFaceMood} from './robot-face.mjs';
 import {mountBuildUpdate} from './build-update.mjs';
@@ -25,6 +26,7 @@ import {weatherForHole,windRead} from './weather.mjs';
 import {makeWeatherPresentation} from './weather-visuals.mjs';
 import {playerNameSetup} from './player-name.mjs';
 import {playCareerIntro} from './career-intro.mjs';
+import {CAREER_FILE_LIMIT,careerFile,readCareerFile,installCareer} from './career-file.mjs';
 import {createMultiplayer,multiplayerEndpoint,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,joinPreviousGolfRoom,previousGolfPage,GOLF_MULTIPLAYER_API} from './multiplayer-client.mjs?v=purse1';
 
 // The measured survey remains a local QA option until art and all holes
@@ -44,6 +46,7 @@ if(surveyRequest){
 let soloCourse=getCourse(soloCourseId);
 const savePrefix=surveyRequest?'agm.survey.'+(draftId==='pebble-beach'?'pebble':draftId)+'.':'agm.';
 const $=id=>document.getElementById(id);
+const showCourseLoading=courseLoading($('course-loading'));
 const ui=Object.fromEntries(['scene','map','view-label','scene-title','scene-detail','skip-fly','replay-fly','fatal','weather-bar','weather-text','open-build','club','curve','spin','curve-value','spin-value','lie','swing','strokes','build','close-build','portrait','parts','skills','steps-left','balance','robot-form','start','result','rating','result-line','purse','again','result-main-menu','shot-planner','fullscreen','sound','green-tools','zoom-in','zoom-out','zoom-fit','zoom-value','putt-tools','pace','pace-value','green-read','main-menu','open-menu','menu-home','menu-single','menu-multiplayer','menu-shop','menu-bag','menu-skills','menu-panel-multiplayer','menu-panel-courses','menu-panel-shop','menu-panel-bag','menu-panel-skills','menu-workshop','menu-close','hole-card','hole-par','hole-length','hole-icon','round-score','result-kicker'].map(id=>[id,$(id)]));
 const cl=(n,a,b)=>Math.max(a,Math.min(n,b)), distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const lieNames={tee:'Tee',fairway:'Fairway',green:'Green',rough:'Rough',heavy:'Deep rough',sand:'Bunker',gravel:'Path / hardpan',water:'Water',out:'Out of bounds'};
@@ -52,7 +55,8 @@ const partLabels=['Head','Arms','Torso','Legs'];
 const defaultParts=fixedRobotModels.map((model,i)=>({model,color:defaultRobotColors[i]}));
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(savePrefix+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem(savePrefix+key,JSON.stringify(value));}catch{/* private mode */}};
-let profile=read('player',null);
+let progressSave=read('career',null);
+let profile=progressSave&&Object.hasOwn(progressSave,'golfer')?progressSave.golfer:read('player',null);
 if(profile&&(!validBuild(profile.skills??{})||!Array.isArray(profile.parts)||profile.parts.length!==4||profile.parts.some(x=>!Number.isInteger(x?.model)||x.model<0||x.model>49||!/^#[0-9a-f]{6}$/i.test(x.color))))profile=null;
 let parts,skills,from=[...tee],target=[...tee],aim=[...pin],strokes=0;
 let season=0,weatherStart=0,weather=weatherForHole(0,0,currentHole.bearing);
@@ -60,9 +64,8 @@ const appearanceWeather=makeWeatherPresentation(weather);
 const elapsedWeatherTime=()=>Math.max(0,performance.now()-weatherStart);
 let shotToastTimer;
 let phase='setup',phaseTime=performance.now(),shot,shotStart,render,snapshot=null,drag=null;
-let committingSolo=false;
+let committingSolo=false,preparingSoloHole=false;
 let roundLength=18;
-let progressSave=read('career',null);
 let introPlayed=progressSave?.introPlayed??read('careerIntroPlayed',null),startingCareer=false;
 if(typeof introPlayed!=='boolean'){
  // Existing golfers are not interrupted by the first-launch film after an update.
@@ -142,11 +145,13 @@ function saveStroke(number=currentHole.number,ball=from,count=strokes,bank=cash(
  const snapshot=number===currentHole.number?{weather,landingRewards}:{landingRewards:0};
  saveCareer({courseId:soloCourseId,number,ball,count,results,length:roundLength,season,elapsed:elapsedWeatherTime(),...snapshot},bank);
 }
-function resumeRound(){
+async function resumeRound(){
  const saved=checkpoint;
+ audio.unlock();
+ if(!await prepareSoloHole(saved.number,saved))return;
  roundStarted=true;roundLength=saved.length;results=saved.results;season=saved.season;
  weatherStart=performance.now()-saved.elapsed;
- audio.unlock();startHole(saved.number,saved);
+ startHole(saved.number,saved);
  if(strokes)ready(performance.now());
 }
 function drawHoleCard(){
@@ -299,7 +304,19 @@ function updateSound(){
  ui.sound.setAttribute('aria-pressed',String(muted));
 }
 const plan=planner(ui.map);
-try{render=view3d(ui.scene);}catch(e){ui.fatal.hidden=false;ui.fatal.textContent=e.message;}
+const opening=showCourseLoading(soloCourse.name,'Setting up the 3D renderer…');
+try{
+ await yieldForPaint();
+ render=view3d(ui.scene);
+ opening.stage(45,'Preparing course textures…');
+ await render.assetsReady;
+ opening.stage(80,'Warming up the first view…');
+ await yieldForPaint();
+ render.warmCourse({parts:profile?.parts??defaultParts});
+ opening.stage(100,'Course ready.');
+}catch(e){render=null;ui.fatal.hidden=false;ui.fatal.textContent=e.message;}
+finally{opening.finish();}
+
 function options(){
  plannerClubs();
  ui.parts.textContent='';
@@ -621,12 +638,33 @@ function startHole(number,saved=null){
  saveStroke();
  drawHoleCard();drawRoundScore();startFly();
 }
-function startRound(){
+async function prepareSoloHole(number,saved=null){
+ if(preparingSoloHole||mp.connected||mpState)return false;
+ preparingSoloHole=true;
+ const progress=showCourseLoading(soloCourse.name,'Preparing hole '+number+'…');
+ try{
+  await yieldForPaint();
+  if(mp.connected||mpState)return false;
+  if(number!==currentHole.number||currentCourse.id!==soloCourseId){
+   selectHole(number,soloCourseId);
+   render?.setCourse();
+  }
+  progress.stage(65,'Preparing terrain and shadows…');
+  await yieldForPaint();
+  render?.warmCourse({robot:saved?.count>0?saved.ball:tee,parts:profile?.parts??defaultParts});
+  progress.stage(100,'Hole ready.');
+  return !mp.connected&&!mpState;
+ }catch(error){ui.fatal.hidden=false;ui.fatal.textContent=error.message;return false;}
+ finally{preparingSoloHole=false;progress.finish();}
+}
+async function startRound(){
+ audio.unlock();
+ if(!await prepareSoloHole(1))return;
  results=[];roundStarted=true;season=crypto.getRandomValues(new Uint32Array(1))[0];
  weatherStart=performance.now();
- audio.unlock();startHole(1);
+ startHole(1);
 }
-const careerBusy=()=>mp.connected||mpState||mpBusy||mpJoining||mpResuming||startingCareer;
+const careerBusy=()=>mp.connected||mpState||mpBusy||mpJoining||mpResuming||startingCareer||preparingSoloHole;
 async function startSoloRound(){
  if(careerBusy())return;
  if(!introPlayed){
@@ -640,7 +678,7 @@ async function startSoloRound(){
   if(careerBusy())return;
   introPlayed=true;save('careerIntroPlayed',true);
  }
- startRound();
+ await startRound();
 }
 function resetAllowed(){
  return ui['main-menu'].open&&!careerBusy()&&!selectingCourse&&['setup','plan'].includes(phase);
@@ -652,6 +690,7 @@ function resetCareer(){
  // a still-empty reset is confirmed again.
  const status=$('career-status');
  const fresh={bank:0,round:null,rounds:{},rebuild:true,introPlayed:false,prizeEpoch:crypto.randomUUID()};
+ if(progressSave&&Object.hasOwn(progressSave,'golfer'))fresh.golfer=profile;
  try{
   if(!progressSave?.rebuild||cash()||ownedClubs().size){
    const keys=['player','career','bank','careerIntroPlayed'];
@@ -847,7 +886,7 @@ function drawMultiplayer(){
  $('mp-turn-status').textContent=mpNetwork||mpError||(match?(mpState.phase==='finished'?'Round complete':mpState.phase==='replay'?'Replay · Turn '+mpState.turn:'Turn '+mpState.turn+' · '+(mpSelf?.done?'You holed out':mpSelf?.submitted?'Shot locked':'Plan your shot')):'');
  $('menu-player-name').disabled=mp.connected;
  ui['menu-single'].disabled=connected||startingCareer;
- $('new-career').disabled=Boolean(careerBusy());
+ for(const id of ['new-career','export-career','import-career'])$(id).disabled=Boolean(careerBusy());
  ui['menu-skills'].disabled=match;
  $('menu-edit-golfer').disabled=connected||Boolean(careerBusy());
  displayMPLobbyPlayers(mpState);
@@ -1246,7 +1285,7 @@ function shotEvents(track,events,index,audible){
  }
 }
 function update(now,{hidden,catchUp,staleCues},stamp=now){
- if(startingCareer)return;
+ if(startingCareer||preparingSoloHole&&!inMatch())return;
  const sceneCovered=ui['main-menu'].open;
  if(hidden||sceneCovered){
   shotVideo.discardExcept(null);
@@ -1545,10 +1584,15 @@ ui.build.addEventListener('close',()=>{
  }else{syncPlanner();updateMap();}
 });
 ui.result.addEventListener('cancel',e=>e.preventDefault());
-ui.again.onclick=()=>{
+ui.again.onclick=async()=>{
+ if(preparingSoloHole)return;
  ui.result.close();
  if(inMatch()){void leaveMultiplayer();return;}
- if(results.length===roundLength)startRound();else startHole(currentHole.number+1);
+ if(results.length===roundLength)await startRound();
+ else{
+  const next=currentHole.number+1;
+  if(await prepareSoloHole(next))startHole(next);
+ }
 };
 ui['result-main-menu'].onclick=()=>{
  if(!ui.result.open||ui['result-main-menu'].hidden||inMatch()||results.length!==roundLength)return;
@@ -1568,7 +1612,7 @@ ui['menu-single'].onclick=()=>{
  if(careerBusy()||!playerName.requireName())return;
  ui['main-menu'].close();
  if(roundStarted)return;
- if(checkpoint){resumeRound();return;}
+ if(checkpoint){void resumeRound();return;}
  const count=Number($('round-length').value);roundLength=ROUND_OPTIONS.includes(count)?count:18;
  if(careerNeedsBuild())showBuild('menu',true);else void startSoloRound();
 };
@@ -1588,6 +1632,43 @@ $('new-career').onclick=()=>{
  },{once:true});
  dialog.showModal();
 };
+const careerInput=$('career-file');
+let importingCareer=false;
+for(const id of ['export-career','import-career'])$(id).hidden=surveyRequest;
+const careerTransferAllowed=()=>!surveyRequest&&resetAllowed();
+function downloadCareer(){
+ const payload=careerFile({golfer:profile,bank:cash(),career:progressSave,introPlayed});
+ const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
+ const link=document.createElement('a');
+ link.href=url;link.download='AI-Golf-Masters-career-'+new Date().toISOString().slice(0,10)+'.json';
+ document.body.append(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),30_000);
+}
+$('export-career').onclick=()=>{
+ if(!careerTransferAllowed())return;
+ downloadCareer();$('career-status').textContent='Career export prepared.';
+};
+$('import-career').onclick=()=>{if(careerTransferAllowed())careerInput.click();};
+careerInput.onchange=async()=>{
+ const file=careerInput.files?.[0];careerInput.value='';
+ if(!file||!careerTransferAllowed()||importingCareer)return;
+ importingCareer=true;
+ const status=$('career-status');status.textContent='Checking career file…';
+ $('import-career').disabled=true;
+ try{
+  if(file.size>CAREER_FILE_LIMIT)throw new Error('The career file is too large.');
+  const career=await readCareerFile(await file.text(),loadCourse);
+  if(!careerTransferAllowed())return;
+  const count=Object.keys(career.rounds).length||Number(Boolean(career.round));
+  if(!window.confirm('Replace this browser’s career with '+money(career.bank)+' and '+count+' saved course round(s)?\n\nKeep a portable copy of your current career by selecting Cancel and then Export Career. Import keeps a local backup.')){
+   status.textContent='Import cancelled. Your career was not changed.';return;
+  }
+  try{installCareer(localStorage,savePrefix,career,crypto.randomUUID());}
+  catch{throw new Error('The browser could not save the import and backup. Your career was not changed.');}
+  location.reload();
+ }catch(error){status.textContent=error instanceof Error?error.message:'This career file could not be imported.';}
+ finally{importingCareer=false;$('import-career').disabled=Boolean(careerBusy());}
+};
 for(const name of ['multiplayer','shop','bag','skills'])ui['menu-'+name].onclick=()=>{if(!playerName.requireName())return;menuReturn=name;menuPanel('panel-'+name);};
 const pickableCourses=()=>COURSE_CATALOG.filter(c=>c.status==='published'||surveyRequest);
 function selectedMultiplayerCourse(){
@@ -1603,17 +1684,27 @@ async function chooseCourse(id){
  if(id===soloCourseId){menuPanel('home');return;}
  const status=$('course-list-status');selectingCourse=true;
  status.textContent='Loading course…';
+ const name=COURSE_CATALOG.find(course=>course.id===id).name;
+ const progress=showCourseLoading(name,'Reading course data…');
  try{
+  await yieldForPaint();
   const c=await loadCourse(id,{allowDraft:surveyRequest});
+  if(mp.connected||!ui['main-menu'].open||ui['menu-panel-courses'].hidden)return;
+  progress.stage(40,'Preparing terrain and course geometry…');
+  await yieldForPaint();
   if(mp.connected||!ui['main-menu'].open||ui['menu-panel-courses'].hidden)return;
   soloCourse=c;soloCourseId=id;
   roundStarted=false;results=[];checkpoint=checkpointFor(c);
   selectHole(1,id);render?.setCourse();
+  progress.stage(80,'Preparing textures and shadows…');
+  await yieldForPaint();
+  render?.warmCourse({parts:profile?.parts??defaultParts});
+  progress.stage(100,'Course ready.');
   from=[...tee];target=[...tee];activeSwing=null;shot=null;snapshot=null;
   enter('setup');drawHoleCard();drawRoundScore();
-  showMenu('home');$('menu-courses').focus();
+  progress.finish();showMenu('home');$('menu-courses').focus();
  }catch(error){status.textContent='This course could not be loaded.';return;}
- finally{selectingCourse=false;}
+ finally{selectingCourse=false;progress.finish();}
  status.textContent='';
 }
 function openCoursePicker(origin){
@@ -1676,7 +1767,10 @@ ui.balance.onclick=()=>{skills={power:13,control:13,curve:12,spin:12};paintBuild
 ui['robot-form'].onsubmit=e=>{
  e.preventDefault();if(!validBuild(skills)||!render)return;
  if(workshopOrigin==='multiplayer'||!workshopStartsRound||introPlayed)wakeAudio();
- profile={skills:{...skills},parts:parts.map(p=>({...p}))};save('player',profile);
+ profile={skills:{...skills},parts:parts.map(p=>({...p}))};
+ if(progressSave&&Object.hasOwn(progressSave,'golfer')){
+  progressSave={...progressSave,golfer:profile};save('career',progressSave);
+ }else save('player',profile);
  if(workshopOrigin==='multiplayer'){
   const action=mpSetup;mpSetup=null;
   ui.build.close();showMenu('panel-multiplayer');if(action)void doMultiplayer(action,true);
