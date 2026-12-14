@@ -55,3 +55,9 @@ Blender mesh**, checking each material against a known in-game lie and
 the render elevation at start, cup and result against the unchanged
 game data. The helper is an inspection tool; it does not participate in
 ball motion.
+
+Short sward uses three separate repeated blade maps baked in Blender:
+rough with coarse blade contrast and sculpted near undergrowth,
+closely cut fairway, and fine even putting grass. The original
+long fescue, contours, ball behavior and mowing patterns remain intact.
+Regenerate: `blender -b -t 3 --python art/terrain/build_sward.py -- golf-render-lab/assets`.

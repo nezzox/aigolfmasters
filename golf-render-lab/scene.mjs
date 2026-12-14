@@ -6,6 +6,7 @@ import { robotPose, fitSwingClub, SWING_IMPACT } from '../robot3d.mjs';
 import { linksSky } from '../links-sky.mjs';
 import { pacificTerrain } from '../pebble-world.mjs';
 import { loadDryland, addDryland } from './dryland.mjs';
+import { loadSward } from './sward.mjs';
 import { linksTurf } from '../links-turf.mjs';
 import { installCoastalProps, oceanSpectrum } from './coastal-assets.mjs';
 
@@ -177,10 +178,10 @@ function flagAssembly(scene){
 const loadTexture=(src)=>new T.TextureLoader().loadAsync(src).then(tex=>{tex.colorSpace=T.SRGBColorSpace;return tex;});
 async function main(){
  await prep(0,'Hämtar inmätt bana och material');
- const [_,sky,turf,gltf,dryland,sand,props,spectrum]=await Promise.all([
+ const [_,sky,turf,gltf,dryland,sand,props,spectrum,sward]=await Promise.all([
   loadCourse('pebble-beach'),loadTexture(linksSky),loadTexture(linksTurf),
   new GLTFLoader().loadAsync('./assets/links-golfer.glb'),loadDryland(),loadTexture('./assets/raked-sand.webp'),
-  new GLTFLoader().loadAsync('./assets/blender-coastal-props.glb'),oceanSpectrum('./assets/blender-ocean-spectrum.rgba')
+  new GLTFLoader().loadAsync('./assets/blender-coastal-props.glb'),oceanSpectrum('./assets/blender-ocean-spectrum.rgba'),loadSward()
  ]);
  selectHole(7,'pebble-beach');
  const scene=new T.Scene();
@@ -202,7 +203,7 @@ async function main(){
  sun.shadow.bias=-.00013;sun.shadow.normalBias=.008;scene.add(sun,sun.target);
  for(const tex of [turf,sand]){tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
  await prep(1,'Bygger terräng, gräs och hav');
- const {tuftCount,shadowTufts,terrainNodes,terrainCheck}=addDryland(scene,dryland,wind,Math.min(8,renderer.capabilities.getMaxAnisotropy()));
+ const {tuftCount,shadowTufts,terrainNodes,terrainCheck,undergrowthCount}=addDryland(scene,dryland,wind,Math.min(8,renderer.capabilities.getMaxAnisotropy()),sward);
  for(const [x0,x1,z0,z1] of [[-480,-78,-180,353],[47.19,400,-180,353],[-78,47.19,-180,53],[-78,47.19,162.2,353]]){
   const nx=Math.ceil((x1-x0)/4),nz=Math.ceil((z1-z0)/4);
   groundGrid(scene,turf,sand,{x0,z0,nx,nz,dx:(x1-x0)/nx,dz:(z1-z0)/nz},true);
@@ -273,7 +274,7 @@ async function main(){
   tune:(from,toward,fov)=>{camera.position.fromArray(from);camera.lookAt(v(toward));camera.fov=fov;camera.updateProjectionMatrix();},
   pose,
   terrainCheck,
-  frameInfo:()=>({gpu:dbg?ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL):ctx.getParameter(ctx.RENDERER),stats:{...renderer.info.render},ds:ds.slice(),tuftCount,shadowTufts,terrainNodes,sea:currentHole.seaLevel,y,ball:ball.position.toArray(),ballRotation:ball.quaternion.toArray(),pin:pin.slice(),courseMode:currentCourse.terrainMode,initialLie:surface(...ballPosition),shot:shot.run&&{active:shot.active,end:shot.run.end,result:shot.run.result,frames:shot.run.frames.length,events:shot.run.events.map(e=>e.kind),last:shot.last}}),
+  frameInfo:()=>({gpu:dbg?ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL):ctx.getParameter(ctx.RENDERER),stats:{...renderer.info.render},ds:ds.slice(),tuftCount,shadowTufts,terrainNodes,undergrowthCount,sea:currentHole.seaLevel,y,ball:ball.position.toArray(),ballRotation:ball.quaternion.toArray(),pin:pin.slice(),courseMode:currentCourse.terrainMode,initialLie:surface(...ballPosition),shot:shot.run&&{active:shot.active,end:shot.run.end,result:shot.run.result,frames:shot.run.frames.length,events:shot.run.events.map(e=>e.kind),last:shot.last}}),
  };
  requestAnimationFrame(frame);
 }

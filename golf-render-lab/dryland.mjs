@@ -2,6 +2,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import {height,surface} from '../course.mjs';
+import {shadeSward,layUndergrowth} from './sward.mjs';
 
 const asset=new URL('./assets/pebble-7-dryland.glb',import.meta.url);
 const decoder=new URL('./vendor/three/addons/libs/draco/gltf/',import.meta.url);
@@ -25,7 +26,7 @@ function windShader(shader,wind){
     transformed.z += gust * stem * .28;`);
 }
 
-export function addDryland(scene,gltf,wind,maxAnisotropy){
+export function addDryland(scene,gltf,wind,maxAnisotropy,sward){
  const ground=gltf.scene.getObjectByName('Pebble7_terrain_render');
  const lip=gltf.scene.getObjectByName('Bunker_cut_turf_root_visual_only');
  if(!ground||!lip)throw new Error('Blender terrain or lip missing in scene export');
@@ -36,6 +37,7 @@ export function addDryland(scene,gltf,wind,maxAnisotropy){
   // Preserve the baked material, including Blender's active GroundTint.
   if(map){map.anisotropy=maxAnisotropy;}
   if(normalMap){normalMap.anisotropy=maxAnisotropy;}
+  shadeSward(o.material,sward.maps,maxAnisotropy);
  });
  lip.castShadow=true;lip.receiveShadow=true;
  const pots=[];
@@ -87,5 +89,5 @@ export function addDryland(scene,gltf,wind,maxAnisotropy){
   const result=ray.intersectObject(ground,true)[0];
   return result?{height:result.point.y,material:result.object.material.name}:null;
  };
- return {tuftCount,shadowTufts,terrainNodes:ground.children.length||1,terrainCheck};
+ return {undergrowthCount:layUndergrowth(scene,sward),tuftCount,shadowTufts,terrainNodes:ground.children.length||1,terrainCheck};
 }

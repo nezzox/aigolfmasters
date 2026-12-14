@@ -48,6 +48,7 @@ try {
  const timings=info.ds.sort((a,b)=>a-b);delete info.ds;
  assert.equal(info.courseMode,'measured');
  assert.ok(info.tuftCount>1000&&info.shadowTufts>0&&info.terrainNodes>=4);
+ assert.ok(info.undergrowthCount>1000&&info.undergrowthCount<9000);
  const rayFixtures=[
   {coord:from,material:'Putting_green'}, {coord:pin.slice(),material:'Putting_green'},
   {coord:model.end,material:'Putting_green'}, {coord:[9,96],material:'Raked_sand'},
