@@ -553,3 +553,18 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 #course-loading p{margin:0 0 16px;color:#c5d0bf}
 #course-loading progress{display:block;width:100%;height:10px;accent-color:#e4ee9a}
 #course-loading::backdrop{background:#101d18e8;backdrop-filter:none}
+
+#scene-hud-commentary{position:absolute;z-index:3;top:clamp(54px,9vh,88px);left:50%;transform:translateX(-50%);width:min(430px,calc(100% - 24px));pointer-events:none;text-align:center}
+#commentator-caption{display:inline-block;margin:0;padding:7px 12px;border:1px solid #d5e88980;border-radius:8px;background:#172b23f5;color:#f4f6df;font-size:.81rem;box-shadow:0 6px 24px #101e1780}
+#commentator-caption[hidden]{display:none}
+
+/* On a portrait handset the 3D ball and the planner need separate space.
+   Model/camera physics and the full-height swing/flight views are untouched. */
+@media(max-width:700px) and (orientation:portrait){
+ [data-state="plan"] .game-shell{--portrait-scene:min(55dvh,calc(100% - 216px))}
+ [data-state="plan"] #scene{height:var(--portrait-scene)}
+ [data-state="plan"] .planner{
+  left:var(--left);right:var(--left);width:auto;
+  height:calc(100% - var(--portrait-scene) - var(--bottom) - 8px);
+ }
+}

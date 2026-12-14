@@ -52,3 +52,37 @@ test('voice sprite has a unique, nonoverlapping English take for each authored l
  }
  assert.ok(seen.size>=60);
 });
+
+test('numbered followups never borrow a penalty recovery position or disclose a future bounce', async()=>{
+ const {openingFollowups,landingFollowups,finishFollowups}=await import('./commentary-lines.mjs');
+ assert.deepEqual(openingFollowups({from:[0,8.17],pin:[0,0],fromLie:'green',putter:true}),['cup_8']);
+ assert.deepEqual(openingFollowups({from:[0,74],pin:[0,0],fromLie:'rough',putter:false}),['cup_75']);
+ assert.deepEqual(finishFollowups({run:{result:'water',end:[0,91]},pin:[0,0],endLie:'fairway'}),[]);
+ assert.deepEqual(finishFollowups({run:{result:'stopped',end:[0,.48]},pin:[0,0],endLie:'green'}),[]);
+ const run={landing:[0,128.6],frames:[{time:0},{time:92},{time:428}],events:[{kind:'impact',frame:1,surface:'green'}]};
+ assert.deepEqual(landingFollowups({run,putter:false,observedTime:91,from:[0,0]}),[]);
+ assert.deepEqual(landingFollowups({run,putter:false,observedTime:92,from:[0,0]}),['carry_130']);
+});
+
+
+test('composable whole-sentence banks have exact independent clip spans and broad pair coverage',async()=>{
+ const base=new URL('./assets/commentary/',import.meta.url),archives=new Map();
+ let all=0;
+ for(const pack of ['cup','carry']){
+  const rows=JSON.parse(await readFile(new URL(`commentary-${pack}.json`,base)));
+  for(const [key,clips] of Object.entries(rows)){
+   assert.equal(clips.length,3,key);
+   assert.equal(new Set(clips.map(t=>t.text)).size,3);
+   for(const take of clips){
+    assert.ok(take.archive.startsWith(`commentary-${pack}-`));
+    const blob=archives.get(take.archive)??await readFile(new URL(take.archive,base));
+    archives.set(take.archive,blob);
+    const start=take.byte,end=start+take.bytes;
+    assert.ok(start>=0&&end<=blob.length&&take.bytes>1000&&blob.length<=1_550_000);
+    assert.ok(blob[start]===0xff||blob.subarray(start,start+3).toString()==='ID3',take.id);
+    all++;
+   }
+  }
+ }
+ assert.equal(all,411);
+});

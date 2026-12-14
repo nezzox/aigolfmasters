@@ -34,3 +34,14 @@ node golf-render-lab/verify-commentary-browser.mjs
 ```
 
 Asset generation is authoring only; it is not required for anyone trying the preview.
+
+## Composable callouts
+
+The main stroke cue is a whole sentence. When the observable game data
+supplies a valid distance, an independently voiced sentence can follow it:
+remaining distance to the hole or carry to the first recorded landing.
+The actual value is rounded and spoken as an estimate; a penalty's safe
+recovery position is not announced as its finish. Skip any optional line
+that would arrive late, overlap another cue or lack timeline evidence.
+A new stroke or mute cancels both parts. Optional recordings are indexed by
+byte range to decode only one small clip rather than the whole bank.

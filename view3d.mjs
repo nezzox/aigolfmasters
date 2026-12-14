@@ -9,12 +9,14 @@ import {makeOldCourseFlyover,makeSurveyFlyover,flightStructureVolumes} from './c
 import {gameplayCameraGuard,makeShotOccluders,shotProtectionTargets} from './shot-camera-clearance.mjs';
 import {lookAxes} from './course-camera.mjs';
 import {MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS,CUP_RADIUS} from './golf.mjs';
-import {drawRobot,fitSwingClub} from './robot3d.mjs?v=caddie1';
+import {drawRobot,fitSwingClub} from './robot3d.mjs?v=blender1';
+import {makeBlenderArmor} from './native-blender-robot.mjs';
 import {ballSphere,STILL_BALL,peerBallTint,displayedBallHeight} from './ball3d.mjs';
 import {createAntialias} from './antialias.mjs';
 import {createRainOverlay,visualReveal} from './weather-visuals.mjs';
 import {makeResolutionController} from './render-resolution.mjs';
 import {MAT,buildWorld,roughTile,roughTileSize} from './world-art.mjs';
+import {loadNativeScenery,sceneryTextureArray,nativeSceneryFor} from './native-scenery.mjs';
 import {worldMaterials} from './world-materials.mjs';
 import {pacificTerrain} from './pebble-world.mjs';
 import {landscapeProfile,makeWaterTable} from './course-landscape.mjs';
@@ -33,6 +35,13 @@ layout(location=0) in vec3 p;
 layout(location=1) in vec3 col;
 layout(location=2) in float kind;
 layout(location=3) in vec4 terrainNormal;
+layout(location=5) in vec2 armorTexcoord;
+uniform bool armorPass;
+uniform mat4 armorModel;
+uniform mat3 armorNormal;
+uniform vec3 armorPigment;
+out vec2 armorUV;
+layout(location=4) in vec2 blenderUv;
 uniform mat4 vp;
 uniform vec4 golfBall;
 uniform vec3 eye;
@@ -43,13 +52,27 @@ out vec3 pos;
 flat out int material;
 out vec4 groundData;
 out vec3 timberNormal;
+out vec2 nativeUV;
 ${treeFlexGLSL}
 void main(){
- material=int(kind+.5);pos=material==11?golfBall.xyz+p*golfBall.w:p;c=col;groundData=terrainNormal;timberNormal=vec3(0.);
+ material=int(kind+.5);pos=material==11?golfBall.xyz+p*golfBall.w:p;c=col;groundData=terrainNormal;timberNormal=vec3(0.);nativeUV=blenderUv;
+ if(armorPass){
+   pos=(armorModel*vec4(p,1.)).xyz;
+   groundData=vec4(armorNormal*terrainNormal.xyz,0.);
+   c=armorPigment;armorUV=armorTexcoord;
+   gl_Position=vp*vec4(pos,1.);
+   return;
+ }
+ armorUV=vec2(0.);
  if(material==26&&col.r>=2.){
   vec3 packedBark=(col-2.)*256.;
   c=floor(packedBark)/255.;
   timberNormal=(fract(packedBark)-.5)/.375;
+ }
+ if(material==37&&terrainNormal.w<.5){
+  float h=blenderUv.x,phase=p.x*.07+p.z*.145;
+  vec2 heading=plantWind/(1.+length(plantWind));
+  pos.xz+=heading*h*h*blenderUv.y*(.48+.38*sin(phase+plantPhase.x)+.14*sin(phase*1.78+plantPhase.y));
  }
  if(terrainNormal.w>${(TREE_FLEX_TAG-.5).toFixed(1)}&&(material==4||material==16||material==25||material==26)){
   float tip=material==16||material==25 ? 1.-col.y : 0.;
@@ -88,6 +111,10 @@ in vec3 pos;
 flat in int material;
 in vec4 groundData;
 in vec3 timberNormal;
+in vec2 armorUV;
+uniform bool armorPass,armorHasMap;
+in vec2 nativeUV;
+uniform highp sampler2DArray nativeArtwork;
 uniform vec3 eye, rightDir, upDir, forwardDir, sun;
 uniform float monterey,refLighting,linksArt;
 uniform vec3 refSky,refBounce,refDirect;
@@ -822,14 +849,20 @@ void main(){
    if(material==22){metal=.025;rough=.88;}
    if(material==23){metal=.72;rough=.32;}
    if(material==24){metal=.17;rough=.28;}
-   if(linksArt>.5&&material==21){
+   if(armorPass&&armorHasMap){
+     // The Blender ceramic image is bound on the stone unit just for this draw.
+     vec3 powder=texture(stoneMap,armorUV).rgb;
+     base*=mix(vec3(.64),vec3(1.05),powder);
+     rough=.76;
+   }
+   if(!armorPass&&linksArt>.5&&material==21){
      float closeFine=1.-smoothstep(.004,.023,length(fwidth(pos)));
      float coat=texture(stoneMap,(pos.xz+pos.xy*.381)*23.).r-.48;
      float neutral=1.-smoothstep(.035,.22,max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)));
      base*=mix(vec3(1.),vec3(1.054,1.023,.965),neutral)*(.94+coat*.10*closeFine);
      rough=.71+coat*.11*closeFine;
    }
-   if(linksArt>.5&&material==22){
+   if(!armorPass&&linksArt>.5&&material==22){
      float grain=texture(roughMap,(pos.zy+pos.xy*.21)*9.).r-.5;
      base*=.69+grain*.14;
      rough=.96;
@@ -842,6 +875,29 @@ void main(){
      float dark=1.-smoothstep(.035,.33,max(c.r,max(c.g,c.b)));
      base+=vec3(.006,.007,.008)*dark;
    }
+ }else if(material>=36&&material<=39){
+   // Baked glTF paint and geometry are drawn in the same native color,
+   // depth and shadow graph as the original course. Material map layer 0
+   // is white for vertex-color models; nonzero layers are Blender albedo.
+   if(dot(groundData.xyz,groundData.xyz)>.05)n=normalize(groundData.xyz);
+   if(dot(n,view)<0.)n=-n;
+   float sheet=floor(groundData.w+.0001);
+   if(sheet>.5)base*=linearColor(texture(nativeArtwork,vec3(nativeUV,sheet)).rgb);
+   float nm=floor(fract(groundData.w)*256.+.5);
+   if(nm>.5){
+     vec2 a=dFdx(nativeUV),b=dFdy(nativeUV);
+     vec3 dx=cross(shadowPixelY,n),dy=cross(n,shadowPixelX);
+     vec3 tangent=dx*a.x+dy*b.x,bitangent=dx*a.y+dy*b.y;
+     float scale=max(dot(tangent,tangent),dot(bitangent,bitangent));
+     if(scale>.00000000001){
+       vec3 mapped=texture(nativeArtwork,vec3(nativeUV,nm)).xyz*2.-1.;
+       n=normalize(mat3(tangent*inversesqrt(scale),bitangent*inversesqrt(scale),n)*vec3(mapped.xy*.69,mapped.z));
+     }
+   }
+   if(material==37){rough=.90;foliage=.66;}
+   else if(material==38){rough=.31;metal=.18;base=mix(base,linearColor(skyColor(reflect(-view,n),.15)),.11+.30*pow(1.-abs(dot(n,view)),4.));}
+   else if(material==39){rough=.42;metal=.46;}
+   else rough=.84;
  }else if(material==9){
    metal=.52;rough=.37;
  }else if(material==10){
@@ -984,10 +1040,11 @@ void main(){
 }`;
 const depthVertex=`#version 300 es
 layout(location=0) in vec3 p;layout(location=1) in vec3 col;layout(location=2) in float kind;
-uniform mat4 vp;
+uniform mat4 vp,armorModel;
+uniform bool armorPass;
 out vec2 uv;
 flat out int material;
-void main(){uv=col.xy;material=int(kind+.5);gl_Position=vp*vec4(p,1.);}`;
+void main(){uv=col.xy;material=int(kind+.5);vec4 q=vec4(p,1.);gl_Position=vp*(armorPass?armorModel*q:q);}`;
 const depthFragment=`#version 300 es
 precision highp float;
 in vec2 uv;flat in int material;uniform sampler2D leafMap,reedMap,treeMap;
@@ -1197,6 +1254,7 @@ export function view3d(canvas,{linksPreview=true}={}){
  if(!gl)throw Error('The 3D view requires WebGL 2.');
  const scene=makeProgram(gl,vertex,fragment),depth=makeProgram(gl,depthVertex,depthFragment);
  const cover=makeProgram(gl,coverVertex,coverFragment),coverDepthProgram=makeProgram(gl,coverVertex,coverDepth);
+ let nativeKit=null,nativeMap=sceneryTextureArray(gl,null);
  const coverUniforms=['vp','eye','nearBall','plantWind','plantPhase','growth','detailFade','bladeSteps'];
  const depthCoverLoc=Object.fromEntries(coverUniforms.map(k=>[k,gl.getUniformLocation(coverDepthProgram,k)]));
  const coverLoc=Object.fromEntries([...coverUniforms,'wet','rain','teeLight','teeShade','teeShadow','staticLight','robotLight','staticShadow','robotShadow','robotShadowOn','aa','nativeHerb','nativeSeed','nativeStone','nativeTurf','cupCentre','coverSun','greenLight','greenShadow','refLighting'].map(k=>[k,gl.getUniformLocation(cover,k)]));
@@ -1204,7 +1262,7 @@ export function view3d(canvas,{linksPreview=true}={}){
  const nativeSamples=gl.getParameter(gl.SAMPLES),plantAA=nativeSamples>1;
  const resolveEdges=createAntialias(gl,makeProgram,nativeSamples),drawRain=createRainOverlay(gl,makeProgram);
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksTurfMap','linksSkyMap','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksTurfMap','linksSkyMap','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn','nativeArtwork'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024),small=makeDepthTarget(gl,512),fine=makeDepthTarget(gl,1536),plantDepth=makeDepthTarget(gl,COVER_SHADOW_SIZE);
@@ -1236,9 +1294,9 @@ export function view3d(canvas,{linksPreview=true}={}){
    box:(a,x,y,z,w,h,d,c)=>box(a,x,y,z,w,h,d,c,MAT.metal),
    bar:(arr,a,b,w,c)=>bar(arr,a,b,w,c,MAT.metal),
  };
- function mesh(data,usage=gl.STATIC_DRAW, ground=null){
+ function mesh(data,usage=gl.STATIC_DRAW, ground=null, artworkUV=null){
    const buffer=gl.createBuffer(),vao=gl.createVertexArray();
-   let normalBuffer=null;
+   let normalBuffer=null,artworkBuffer=null;
    gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),usage);
    [3,3,1].forEach((size,i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,gl.FLOAT,false,28,i===2?24:i*12);});
@@ -1247,8 +1305,13 @@ export function view3d(canvas,{linksPreview=true}={}){
      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(ground),usage);
      gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,4,gl.FLOAT,false,0,0);
    }
+   if(artworkUV){
+     artworkBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,artworkBuffer);
+     gl.bufferData(gl.ARRAY_BUFFER,artworkUV,usage);
+     gl.enableVertexAttribArray(4);gl.vertexAttribPointer(4,2,gl.FLOAT,false,0,0);
+   }
    gl.bindVertexArray(null);
-   return {buffer,normalBuffer,vao,count:data.length/7};
+   return {buffer,normalBuffer,artworkBuffer,vao,count:data.length/7};
  }
  // The animation produces several large arrays per second. Reuse CPU
  // upload memory but continue orphaning the GPU store before each draw, so
@@ -1324,6 +1387,18 @@ export function view3d(canvas,{linksPreview=true}={}){
      gl.generateMipmap(gl.TEXTURE_2D);
    }else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
    gl.activeTexture(gl.TEXTURE0);
+ }
+ function filteredByRanges(values,omissions,stride=7){
+   if(!omissions.length)return values;
+   const out=new Float32Array(values.length-omissions.reduce((n,[a,b])=>n+(b-a)*stride/7,0));
+   let after=0,next=0;
+   for(const [a,b] of omissions){
+     const x=a/7*stride,y=b/7*stride;
+     out.set(Array.isArray(values)?values.slice(after,x):values.subarray(after,x),next);
+     next+=x-after;after=y;
+   }
+   out.set(Array.isArray(values)?values.slice(after):values.subarray(after),next);
+   return out;
  }
  function makeHoleGeometry(){
  const layout=currentHole,mapped=typeof layout.scenery==='function';
@@ -1528,7 +1603,8 @@ export function view3d(canvas,{linksPreview=true}={}){
      center:[(xs[x]+xs[x1])*.5,(low+high)*.5,(zs[z]+zs[z1])*.5],
      half:[(xs[x1]-xs[x])*.5,(high-low)*.5,(zs[z1]-zs[z])*.5]});
  }
- const aesthetics=buildWorld({tri,quad,box,bar,at,fringe,groundHeight:renderedGround,lakes});
+ const native=nativeSceneryFor(nativeKit,nativeMap.layers,{...layout,bounds,tee,pin},renderedGround,surface);
+ const aesthetics=buildWorld({tri,quad,box,bar,at,fringe,groundHeight:renderedGround,lakes,replaced:native});
  // Layer curated-height clumps behind the cut edges, without adding mesh
  // to greens, fairways, paths or water. Heights and types vary by habitat.
  const brushRoute=layout.route??[tee,pin];
@@ -1627,7 +1703,9 @@ export function view3d(canvas,{linksPreview=true}={}){
  // Keep the shadow bake neutral and mip-stable. At the maximum sway
  // this is still within the camera/culling and filtered shadow margins.
  const treeFlex=tagTreeFlex(aesthetics.foliage,covers,aesthetics.flightTrees??[],renderedGround);
- const plantTiles=partitionPlants(aesthetics.foliage,treeFlex);
+ const omitTree=aesthetics.omit?.tree??[];
+ const plantTiles=partitionPlants(filteredByRanges(aesthetics.foliage,omitTree),
+   filteredByRanges(treeFlex,omitTree,4));
  const sea=[];
  if(coast){
    // Share the dense coastal vertices and extend offshore to the fog
@@ -1678,24 +1756,26 @@ export function view3d(canvas,{linksPreview=true}={}){
    return flight(progress);
  };
  return {staticMeshes:{
-   terrain:[land,landNormal],structures:[aesthetics.built],teeMarks:[aesthetics.teeMarks],plants:[plantTiles.packed,plantTiles.normals],water:[aesthetics.water],sea:[sea]
- },linksArt,renderedGround,guardShot:gameplayCameraGuard(sightObstacles,renderedGround),flyover,ranges:plantTiles.ranges,terrainRanges,hy,sm,tm,gm,solar,lighting,monterey,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
+   terrain:[land,landNormal],structures:[filteredByRanges(aesthetics.built,aesthetics.omit?.building??[])],
+   native:[native.geometry.positions,native.geometry.normals,native.geometry.uv],teeMarks:[aesthetics.teeMarks],plants:[plantTiles.packed,plantTiles.normals],water:[aesthetics.water],sea:[sea]
+ },nativeRanges:native.geometry.ranges,nativeStats:native.stats,linksArt,renderedGround,guardShot:gameplayCameraGuard(sightObstacles,renderedGround),flyover,ranges:plantTiles.ranges,terrainRanges,hy,sm,tm,gm,solar,lighting,monterey,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
  }
  let hole=makeHoleGeometry();
  const flagMesh=makeFlagClothMesh(MAT.flag),flagWind={},pole=[];
  let previousFlagLift=-1;
  const geometry={
    flag:mesh(flagMesh.pos,gl.DYNAMIC_DRAW,flagMesh.normal),pole:mesh([],gl.DYNAMIC_DRAW),
-   ...Object.fromEntries(Object.entries(hole.staticMeshes).map(([name,[positions,normals]])=>[name,mesh(positions,gl.STATIC_DRAW,normals)])),
+   ...Object.fromEntries(Object.entries(hole.staticMeshes).map(([name,[positions,normals,artworkUV]])=>[name,mesh(positions,gl.STATIC_DRAW,normals,artworkUV)])),
    robot:mesh([],gl.DYNAMIC_DRAW,[]),bag:mesh([],gl.DYNAMIC_DRAW,[]),actors:mesh([],gl.DYNAMIC_DRAW),sandTrace:mesh([],gl.DYNAMIC_DRAW),
    backdrop:mesh([-1,-1,0,0,0,0,0,3,-1,0,0,0,0,0,-1,3,0,0,0,0,0]),
  };
- function shadowPass(t,v,g){
+ function shadowPass(t,v,g,extra){
    gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb);gl.viewport(0,0,t.size,t.size);
    gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
    gl.useProgram(depth);gl.uniformMatrix4fv(depthVP,false,v);
    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1.1);
    for(const obj of g)draw(obj);
+   extra?.draw(true);
    gl.disable(gl.POLYGON_OFFSET_FILL);
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
  }
@@ -1707,7 +1787,16 @@ export function view3d(canvas,{linksPreview=true}={}){
  addImage(gl,linksTurf,14,[84,84,84],false,null,trackImage);
  addImage(gl,linksSky,15,[135,159,182],true,null,trackImage);
  addImage(gl,worldMaterials.rough,1,[119,119,119],false,null,trackImage);
- addImage(gl,worldMaterials.stone,2,[155,151,143],false,null,trackImage);
+ const stoneTexture=addImage(gl,worldMaterials.stone,2,[155,151,143],false,null,trackImage);
+ let blenderArmor=null;
+ if(document.querySelector('script[type="importmap"][data-native-3d]')){
+   const armorReady=makeBlenderArmor(gl,{scene,depth,stoneTexture}).then(result=>{
+     blenderArmor=result;canvas.dataset.robotRenderer='blender';
+   }).catch(error=>{
+     canvas.dataset.robotRenderer='procedural';console.warn('Blender robot asset could not load; kept original robot.',error);
+   });
+   initialImages.push(armorReady);
+ }
  // The panorama decodes asynchronously. Avoid swapping its luma,
  // cloud shape and reflections into a running scene in one frame.
  let skyDecodedAt=Infinity;
@@ -1720,7 +1809,8 @@ export function view3d(canvas,{linksPreview=true}={}){
  ['turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap'].forEach((k,i)=>gl.uniform1i(loc[k],i));
  gl.uniform1i(loc.coverShadow,13);gl.uniform1i(loc.teeShadow,11);gl.uniform1i(loc.greenShadow,12);gl.uniform1i(loc.treeMap,9);gl.uniform1i(loc.sourcePaint,10);uploadSurvey(hole.paint);
  gl.uniform1i(loc.linksTurfMap,14);gl.uniform1i(loc.linksSkyMap,15);
- gl.uniform1i(loc.reedMap,8); // Texture unit 7 is reserved for the edge resolver.
+ gl.uniform1i(loc.reedMap,8);
+ gl.uniform1i(loc.nativeArtwork,7); // The edge resolver uses only TEXTURE_2D on this unit.
  gl.uniform3fv(loc.sun,sun);
  delete hole.staticMeshes;
 
@@ -1963,7 +2053,7 @@ export function view3d(canvas,{linksPreview=true}={}){
  function setCourse(){
    swingFitKey=null;swingFit=null;
    const next=makeHoleGeometry();
-   for(const [name,[positions,normals]] of Object.entries(next.staticMeshes)){
+   for(const [name,[positions,normals,artworkUV]] of Object.entries(next.staticMeshes)){
      const obj=geometry[name];
      gl.bindBuffer(gl.ARRAY_BUFFER,obj.buffer);
      gl.bufferData(gl.ARRAY_BUFFER,positions instanceof Float32Array?positions:new Float32Array(positions),gl.STATIC_DRAW);
@@ -1971,17 +2061,31 @@ export function view3d(canvas,{linksPreview=true}={}){
        gl.bindBuffer(gl.ARRAY_BUFFER,obj.normalBuffer);
        gl.bufferData(gl.ARRAY_BUFFER,normals instanceof Float32Array?normals:new Float32Array(normals),gl.STATIC_DRAW);
      }
+     if(artworkUV){
+       gl.bindBuffer(gl.ARRAY_BUFFER,obj.artworkBuffer);
+       gl.bufferData(gl.ARRAY_BUFFER,artworkUV,gl.STATIC_DRAW);
+     }
      obj.count=positions.length/7;
    }
    delete next.staticMeshes;
    clearCover();uploadSurvey(next.paint);
    sandTraces.reset();geometry.sandTrace.count=0;
-   hole=next;resetRoughQueue();bakeStaticShadow=true;lastShadowRobot=null;previousFlagLift=-1;lastBagKey=null;
+   hole=next;
+   publishSceneryStats();
+   resetRoughQueue();bakeStaticShadow=true;lastShadowRobot=null;previousFlagLift=-1;lastBagKey=null;
+ }
+ function publishSceneryStats(){
+   const stats=hole.nativeStats;
+   canvas.dataset.sceneryMode=stats.triangles?'blender':'native-fallback';
+   canvas.dataset.blenderTrees=stats.trees.map(t=>t.id).join(',');
+   canvas.dataset.blenderBuildings=stats.buildings.map(b=>b.id).join(',');
+   canvas.dataset.blenderYard=stats.yards.map(p=>p.kind).join(',');
+   canvas.dataset.blenderCliff=String(stats.cliff);
  }
  function prepareStaticShadows(){
    if(!bakeStaticShadow)return;
-   shadowPass(stat,hole.sm,[geometry.structures,geometry.plants]);
-   if(hole.lighting)shadowPass(fine,hole.gm,[geometry.structures,geometry.plants]);
+   shadowPass(stat,hole.sm,[geometry.structures,geometry.plants,geometry.native]);
+   if(hole.lighting)shadowPass(fine,hole.gm,[geometry.structures,geometry.plants,geometry.native]);
    if(geometry.teeMarks.count)shadowPass(small,hole.tm,[geometry.teeMarks]);
    bakeStaticShadow=false;
  }
@@ -2048,10 +2152,11 @@ export function view3d(canvas,{linksPreview=true}={}){
          lastBagKey=key;
        };
        if(!selectedClub||hideBag){geometry.bag.count=0;lastBagKey=null;}
-       drawRobot(agent,{robot,aim,parts,armorPreview:hole.linksArt,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,hideBag,phase,planningIdle,idleTime,ball,clock,windX,windZ,groundHeight:renderedGround,swingFit},{...characterArt,bagDraw,soleContact:hole.linksArt?soleContact:null});
+       drawRobot(agent,{robot,aim,parts,armorPreview:hole.linksArt,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,hideBag,phase,planningIdle,idleTime,ball,clock,windX,windZ,groundHeight:renderedGround,swingFit},
+         {...characterArt,bagDraw,soleContact:hole.linksArt?soleContact:null,blenderArmor:blenderArmor?.update});
        uploadRig(geometry.robot,agent);
        rm=sunMatrix([robot[0],height(...robot)+.9,robot[1]],7,3,38,hole.solar);
-       shadowPass(dyn,rm,geometry.bag.count?[geometry.robot,geometry.bag]:[geometry.robot]);
+       shadowPass(dyn,rm,geometry.bag.count?[geometry.robot,geometry.bag]:[geometry.robot],blenderArmor);
        lastShadowRobot=robot;lastShadowPose=stamp;lastShadowProgress=swingProgress;lastShadowKind=swingClub;
      }
 
@@ -2131,7 +2236,12 @@ export function view3d(canvas,{linksPreview=true}={}){
      draw(geometry.sandTrace);
      gl.depthMask(true);gl.disable(gl.BLEND);
    }
-   draw(geometry.structures);if(geometry.teeMarks.count)draw(geometry.teeMarks);
+   draw(geometry.structures);
+   if(geometry.native.count){
+     gl.bindVertexArray(geometry.native.vao);
+     for(const tile of hole.nativeRanges)if(terrainTileVisible(tile,eye,planes))gl.drawArrays(gl.TRIANGLES,tile.start,tile.count);
+   }
+   if(geometry.teeMarks.count)draw(geometry.teeMarks);
    if(plantAA)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
    gl.bindVertexArray(geometry.plants.vao);
    const planeX=Math.hypot(1,horizontal),planeY=Math.hypot(1,half);
@@ -2147,7 +2257,7 @@ export function view3d(canvas,{linksPreview=true}={}){
    if(!fly){
      if(renderRig){
        if(geometry.bag.count)draw(geometry.bag);
-       draw(geometry.robot);
+       draw(geometry.robot);blenderArmor?.draw(false);
      }
      if(ball){gl.uniform3f(loc.golfBallTint,1,1,1);draw(ballMesh);}
      const painted=[];
@@ -2178,7 +2288,18 @@ export function view3d(canvas,{linksPreview=true}={}){
    drawRain({width:w,height:h,rain,clock,crosswind:windX*r[0]+windZ*r[2]});
  }
  render.setCourse=setCourse;
- render.assetsReady=Promise.all(initialImages);
+ publishSceneryStats();
+ const nativeReady=(document.querySelector('script[type=importmap][data-native-3d]')?loadNativeScenery():Promise.resolve(null)).then(kit=>{
+   if(!kit)return;
+   const map=sceneryTextureArray(gl,kit),previous=nativeMap;
+   nativeKit=kit;nativeMap=map;
+   gl.deleteTexture(previous.texture);
+   // Initial play waits behind the existing loading screen. All later
+   // holes reuse decoded assets and bake through the ordinary transition.
+   setCourse();
+ }).catch(error=>console.warn('Optional Blender scenery could not be loaded.',error));
+ render.assetsReady=Promise.all([...initialImages,nativeReady]);
+ render.sceneryArt=()=>structuredClone(hole.nativeStats);
  render.warmCourse=({robot=tee,parts}={})=>{
    const dx=pin[0]-robot[0],dz=pin[1]-robot[1],length=Math.hypot(dx,dz)||1;
    const y=hole.renderedGround(...robot),away=[dx/length,dz/length];

@@ -47,3 +47,30 @@ export function createLinePicker(random=Math.random){
   state.last=picked.id;return picked;
  };
 }
+
+const metric=(family,metres,{step,min,max})=>{
+ if(!Number.isFinite(metres)||metres<min-step*.5||metres>max+step*.5)return [];
+ const value=Math.round(metres/step)*step;
+ return value>=min&&value<=max?[`${family}_${value}`]:[];
+};
+
+export function openingFollowups({from,pin,fromLie,putter}){
+ if(putter&&fromLie==='green'){
+  const remaining=distance(from,pin);
+  return metric('cup',remaining,remaining<=26.5?{step:1,min:2,max:26}:{step:5,min:30,max:55});
+ }
+ if(['sand','rough','heavy'].includes(fromLie))
+  return metric('cup',distance(from,pin),{step:5,min:30,max:300});
+ return [];
+}
+
+export function landingFollowups({run,putter,observedTime,from}){
+ if(!commentaryLanding(run,putter,observedTime)||!run.landing)return [];
+ return metric('carry',distance(from,run.landing),{step:5,min:20,max:300});
+}
+
+export function finishFollowups({run,pin,endLie}){
+ if(run.result!=='stopped'||!['green','fairway','rough','heavy','sand'].includes(endLie))return [];
+ const remaining=distance(run.end,pin);
+ return metric('cup',remaining,remaining<=26.5?{step:1,min:2,max:26}:{step:5,min:30,max:300});
+}

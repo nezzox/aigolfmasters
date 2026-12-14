@@ -6,10 +6,16 @@ const sources=await readdir(root,{withFileTypes:true});
 await mkdir(new URL('courses/',out),{recursive:true});
 await Promise.all(sources.filter(x=>x.isFile()&&x.name.endsWith('.mjs')).map(async({name})=>{
  const from=new URL(name,root),to=new URL(name,out);
- if(name!=='course-registry.mjs')return cp(from,to);
- const code=await readFile(from,'utf8'),asset="./courses/'+id+'.relief.json";
- if(code.split(asset).length!==2)throw new Error('Unexpected relief asset loader.');
- await writeFile(to,code.replace(asset,"../../courses/'+id+'.relief.json"));
+ const source=await readFile(from,'utf8');
+ // Shared authored assets stay single-copy at the repository root.
+ let code=source.replaceAll("'./golf-render-lab/","'../../golf-render-lab/")
+                 .replaceAll('"./golf-render-lab/','"../../golf-render-lab/');
+ if(name==='course-registry.mjs'){
+  const asset="./courses/'+id+'.relief.json";
+  if(code.split(asset).length!==2)throw new Error('Unexpected relief asset loader.');
+  code=code.replace(asset,"../../courses/'+id+'.relief.json");
+ }
+ if(code===source)await cp(from,to);else await writeFile(to,code);
 }));
 for(const name of (await readdir(new URL('courses/',root))).filter(x=>x.endsWith('.mjs'))){
  const from=new URL('courses/'+name,root),to=new URL('courses/'+name,out);

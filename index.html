@@ -2,14 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="links-preview-dec14">
+  <meta name="agm-build" content="true-courses-74">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Old Course</title>
-  <link rel="stylesheet" href="./style.css?v=links-preview-dec14">
+  <link rel="stylesheet" href="./style.css?v=true-courses-74">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" src="./game-entry.mjs?v=links-preview-dec14"></script>
+  <script type="importmap" data-native-3d>{"imports":{"three":"./golf-render-lab/vendor/three/build/three.module.js","three/addons/":"./golf-render-lab/vendor/three/addons/"}}</script>
+  <script type="module" src="./game-entry.mjs?v=true-courses-74"></script>
 </head>
 <body>
   <main class="game-shell" aria-label="Game view">
@@ -71,6 +72,7 @@
       <footer class="terrain-credit"><span id="terrain-source">Scottish LiDAR terrain</span><span class="terrain-separator"> · </span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></footer>
     </section>
     <div id="shot-distance" class="shot-distance" role="status" aria-atomic="true"></div>
+    <div id="scene-hud-commentary"><p id="commentator-caption" lang="en-GB" role="status" hidden></p></div>
     <output id="update-status" class="update-status" aria-live="polite"></output>
     <div id="fatal" class="fatal" role="alert" hidden></div>
     <aside id="shot-planner" class="planner" aria-labelledby="planner-title" hidden>
@@ -179,6 +181,7 @@
         <div class="menu-preview">
           <button type="button" id="new-round" hidden>Start a new round</button>
           <button type="button" id="menu-edit-golfer">Edit golfer</button>
+          <button type="button" id="commentator-toggle" aria-pressed="false">Commentator off</button>
           <button type="button" id="menu-update" disabled>Update game</button>
           <span id="menu-update-status" class="menu-update-status" role="status"></span>
           <button type="button" id="export-career">Export Career</button>

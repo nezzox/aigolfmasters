@@ -12,7 +12,7 @@ import { installLandforms, makeLandformBed } from './landforms.mjs';
 import { installBuildings,loadBuildings } from './buildings.mjs';
 import { installVegetation,loadVegetation } from './vegetation.mjs';
 import { installClubhouseYard } from './clubhouse-yard.mjs';
-import { commentaryFinish,commentaryLanding,commentaryOpening } from './commentary-lines.mjs';
+import { commentaryFinish,commentaryLanding,commentaryOpening,finishFollowups,landingFollowups,openingFollowups } from './commentary-lines.mjs';
 import { makeCommentary } from './commentary-audio.mjs';
 import { loadDryland, addDryland, loadCompressedGlb } from './dryland.mjs';
 import { layClippedTurf, layUndergrowth, loadSward } from './sward.mjs';
@@ -352,7 +352,8 @@ async function main(){
   shot.run=simulate(args);shot.last=shot.run.frames.at(-1);shot.startsAt=performance.now()/1000;shot.active=true;
   announcedLanding=false;
   if(count++%3===0&&shot.last.time>4.1*MOTION_FPS)
-   announcer.play(commentaryOpening({from:start,pin,fromLie:surface(...start),putter:putter.loft===0}));
+   {const info={from:start,pin,fromLie:surface(...start),putter:putter.loft===0};
+    announcer.play(commentaryOpening(info),{followups:openingFollowups(info)});}
   ball.position.set(bx,by,bz);ball.quaternion.identity();$('#shot').disabled=true;$('#status').textContent='Putt · ordinarie bollfysik';
  };
  function frame(ms){
@@ -365,7 +366,7 @@ async function main(){
     const t=(elapsed-swingDuration*SWING_IMPACT)*MOTION_FPS,frames=shot.run.frames,idx=shotTimelineIndex(frames,t),i=Math.floor(idx),a=frames[i],b=frames[Math.min(i+1,frames.length-1)],f=idx-i;
     if(!announcedLanding&&announcer.enabled&&putter.loft!==0){
      const line=commentaryLanding(shot.run,false,t);
-     if(line){announcedLanding=true;announcer.play(line);}
+     if(line){announcedLanding=true;announcer.play(line,{followups:landingFollowups({run:shot.run,putter:false,observedTime:t,from:start,pin})});}
     }
     const nextX=lerp(a.x,b.x,f),nextZ=lerp(a.z,b.z,f);
     const dx=nextX-ball.position.x,dz=nextZ-ball.position.z;
@@ -378,8 +379,8 @@ async function main(){
     ball.position.set(nextX,lerp(a.y,b.y,f)-yBallOffset,nextZ);
     if(elapsed>=swingDuration&&t>=shot.last.time){
      shot.active=false;$('#shot').disabled=false;
-     announcer.play(commentaryFinish({run:shot.run,pin,fromLie:surface(...start),
-      endLie:surface(...shot.run.end),putter:putter.loft===0}),{urgent:['holed','water','out'].includes(shot.run.result)});
+     const info={run:shot.run,pin,fromLie:surface(...start),endLie:surface(...shot.run.end),putter:putter.loft===0};
+     announcer.play(commentaryFinish(info),{urgent:['holed','water','out'].includes(shot.run.result),followups:finishFollowups(info)});
      $('#status').textContent=shot.run.result==='holed'?'I hål · verifierad scen':'Bollen stannade · klar';
     }
    }

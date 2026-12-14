@@ -96,10 +96,11 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
   return new Float32Array(instances);
 }
 
-export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes}) {
-  if(currentHole.theme==='pacific-coast')return buildPacificWorld({tri,quad,box,bar,groundHeight,h:{...currentHole,bounds,tee,pin},MAT});
-  if(typeof currentHole.scenery==='function')return buildSurveyWorld({tri,quad,box,bar,groundHeight,h:{...currentHole,bounds,tee,pin},MAT,lakes});
-  const built=[], teeMarks=[], foliage=[], water=[], flexData=[], flightTrees=[];
+export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes,replaced}) {
+  if(currentHole.theme==='pacific-coast')return buildPacificWorld({tri,quad,box,bar,groundHeight,h:{...currentHole,bounds,tee,pin},MAT,replaced});
+  if(typeof currentHole.scenery==='function')return buildSurveyWorld({tri,quad,box,bar,groundHeight,h:{...currentHole,bounds,tee,pin},MAT,lakes,replaced});
+  const built=[], teeMarks=[], foliage=[], water=[], flexData=[], flightTrees=[],omit={building:[],tree:[]};
+ const mark=(id,fn)=>{const a=built.length;fn();if(replaced?.buildingIds.has(id)&&built.length>a)omit.building.push([a,built.length]);};
   const classicBurn=currentHole.number===1;
   const dyke=currentHole.number===2;
   const other=!classicBurn&&!dyke;
@@ -249,8 +250,11 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
   }
   }
   if(classicBurn){
-  house(-24,-24,24,11.8,11.7,4);
-  for(const [i,x] of [-98,-84,-68,-53,-41,-5,9,22,35,49,61,73].entries()) house(x,-22-i%3*.71,9.3+r()*2.2,8.5+r()*1.7,6.6+r()*3.2,i%4);
+  mark(-1000,()=>house(-24,-24,24,11.8,11.7,4));
+  for(const [i,x] of [-98,-84,-68,-53,-41,-5,9,22,35,49,61,73].entries()){
+   const j=[-84,-68,-53,-41,-5,9,22,35,49].indexOf(x);
+   mark(j<0?null:-1001-j,()=>house(x,-22-i%3*.71,9.3+r()*2.2,8.5+r()*1.7,6.6+r()*3.2,i%4));
+  }
   for(let x=-155;x<172;x+=14) house(x,-40-r()*4,8+r()*4,9,6+r()*5,Math.round(r()*3));
   for(let x=-79;x<=72;x+=12.6) {
     const z=-10.4,y=height(x,z),dark=[.22,.26,.23];
@@ -366,11 +370,12 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
       stoneBridge(41,atBurn(41));
     }
     const skylineZ=pin[1]+34;
-    approachHouse(pin[0]-18,skylineZ+2,24,16,12.1,4);
+    mark(-1800,()=>approachHouse(pin[0]-18,skylineZ+2,24,16,12.1,4));
     for(let i=0;i<13;i++){
       const x=pin[0]-104+i*15;
       if(Math.abs(x-(pin[0]-18))<15)continue;
-      approachHouse(x,skylineZ+8+r()*7,11+r()*3,11+r()*4,7.2+r()*4,i%4);
+      const j=[-74,-59,-44,-1,14,29,44,59].indexOf(x-pin[0]);
+      mark(j<0?null:-1801-j,()=>approachHouse(x,skylineZ+8+r()*7,11+r()*3,11+r()*4,7.2+r()*4,i%4));
     }
     for(let i=0;i<10;i++){
       const x=pin[0]-57+i*13,z=skylineZ-5,height=groundHeight(x,z);
@@ -464,6 +469,7 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
       vine(track(.042),[X,fringe(X,Z)[1]-.055,Z],radius*.72,.012,colour,model.seed+k);
     }
     flightTrees.push(flightTreeEnvelope(foliage,start,x,z));
+    if(replaced?.treeIds.has(model.id))omit.tree.push([start,foliage.length]);
   }
   for(const model of oldCourseTrees(treeLayout))tree(model);
 
@@ -616,5 +622,5 @@ export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes
   localCourseProps({out:foliage,tri,quad,MAT,code:8,number:currentHole.number,route:currentHole.route??[tee,pin],ground:groundHeight,
     allowed:(x,z,pad)=>[[x,z],[x-pad,z],[x+pad,z],[x,z-pad],[x,z+pad]].every(p=>edgeSet.has(surface(...p)))});
   flexData.length=foliage.length/7*4;
-  return {built,teeMarks,foliage,water,flightTrees,flex:Float32Array.from(flexData,v=>v??0)};
+  return {built,teeMarks,foliage,water,flightTrees,omit,flex:Float32Array.from(flexData,v=>v??0)};
 }

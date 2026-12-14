@@ -26,6 +26,9 @@ import {weatherForHole,windRead} from './weather.mjs';
 import {makeWeatherPresentation} from './weather-visuals.mjs';
 import {playerNameSetup} from './player-name.mjs';
 import {playCareerIntro} from './career-intro.mjs';
+import {makeCommentary} from './golf-render-lab/commentary-audio.mjs';
+import * as commentaryLines from './golf-render-lab/commentary-lines.mjs';
+import {liveMultiplayerStroke,startStrokeCommentary} from './round-commentary.mjs';
 import {CAREER_FILE_LIMIT,careerFile,readCareerFile,installCareer} from './career-file.mjs';
 import {createMultiplayer,multiplayerEndpoint,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,joinPreviousGolfRoom,previousGolfPage,GOLF_MULTIPLAYER_API} from './multiplayer-client.mjs?v=purse1';
 
@@ -48,6 +51,7 @@ const savePrefix=surveyRequest?'agm.survey.'+(draftId==='pebble-beach'?'pebble':
 const $=id=>document.getElementById(id);
 const showCourseLoading=courseLoading($('course-loading'));
 const ui=Object.fromEntries(['scene','map','view-label','scene-title','scene-detail','skip-fly','replay-fly','fatal','weather-bar','weather-text','open-build','club','curve','spin','curve-value','spin-value','lie','swing','strokes','build','close-build','portrait','parts','skills','steps-left','balance','robot-form','start','result','rating','result-line','purse','again','result-main-menu','shot-planner','fullscreen','sound','green-tools','zoom-in','zoom-out','zoom-fit','zoom-value','putt-tools','pace','pace-value','green-read','main-menu','open-menu','menu-home','menu-single','menu-multiplayer','menu-shop','menu-bag','menu-skills','menu-panel-multiplayer','menu-panel-courses','menu-panel-shop','menu-panel-bag','menu-panel-skills','menu-workshop','menu-close','hole-card','hole-par','hole-length','hole-icon','round-score','result-kicker'].map(id=>[id,$(id)]));
+const portraitPlan=matchMedia('(max-width:700px) and (orientation:portrait)');
 const cl=(n,a,b)=>Math.max(a,Math.min(n,b)), distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const lieNames={tee:'Tee',fairway:'Fairway',green:'Green',rough:'Rough',heavy:'Deep rough',sand:'Bunker',gravel:'Path / hardpan',water:'Water',out:'Out of bounds'};
 const skillLabels={power:'Power',control:'Control',curve:'Curve',spin:'Spin'};
@@ -81,6 +85,7 @@ function checkpointFor(course){
 let checkpoint=checkpointFor(soloCourse);
 let results=[],landingRewards=0,roundStarted=false,workshopOrigin='round',workshopStartsRound=false;
 let activeSwing=null,lastDistance=-1,viewMemory=null,waitingViewKey=null,offscreenSandTrails=[];
+let mpCommentaryInterrupted=false;
 let mpState=null,mpSelf=null,mpReplay=null,mpPlanKey='',mpBusy=false,mpOnline=false,mpJoining=false,mpSetup=null,mpError='',mpNetwork='';
 let mpResuming=false,mpSeenTurn=0,mpClockTick=-1,mpStrokeRewards=null,selectingCourse=false;
 let lastShotRoundId=null,mpLastShots=new Map();
@@ -114,6 +119,7 @@ const playerName=playerNameSetup({onName:name=>{
 }});
 const mpStorage=()=>{try{return sessionStorage;}catch{return undefined;}};
 const mp=createMultiplayer({base:multiplayerEndpoint(location),storage:mpStorage(),onState:receiveMultiplayer,onStatus:(message,online)=>{
+ if(!online)mpCommentaryInterrupted=true;
  const changed=message!==mpNetwork||online!==mpOnline;
  mpNetwork=message;mpOnline=online;
  if(changed){drawMultiplayer();rangeUpdate();}
@@ -292,8 +298,18 @@ const zoomLevels=[.5,.75,1,1.5,2.25,3.4,5.1,7.6,11.4,17.1],fitZoom=2,standardZoo
 let zoomIndex=fitZoom,zoomCentre=null,lastWheel=0,mapPan=null,panPaint=0;
 let muted=Boolean(read('mute',false));
 const audio=createGolfAudio();
+const commentatorCaption=$('commentator-caption');
+const commentator=makeCommentary($('commentator-toggle'),commentatorCaption,{
+ preferenceKey:'agm.commentary',
+ labels:{off:'Commentator off',on:'Commentator on',loading:'Commentator loading…',title:'English golf commentary'}
+});
+const commentaryPaused=()=>muted||document.hidden||Boolean(document.querySelector('dialog[open]'));
+function quietCommentary(){
+ activeSwing?.commentator?.interrupt();
+ commentator.stop();
+}
 audio.mute(muted);
-function wakeAudio(){audio.weather(weather);void audio.unlock();}
+function wakeAudio(){audio.weather(weather);void audio.unlock();if(!muted)commentator.unlock();}
 bindAudioResume(document,{
  shouldResume:()=>!muted&&!startingCareer&&!audio.running,
  resume:wakeAudio,
@@ -609,7 +625,7 @@ function enter(p,t=performance.now(),paint=true){
  if(p==='plan'&&fromPhase!=='plan')$('planner-scroll').scrollTop=0;
  phase=p;phaseTime=t;
  document.body.dataset.state=p;
- if(p==='fly'||p==='setup')clearShotToast();
+ if(p==='fly'||p==='setup'){clearShotToast();quietCommentary();}
  if(fromPhase==='fly'&&p!=='fly')flyoverShade.style.opacity='0';
  if(fromPhase==='fly'||p==='fly'||p==='setup'||p==='finished')viewMemory=null;
  syncPlanner(paint);
@@ -727,6 +743,7 @@ function menuPanel(panel){
  }
 }
 function showMenu(panel=mp.connected||mpState?'panel-multiplayer':'home'){
+ quietCommentary();
  menuReturn=panel==='panel-multiplayer'?'multiplayer':'single';menuPanel(panel);
  ui['menu-close'].hidden=!roundStarted&&!mpState;
  $('menu-player-name').disabled=mp.connected;
@@ -978,7 +995,7 @@ function watchNext(t=performance.now(),silent=document.hidden){
  const samePlan=r.playerId===mpSelf.id&&locked?.round===multiplayerRoundId()&&locked.turn===mpReplay.turn
    &&locked.clubId===r.clubId&&locked.curve===r.curve&&locked.spin===r.spin&&locked.pace===r.pace
    &&distance(locked.from,r.from)<1e-7&&distance(locked.target,r.target)<1e-7;
- beginSwing({from,target,club:selected,curve:r.curve,spin:r.spin,pace:r.pace,skills:p.skills,weather:r.weather??weather,seed:r.seed},'Watching '+p.name,t,silent,null,samePlan?locked.reference:null,samePlan?locked.ring:null,r.playerId===mpSelf.id);
+ beginSwing({from,target,club:selected,curve:r.curve,spin:r.spin,pace:r.pace,skills:p.skills,weather:r.weather??weather,seed:r.seed},'Watching '+p.name,t,silent,null,samePlan?locked.reference:null,samePlan?locked.ring:null,r.playerId===mpSelf.id,mpReplay.liveShot);
 }
 function acknowledgeReplay(){
  if(!mpReplay||mpReplay.sent||mpSelf.ready||mpSelf.active===false)return;
@@ -1029,6 +1046,8 @@ function multiplayerResult(){
 }
 function syncMultiplayer(state,id){
  const wasMatch=inMatch(),firstStart=mpState?.phase==='lobby'&&state?.phase==='planning'&&state.turn===1;
+ const liveShot=liveMultiplayerStroke(mpState,state,{online:mpOnline&&!mpCommentaryInterrupted,paused:commentaryPaused()});
+ if(!state||state.phase==='lobby'||state.phase==='planning')mpCommentaryInterrupted=false;
  mpState=state;mpSelf=state?.players.find(p=>p.id===id)??null;mpResuming=false;
  syncLastShotRound(mpSelf?(state.prize?.roundId??null):null);
  if(!state||!mpSelf){
@@ -1064,7 +1083,7 @@ function syncMultiplayer(state,id){
  if(state.phase==='replay'){
   if(mpSelf.ready){mpSeenTurn=state.turn;multiplayerWait('Replay complete','Waiting for the other players.');return;}
   if(mpSeenTurn!==state.turn){
-   mpSeenTurn=state.turn;mpReplay={turn:state.turn,queue:state.shots??[],index:0,at:Infinity};
+   mpSeenTurn=state.turn;mpReplay={turn:state.turn,queue:state.shots??[],index:0,at:Infinity,liveShot};
    if(ui['main-menu'].open)ui['main-menu'].close();watchNext();
   }
   return;
@@ -1085,7 +1104,7 @@ function ready(t){
  ui['scene-title'].textContent='Plan your shot';
  ui['scene-detail'].textContent=club().loft?'Click the map to aim. Drag the line to shape the shot.':'Read the green, then choose a line and pace.';
 }
-function beginSwing(spec,label,t=performance.now(),silent=false,prepared=null,reference=null,ring=null,ownVideo=false){
+function beginSwing(spec,label,t=performance.now(),silent=false,prepared=null,reference=null,ring=null,ownVideo=false,liveStroke=!inMatch()){
  aim=spec.target.slice();shotStart=spec.from.slice();
  shot=prepared??simulate({...spec,liePenalty:newLieRules()});
  const type=spec.club.loft?'full':'putt';
@@ -1096,6 +1115,12 @@ function beginSwing(spec,label,t=performance.now(),silent=false,prepared=null,re
    duration:type==='putt'?1500:2450,start:phaseTime+pickupDuration,whoosh:false,servoPickup:-.01,
    ownVideo,videoScope:replayScope(),
    nextEvent:0,spin:spec.spin,rotation:null,heading:null,playbackTime:phaseTime,playbackClock:{},reference,ring};
+ // Use the committed stroke and actual course location, never the estimate.
+ $('scene-hud-commentary').append(commentatorCaption);
+ activeSwing.commentator=startStrokeCommentary(commentator,commentaryLines,{
+  courseId:currentCourse.id,holeNumber:currentHole.number,par:currentHole.par,
+  from:spec.from.slice(),pin:pin.slice(),fromLie:startLie,putter:type==='putt',
+ },{eligible:liveStroke&&!silent&&!commentaryPaused()});
  if(!reference&&!silent){
   const swing=activeSwing,controller=new AbortController();
   void estimateWorkerShot({...spec,seed:0,liePenalty:newLieRules()},currentHole.number,controller.signal,'recap').then(value=>{
@@ -1198,6 +1223,15 @@ function showShotToast(heading,recap,completed=null){
  shotToastTimer=setTimeout(clearShotToast,5600);
 }
 function finish(t,quiet=false){
+ const narration=activeSwing?.commentator;
+ if(narration){
+  if(quiet||commentaryPaused())narration.interrupt();
+  else{
+   const actual=inMatch()&&mpReplay?.current?{...shot,result:mpReplay.current.result,end:mpReplay.current.end}:shot;
+   if(actual.result==='holed'&&!inMatch())$('result-shot-distance').after(commentatorCaption);
+   narration.finish(actual,surface(...actual.end));
+  }
+ }
  const loft=activeSwing?.selectedClub?.loft;
  const notice=shotDistanceNotice({lie:activeSwing?.startLie,from:shotStart,shot,loft});
  const heading=notice?.label??(loft?'Shot recap':'Putt');
@@ -1320,6 +1354,7 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
    break;
   }
   const swing=activeSwing;
+  if(swing.commentator&&(hidden||sceneCovered||staleCues||commentaryPaused()))swing.commentator.interrupt();
   progress=0;pickupProgress=null;
   if(catchUp){
    playbackTime=swing.playbackTime=Math.max(swing.playbackTime,now);
@@ -1363,6 +1398,7 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
   flightElapsed=Math.max(0,(playbackTime-phaseTime)/1000*MOTION_FPS);
   frameIndex=shotTimelineIndex(shot.frames,flightElapsed);
   shotEvents(activeSwing,shot.events??[],Math.floor(frameIndex),!staleCues);
+  activeSwing.commentator?.observe(shot,flightElapsed);
  }
  // Offscreen ticks still settle shots, save progress and acknowledge the
  // shared replay. The opaque menu does not need a moving WebGL backdrop.
@@ -1442,7 +1478,7 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
     if(phase==='swing'){
       a=aim;robot=shotStart;b=shot.frames[0];
     }
-    const pose=phase==='plan'?planningCamera(robot,b.y,height,innerWidth<=700):addressCamera(robot,a,b.y,phase==='swing'?progress:0,innerWidth<=700,SWING_SIDE);
+    const pose=phase==='plan'?planningCamera(robot,b.y,height,innerWidth<=700,portraitPlan.matches):addressCamera(robot,a,b.y,phase==='swing'?progress:0,innerWidth<=700,SWING_SIDE);
     eye=pose.eye;look=pose.look;
     if(pickupProgress!==null){
      const [x,z]=bagCameraFocus(robot,pickupProgress),dx=x-robot[0],dz=z-robot[1];
@@ -1790,7 +1826,7 @@ options();updateSound();
 if(surveyRequest&&!draftMulti)ui['menu-multiplayer'].hidden=true;
 ui.sound.onclick=()=>{
  muted=!muted;audio.mute(muted);save('mute',muted);updateSound();
- if(!muted)wakeAudio();
+ if(!muted)wakeAudio();else quietCommentary();
 };
 ui.fullscreen.hidden=!document.documentElement.requestFullscreen||!document.fullscreenEnabled;
 ui.fullscreen.onclick=async()=>{

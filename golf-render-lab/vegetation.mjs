@@ -34,14 +34,14 @@ export async function loadVegetation(){
 
 /** Attach only display meshes. Caller keeps its original collision worker and
  * the exact active hole. Removal disposes per-hole instance buffers, not GLB. */
-export function installVegetation(scene,loaded,hole,ground,{anchor,radius=Infinity}={}){
+export function installVegetation(scene,loaded,hole,ground,{anchor,radius=Infinity,lie,pinAnchor,maxShrubs=72}={}){
  if(hole===currentHole||hole===currentCourse.holes[currentHole.number-1])
   hole={...hole,courseId:currentHole.courseId,bounds,tee,pin};
  anchor??=hole.tee;
  const [ax,az]=Array.isArray(anchor)?anchor.length===3?[anchor[0],anchor[2]]:anchor:[anchor.x,anchor.z];
  const within=(x,z)=>Math.hypot(x-ax,z-az);
  const source=treeSource(hole),shapes=new Map(treeShapes(hole,ground).map(p=>[p.id,p]));
- const detailed=new Set(source.map(p=>({id:p.id,d:within(p.x,p.z)}))
+ const detailed=new Set(source.map(p=>({id:p.id,d:Math.min(within(p.x,p.z),pinAnchor?Math.hypot(p.x-pinAnchor[0],p.z-pinAnchor[1]):Infinity)}))
   .filter(p=>p.d<49).sort((a,b)=>a.d-b.d).slice(0,8).map(p=>p.id));
  const batches=new Map(),instance=new T.Object3D(),tint=new T.Color();
  function add(p,name,shadows){
@@ -68,11 +68,11 @@ export function installVegetation(scene,loaded,hole,ground,{anchor,radius=Infini
   installedTrees.push({id,x,z});treeCount++;
  }
  const region=hole.theme==='pacific-coast'?11:typeof hole.scenery==='function'?landscapeProfile(hole.courseId).code:8;
- const land=hole.mappedAt?(x,z)=>hole.mappedAt(x,z):surface;
+ const land=hole.mappedAt?(x,z)=>hole.mappedAt(x,z):(lie??surface);
  const allowed=(x,z,r)=>[[x,z],[x-r,z-r],[x+r,z-r],[x-r,z+r],[x+r,z+r]].every(([u,v])=>rough.has(land(u,v)));
  const beds=denseUnderstoryBeds(hole.route??[hole.tee,hole.pin],hole.number*941+region*3389,region,allowed)
   .filter(p=>['gorse','heather','leaf'].includes(p.kind)&&within(p.x,p.z)<=Math.min(radius,92))
-  .map(p=>({...p,d:within(p.x,p.z)})).sort((a,b)=>a.d-b.d).slice(0,72);
+  .map(p=>({...p,d:within(p.x,p.z)})).sort((a,b)=>a.d-b.d).slice(0,maxShrubs);
  for(const {x,z,h,w,a,tone,kind,d} of beds){
   const y=ground(x,z);
   if(!Number.isFinite(y))continue;

@@ -45,6 +45,10 @@ try {
  assert.ok(['putt_left','close','holed'].includes(outcome.last.category));
  assert.equal(await page.locator('#commentCaption').textContent(),outcome.last.text);
  await page.screenshot({path:`${output}/Kommentator-Pebble-7.jpg`,quality:92});
+ await page.waitForFunction(()=>window.lab.commentary().last?.category==='cup_2',{},{timeout:8000});
+ const withContext=await state();
+ assert.ok(withContext.spoken>outcome.spoken);
+ assert.match(withContext.last.text,/2 metres/);
  await toggle.click();
  assert.equal((await state()).playing,false);
  assert.equal(await page.locator('#commentCaption').isHidden(),true);

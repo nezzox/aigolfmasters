@@ -274,7 +274,8 @@ export function surveyTreeCollision(h,groundHeight){
  return surveyTreeShapes(h,groundHeight,surveyTrees(h));
 }
 
-export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=makeWaterTable(h,groundHeight)}){
+export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=makeWaterTable(h,groundHeight),replaced}){
+ const omit={building:[],tree:[]};
  const built=[],teeMarks=[],foliage=[],water=[],flightTrees=[];
  const shape=h.scenery(),env=landscapeProfile(h.courseId),{rough,sand,wild,bed}=env;
  const [x0,x1,z0,z1]=h.bounds;
@@ -462,7 +463,10 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
  // Nearby scenery receives the bounded detail budget before silhouettes
  // beyond the fairway. Selection does not depend on camera or frame.
  builtPolys.sort((a,b)=>a.dist-b.dist||a.p.id-b.p.id);
- for(const {p,b,dist} of builtPolys)building(p,b,dist);
+ for(const {p,b,dist} of builtPolys){
+  const at=built.length;building(p,b,dist);
+  if(replaced?.buildingIds.has(p.id)&&built.length>at)omit.building.push([at,built.length]);
+ }
  // The Northern Lighthouse Board publishes the Turnberry light's
  // position and 29 m tower. The lantern and masonry are authored art.
  if(h.courseId==='turnberry-ailsa'){
@@ -546,6 +550,7 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
  for(const {x,z,id,H,tree,dist} of placements){
   const start=foliage.length;nativeTree(x,z,id,H,tree,dist);
   flightTrees.push(flightTreeEnvelope(foliage,start,x,z));
+  if(replaced?.treeIds.has(id))omit.tree.push([start,foliage.length]);
  }
  // Distinct near-ground ecosystems in mapped rough margins. Decorative
  // shrub beds never replace a tee, green, fairway, bunker, path lake or house.
@@ -623,5 +628,5 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
     const k=h.mappedAt(x,z);
     return inView(x,z)&&clear(x,z,pad)&&(habitatLie.has(k)||k===null&&env.code===1);
   }});
- return {built,teeMarks,water,foliage,flightTrees,flex:new Float32Array(foliage.length/7*4)};
+ return {built,teeMarks,water,foliage,flightTrees,omit,flex:new Float32Array(foliage.length/7*4)};
 }

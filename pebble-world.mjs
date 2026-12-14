@@ -159,8 +159,8 @@ export function pacificTreeCollision(h,groundHeight){
  return pacificTreeShapes(h,groundHeight,pacificTrees(h));
 }
 
-export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
- const built=[],teeMarks=[],foliage=[],water=[],flightTrees=[];
+export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT,replaced}){
+ const built=[],teeMarks=[],foliage=[],water=[],flightTrees=[],omit={building:[],tree:[]};
  const filtered=h.scenery();
  const [x0,x1,z0,z1]=h.bounds;
  const point=(p,y)=>[p[0],y,p[1]];
@@ -278,7 +278,10 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
    }
   }
  }
- for(const p of filtered.polygons)if(p.kind==='building')building(p);
+ for(const p of filtered.polygons)if(p.kind==='building'){
+  const at=built.length;building(p);
+  if(replaced?.buildingIds.has(p.id)&&built.length>at)omit.building.push([at,built.length]);
+ }
  const blocked=new Set(['green','sand','tee','building','water']);
  for(const {kind,chain,id} of filtered.lines)if(kind==='cartpath')terrainPath({
   chain,code:11,ground:groundHeight,quad,built,MAT,seed:id,
@@ -299,6 +302,7 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
  function plantTree(x,z,H,kind,seed){
   const start=foliage.length;tree(x,z,H,kind,seed);
   flightTrees.push(flightTreeEnvelope(foliage,start,x,z));
+  if(replaced?.treeIds.has(seed))omit.tree.push([start,foliage.length]);
  }
  for(const {id,x,z,type,H} of pacificTrees(h))plantTree(x,z,H,type,id);
  const corners=[[x0-48,z0-42],[x0-48,z1+56],[x1+48,z0-42],[x1+48,z1+56]].map(p=>toWorld(...p));
@@ -377,5 +381,5 @@ export function buildPacificWorld({tri,quad,box,bar,groundHeight=()=>0,h,MAT}){
  const nativeGround=new Set(['rough','scrub','wood','heath','grassland']);
  localCourseProps({out:foliage,tri,quad,MAT,code:11,number:h.number,route:h.route??[h.tee,h.pin],ground:groundHeight,
   allowed:(x,z,pad)=>(h.coastDistance(x,z)??120)>.7+pad&&nativeGround.has(h.mappedAt(x,z))&&!nearPlay(x,z,pad)});
- return {built,teeMarks,foliage,water,flightTrees,flex:new Float32Array(foliage.length/7*4)};
+ return {built,teeMarks,foliage,water,flightTrees,omit,flex:new Float32Array(foliage.length/7*4)};
 }

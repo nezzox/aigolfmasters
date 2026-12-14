@@ -1240,7 +1240,7 @@ export function robotShoe(leg,ground){
  return rings;
 }
 
-export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContact}){
+export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContact,blenderArmor}){
  const mirror=stanceMirror(state),p=displayPose(state,mirror);
  // The suit is fitted to the same rig. Wind only stirs the loose
  // creases, never the hands, footwear, head, or skeleton.
@@ -1251,6 +1251,10 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
  const [hs,as,ts,ls]=[0,1,2,3].map(i=>style(state.parts,i));
  let robotSurface=true;
  let suppressMesh=false;
+ // The artist-authored shell is visual only. Keep the original helmet, hand
+ // pose, sole, club and bag outputs (including contact/selection callbacks).
+ const nativeArmor=!mirror&&!state.studio&&typeof blenderArmor==='function';
+ if(nativeArmor)blenderArmor(p,[hs.hue,as.hue,ts.hue,ls.hue]);
  const armor=state.armorPreview===true;
  if(armor&&soleContact)p.legs.forEach(({toe,heel},i)=>{
    const sole=lerp(toe,heel,.54);
@@ -1582,11 +1586,13 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
  // The sleeves are sewn to the same torso mesh. Side apertures share
  // actual vertices with the tapered deltoids below, not overlapping caps.
  const socketLow=22,socketHigh=28,socketHalf=3,socketMid=(socketLow+socketHigh)/2;
- const {rim:hipRim,next:hipAbove,rings:bodyRings}=flowingSkin(body,porcelain,ts.shadow,{hint:pelvisSide,facets:32,subdivide:3,curved:true,
+ const core=nativeArmor?null:flowingSkin(body,porcelain,ts.shadow,{hint:pelvisSide,facets:32,subdivide:3,curved:true,
    opening:(i,j)=>i>socketLow&&i<=socketHigh&&Math.min(Math.abs((j+.5)%16),16-(j+.5)%16)<socketHalf,
    cloth:(station,radial)=>torsoCloth(station+3,radial)*(armor?.22:1),
    material:bodyPaint
  });
+ const {rim:hipRim,next:hipAbove,rings:bodyRings}=core??{};
+ if(core){
  // Clavicle bridge and chest fairing, with an inset isolation gasket
  // framing the denser ceramic. Anchor every layer to the same material
  // meridian. Picking the nearest radial each pose moved the plate a full
@@ -1607,10 +1613,20 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
    fittedPanel(bodyRings,napeColumn,[[16.5,.35],[18.3,2.4],[22,4.4],[26,4.9],[29,4.0],[30.4,1.9]],
      (r,e)=>[mix(porcelain,yoke,.08+.27*smooth(.65,.97,e)+.10*smooth(23,28,r)),'ceramic'],.007,0,true);
  }
+ }else{
+   // Inset flexible waist/neck connectors under the separate rigid Blender shells.
+   const waistLow=fromHip(.035),waistHigh=fromChest(-.145);
+   const count=7;
+   for(let j=0;j<count;j++){
+     const a=lerp(waistLow,waistHigh,j/count),b=lerp(waistLow,waistHigh,(j+1)/count);
+     stem(a,b,j%2?.091:.081,j%2?.081:.091,chassis,14,'rubber',false);
+   }
+   stem(fromChest(.08),neckSocket,.053,.022,chassis,14,'rubber');
+ }
  // Sew the single waist ring into both thigh openings. The two sides
  // share the actual crotch edge, so neither pose creates a floating
  // centre insert, exposed thigh cap, or a gap at the hip joint.
- const saddle=Array.from({length:9},(_,i)=>{
+ const saddle=core&&Array.from({length:9},(_,i)=>{
    const u=i/8,a=hipRim[24],b=hipRim[8];
    const depth=.101*Math.sin(Math.PI*u)**.86;
    const n=unit(add(mul(p.pelvisUp,-1),mul(p.hipFront,.88*(2*u-1))));
@@ -1658,7 +1674,7 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
      quadSmooth(pigment,'matte',a[j],a[k],b[k],b[j]);
    }
  }
- if(armor){
+ if(armor&&!nativeArmor){
    const chestFrame=[p.chest,p.torsoSide,p.torsoUp,p.torsoFront];
    const hipFrame=[p.hip,pelvisSide,p.pelvisUp,p.hipFront];
    bubble(chestFrame,[0,-.045,.014],[.207,.182,.123],backing,12,22,.86,'rubber');
@@ -1825,6 +1841,7 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
  const footGround=mirror?mirror.ground(groundHeight):groundHeight;
  for(let i=0;i<2;i++){
    const a=p.arms[i], sign=i===0?1:-1;
+   if(!nativeArmor){
    const centre=sign>0?0:16,ring=bodyRings[socketMid],upper=bodyRings[socketHigh][centre].p,lower=bodyRings[socketLow][centre].p;
    const front=unit(sub(ring[(centre+sign*socketHalf+32)%32].p,ring[(centre-sign*socketHalf+32)%32].p),p.torsoFront);
    const extent=mul(unit(cross(front,unit(sub(upper,lower))),p.torsoSide),sign);
@@ -1846,6 +1863,12 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
 
    if(!armor)fittedPanel(sleeve.rings,plateColumn,[[12.5,.34],[14.5,1.6],[16.4,2.3],[18.4,1.95],[20.7,.8]],(r,e)=>
      [mix(as.hue,armInset,Math.max(.25,.78*smooth(.62,.95,e),r>18.8?.76:0))],.0032,0,true);
+
+   }else{
+     // Preserve narrow joint coverage under the modeled hardware at extreme bends.
+     stem(a.shoulder,a.elbow,.033,.031,chassis,10,'rubber',false);
+     stem(a.elbow,a.wrist,.031,.023,chassis,10,'rubber',false);
+   }
 
    if(a.glove){
      const {palmFrame,free=0}=a.glove;
@@ -1912,6 +1935,7 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
      traced(thumb,.0075,trimArm);
    }
    const leg=p.legs[i],legRoot=add(leg.hip,add(mul(p.hipLine,-sign*.019),mul(p.pelvisUp,.034)));
+   if(!nativeArmor){
    suppressMesh=armor;
    const thigh=limbSkin(legRoot,leg.knee,leg.ankle,'leg',ls,p.hipLine);
    suppressMesh=false;
@@ -1930,6 +1954,11 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
    const shinInset=trimFor(ls.hue);
    if(!armor)fittedPanel(thigh.rings,p.hipFront,[[12.2,.30],[14.0,1.71],[16.0,2.28],[18.0,2.2],[20.8,1.09],[21.3,.52]],(r,e)=>
      [mix(ls.hue,shinInset,Math.max(.30,.87*smooth(.68,.94,e),r>19.65?.75:0))],.0023);
+
+   }else{
+     stem(leg.hip,leg.knee,.047,.040,chassis,10,'rubber',false);
+     stem(leg.knee,leg.ankle,.042,.032,chassis,10,'rubber',false);
+   }
 
    const rings=robotShoe(leg,footGround),sides=rings[0].length,soleTone=mix(chassis,legShell,.22);
    for(let j=1;j<rings.length;j++)for(let k=0;k<sides;k++){

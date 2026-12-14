@@ -16,10 +16,12 @@ export function lookAxes(eye,look,mapAligned=false){
 
 // Keep the planning camera down the map's fixed hole axis. Adjusting aim,
 // or panning the sketch, does not orbit the camera around the ball.
-export function planningCamera([x,z],ballY,ground,mobile=false){
+export function planningCamera([x,z],ballY,ground,mobile=false,portrait=false){
  const back=mobile?6.6:5.7,y=Math.max(ballY+2.15,ground(x,z-back)+1.55);
- const focus=mobile?12.4:10.4;
- return {eye:[x,y,z-back],look:[x,ballY+.35,z+focus]};
+ // A portrait handset gives the planner its own lower panel. Aim closer
+ // so the ball and golfer both sit safely inside the upper 3D panel.
+ const focus=portrait?8.6:mobile?12.4:10.4;
+ return {eye:[x,y,z-back],look:[x,ballY+(portrait?.28:.35),z+focus]};
 }
 
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
