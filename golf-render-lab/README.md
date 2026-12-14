@@ -61,3 +61,23 @@ rough with coarse blade contrast and sculpted near undergrowth,
 closely cut fairway, and fine even putting grass. The original
 long fescue, contours, ball behavior and mowing patterns remain intact.
 Regenerate: `blender -b -t 3 --python art/terrain/build_sward.py -- golf-render-lab/assets`.
+
+## Blender robot refinement
+
+The off-white golfer is built from curved ceramic shells with real gasket
+seams, hinge collars, inset panel hardware, short harness runs and crossed
+boot laces. Paint wear is baked into independent albedo, normal and
+roughness maps. The smoked visor and dark joint material stay separate.
+
+```sh
+blender -b -t 6 --python art/robot/build_links_robot.py -- .qa/robot-detail
+cp .qa/robot-detail/links-golfer.glb golf-render-lab/assets/
+node golf-render-lab/verify-robot-asset.mjs
+```
+
+The `.blend` retains all editable pieces. Only the exported browser mesh
+groups details with the same material **within each existing rigid
+pivot**. The Draco export uses the local codec already loaded for the
+terrain. To compare bind transforms with the prior GLB, pass its path to
+the asset verifier. The animation, hand/shaft fitting and runtime waist
+bridge still come from the existing preview, untouched by this art pass.

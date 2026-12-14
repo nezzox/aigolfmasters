@@ -4,8 +4,8 @@ import {height,surface} from '../course.mjs';
 
 const tones={
  Coastal_rough:{id:'rough',tile:.91,color:[.86,1.15,.75],contrast:.85,relief:1.04},
- Mowed_fairway:{id:'fairway',tile:.46,color:[.97,1.055,.95],contrast:.39,relief:.60},
- Putting_green:{id:'green',tile:.26,color:[1.0,1.035,.96],contrast:.19,relief:.36},
+ Mowed_fairway:{id:'fairway',tile:.73,color:[.95,1.10,.88],contrast:.74,relief:1.13},
+ Putting_green:{id:'green',tile:.36,color:[1.01,1.065,.97],contrast:.43,relief:.81},
 };
 
 export async function loadSward(){
@@ -31,6 +31,7 @@ export function shadeSward(material,maps,anisotropy){
   shader.uniforms.grassColor={value:new T.Vector3(...tone.color)};
   shader.uniforms.grassContrast={value:tone.contrast};
   shader.uniforms.grassRelief={value:tone.relief};
+  shader.uniforms.clippedTurf={value:tone.id==='rough'?0:tone.id==='green'?.67:1.0};
   shader.vertexShader='varying vec3 swardWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
    swardWorld=(modelMatrix*vec4(position,1.)).xyz;
@@ -38,7 +39,7 @@ export function shadeSward(material,maps,anisotropy){
   shader.fragmentShader=`
    varying vec3 swardWorld;
    uniform sampler2D swardMap;uniform float grassTile;
-   uniform vec3 grassColor;uniform float grassContrast;uniform float grassRelief;
+   uniform vec3 grassColor;uniform float grassContrast;uniform float grassRelief;uniform float clippedTurf;
   `+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
    vec2 q=swardWorld.xz/grassTile;
@@ -53,11 +54,22 @@ export function shadeSward(material,maps,anisotropy){
    float bladeDensity=(leaf-.53)*grassContrast*(.42+.58*closeDetail);
    float straw=clamp((dryness-.40)*grassContrast,0.,.26);
    vec3 tint=mix(grassColor,vec3(1.34,.99,.56),straw);
-   diffuseColor.rgb *= tint*(1.+bladeDensity+swardPatch*.085*grassContrast);
+   // The cut ends brighten and the tiny gaps between them stay dark.
+   // Their shared mowing direction is visible even once individual ends
+   // become too small to resolve. Leave the established rough untouched.
+   vec2 cutUV=vec2(dot(swardWorld.xz,vec2(.81,-.58)),dot(swardWorld.xz,vec2(.58,.81)));
+   vec4 mown=texture2D(swardMap,cutUV*vec2(1.44,.63)+vec2(.12,.59));
+   float raking=clamp(dot(normalize(cameraPosition-swardWorld),vec3(.58,0.,.81)),-1.,1.);
+   float fineRelief=(leaf-.50)*.31+(mown.b-.50)*.27;
+   float cutNap=(mown.b-.36)*(.52+.28*raking);
+   diffuseColor.rgb *= tint*(1.+bladeDensity+swardPatch*.085*grassContrast
+      + clippedTurf*(fineRelief + cutNap*.62));
   `).replace('#include <normal_fragment_maps>',`
    #include <normal_fragment_maps>
    vec2 swardSlope=mix(vec2(-layerB.g,layerB.r)+vec2(.5,-.5),layerA.rg-.5,mixLayer);
-   vec3 worldBlade=vec3(swardSlope.x,0.,swardSlope.y)*grassRelief*(1.9*closeDetail+.37);
+   vec2 mowingSlope=vec2(.81,-.58)*(mown.r-.5)+vec2(.58,.81)*(mown.g-.5);
+   vec2 grassSlope=swardSlope+(mowingSlope*clippedTurf*.93);
+   vec3 worldBlade=vec3(grassSlope.x,0.,grassSlope.y)*grassRelief*(1.9*closeDetail+.37);
    vec3 bladeView=mat3(viewMatrix)*worldBlade;
    normal=normalize(normal+bladeView-normal*dot(bladeView,normal));
   `);
@@ -103,4 +115,54 @@ export function layUndergrowth(scene,asset) {
   scene.add(mesh);
  }
  return count;
+}
+
+export function layClippedTurf(scene,asset) {
+ const prototypes=asset.glb.scene.children.filter(node=>node.name.startsWith('Sward_Prototype'));
+ let seed=942649;
+ const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ const counts={};
+ const plant=new T.Object3D(),hue=new T.Color();
+ for(const zone of [
+  {id:'fairway',step:.106,radius:14.,xScale:.65,yScale:.27,cutYaw:-.61,tone:[.125,.173,.045]},
+  {id:'green',step:.095,radius:9.5,xScale:.43,yScale:.062,cutYaw:-.61,tone:[.089,.123,.035]},
+ ]){
+  const grid=prototypes.map(()=>[]);
+  for(let z=86;z<115;z+=zone.step)for(let x=-16;x<10;x+=zone.step){
+   const X=x+rnd()*zone.step,Z=z+rnd()*zone.step;
+   const near=Math.min(Math.hypot(X+4,Z-98.32),Math.hypot(X+4.8,Z-95.75));
+   if(near>=zone.radius||surface(X,Z)!==zone.id)continue;
+   if(rnd()>(1.-T.MathUtils.smoothstep(near,zone.radius*.62,zone.radius))*.80)continue;
+   grid[Math.floor(rnd()*prototypes.length)].push({x:X,z:Z,shade:rnd(),twist:rnd()});
+  }
+  counts[zone.id]=0;
+  const mat=new T.MeshStandardMaterial({color:new T.Color(...zone.tone),roughness:.92,side:T.DoubleSide});
+  mat.emissive.setRGB(.032,.047,.011);mat.emissiveIntensity=.31;
+  // A tiny mown tip behaves as part of the continuous canopy: the upright
+  // geometric ribbon must not shade as an opaque dark wall at this scale.
+  mat.customProgramCacheKey=()=>zone.id;
+  mat.onBeforeCompile=shader=>{
+   const canopy=zone.id==='green'?'0.92':'0.68';
+   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+    #include <normal_fragment_maps>
+    normal=normalize(mix(normal,normalize(mat3(viewMatrix)*vec3(0.,1.,0.)),${canopy}));
+   `);
+  };
+  for(const [i,points] of grid.entries()){
+   if(!points.length)continue;
+   const geometry=prototypes[i].geometry;
+   const mesh=new T.InstancedMesh(geometry,mat,points.length);
+   mesh.name='Clipped sward '+zone.id;
+   mesh.receiveShadow=true;
+   for(const [j,p] of points.entries()){
+    plant.position.set(p.x,height(p.x,p.z)-(zone.id==='green'?.0006:.0026),p.z);
+    plant.rotation.y=zone.cutYaw+(p.twist-.5)*.8;
+    plant.scale.set(zone.xScale,zone.yScale*(.61+.56*p.shade),zone.xScale);
+    plant.updateMatrix();mesh.setMatrixAt(j,plant.matrix);
+    hue.setRGB(.67+p.shade*.32,.71+p.shade*.28,.69+p.shade*.31);mesh.setColorAt(j,hue);
+   }
+   scene.add(mesh);counts[zone.id]+=points.length;
+  }
+ }
+ return counts;
 }

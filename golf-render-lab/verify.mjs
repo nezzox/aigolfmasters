@@ -49,6 +49,7 @@ try {
  assert.equal(info.courseMode,'measured');
  assert.ok(info.tuftCount>1000&&info.shadowTufts>0&&info.terrainNodes>=4);
  assert.ok(info.undergrowthCount>1000&&info.undergrowthCount<9000);
+ assert.ok(info.clippedTurf.fairway>0&&info.clippedTurf.green>0&&info.clippedTurf.fairway+info.clippedTurf.green<17000);
  const rayFixtures=[
   {coord:from,material:'Putting_green'}, {coord:pin.slice(),material:'Putting_green'},
   {coord:model.end,material:'Putting_green'}, {coord:[9,96],material:'Raked_sand'},

@@ -2,17 +2,19 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import {height,surface} from '../course.mjs';
-import {shadeSward,layUndergrowth} from './sward.mjs';
+import {shadeSward,layUndergrowth,layClippedTurf} from './sward.mjs';
 
 const asset=new URL('./assets/pebble-7-dryland.glb',import.meta.url);
 const decoder=new URL('./vendor/three/addons/libs/draco/gltf/',import.meta.url);
 let seed=1534071;
 const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
 
-export async function loadDryland(){
+export const loadDryland=()=>loadCompressedGlb(asset);
+
+export async function loadCompressedGlb(model){
  const draco=new DRACOLoader().setDecoderPath(decoder.href).setWorkerLimit(2);
  try{
-  return await new GLTFLoader().setDRACOLoader(draco).loadAsync(asset.href);
+  return await new GLTFLoader().setDRACOLoader(draco).loadAsync(model.href);
  }finally{draco.dispose();}
 }
 
@@ -89,5 +91,5 @@ export function addDryland(scene,gltf,wind,maxAnisotropy,sward){
   const result=ray.intersectObject(ground,true)[0];
   return result?{height:result.point.y,material:result.object.material.name}:null;
  };
- return {undergrowthCount:layUndergrowth(scene,sward),tuftCount,shadowTufts,terrainNodes:ground.children.length||1,terrainCheck};
+ return {undergrowthCount:layUndergrowth(scene,sward),clippedTurf:layClippedTurf(scene,sward),tuftCount,shadowTufts,terrainNodes:ground.children.length||1,terrainCheck};
 }
