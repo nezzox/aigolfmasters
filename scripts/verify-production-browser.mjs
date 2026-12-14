@@ -235,6 +235,8 @@ try{
    await selectCourse(p,course);
    await begin(p);
    await p.waitForFunction(()=>document.querySelector('#scene').dataset.sceneryMode==='blender',{},{timeout});
+   await p.waitForFunction(()=>{const d=document.querySelector('#scene').dataset;return d.robotRenderer==='blender'&&d.blenderSward==='true';},{},{timeout});
+   assert.equal(await p.locator('#scene').evaluate(c=>c.getContext('webgl2').isContextLost()),false);
    const ids=(await p.locator('#scene').getAttribute('data-blender-trees'))?.split(',');
    assert.ok(ids?.includes(id),course+' #1 does not display its exact physics tree '+id);
    await renderShotImage(p,'native-'+course.toLowerCase().replaceAll(' ','-'));

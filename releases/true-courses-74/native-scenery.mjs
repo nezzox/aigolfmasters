@@ -6,9 +6,19 @@ import {loadBuildings,installBuildings} from '../../golf-render-lab/buildings.mj
 import {yardLayout} from '../../golf-render-lab/clubhouse-yard-layout.mjs';
 
 export const SCENERY_SURFACE=36,SCENERY_LEAF=37,SCENERY_GLASS=38,SCENERY_METAL=39;
-const top=new T.Vector3(0,1,0),identity=new T.Matrix4(),chunkSize=42;
+const top=new T.Vector3(0,1,0),chunkSize=42,swardKinds=['rough','fairway','green'],atlasSize=256;
 const known=src=>new URL('../../golf-render-lab/assets/'+src,import.meta.url);
 let shared;
+async function loadSwardFields(){
+ if(typeof createImageBitmap!=='function')return null;
+ const images=await Promise.all(swardKinds.map(async key=>{
+  const response=await fetch(known('sward-'+key+'.png'));
+  if(!response.ok)throw new Error('Missing Blender sward field '+key);
+  return createImageBitmap(await response.blob(),{resizeWidth:atlasSize,resizeHeight:atlasSize,
+    resizeQuality:'high',premultiplyAlpha:'none',colorSpaceConversion:'none'});
+ }));
+ return images;
+}
 export function loadNativeScenery(){
  return shared??=(async()=>{
   let timer;
@@ -16,12 +26,12 @@ export function loadNativeScenery(){
   const loader=import('../../golf-render-lab/dryland.mjs').then(m=>m.loadCompressedGlb);
   const settled=Promise.allSettled([loadBuildings(),vegetationModule.then(async m=>({meshes:await m.loadVegetation(),install:m.installVegetation})),
     loader.then(run=>run(known('clubhouse-yard.glb'))),
-    loader.then(run=>run(known('pebble-7-cliffs.glb')))]);
+    loader.then(run=>run(known('pebble-7-cliffs.glb'))),loadSwardFields()]);
   const result=await Promise.race([settled,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),7500);})]);
   clearTimeout(timer);
   if(!result)return null;
-  const [buildings,vegetation,yard,cliff]=result.map(v=>v.status==='fulfilled'?v.value:null);
-  return buildings||vegetation||yard||cliff?{buildings,vegetation,yard,cliff}:null;
+  const [buildings,vegetation,yard,cliff,sward]=result.map(v=>v.status==='fulfilled'?v.value:null);
+  return buildings||vegetation||yard||cliff||sward?{buildings,vegetation,yard,cliff,sward}:null;
  })();
 }
 const gamma=x=>x<=.0031308?12.92*x:1.055*Math.pow(Math.max(0,x),1/2.4)-.055;
@@ -39,11 +49,13 @@ export function sceneryTextureArray(gl,kit,unit=7){
  for(const model of [kit?.yard?.scene,kit?.cliff?.scene])model?.traverse(o=>{
   if(o.isMesh)for(const m of [].concat(o.material)){add(m.map);add(m.normalMap);}
  });
- const N=256,tex=gl.createTexture(),canvas=document.createElement('canvas');
+ const sward=kit?.sward?.length===swardKinds.length?kit.sward:[];
+ const swardLayers=sward.length?sward.map((_,i)=>layers.length+1+i):[0,0,0];
+ const N=atlasSize,tex=gl.createTexture(),canvas=document.createElement('canvas');
  canvas.width=canvas.height=N;
  const ctx=canvas.getContext('2d',{alpha:false});
  gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D_ARRAY,tex);
- gl.texStorage3D(gl.TEXTURE_2D_ARRAY,9,gl.RGBA8,N,N,Math.max(1,layers.length+1));
+ gl.texStorage3D(gl.TEXTURE_2D_ARRAY,9,gl.RGBA8,N,N,layers.length+sward.length+1);
  ctx.fillStyle='#fff';ctx.fillRect(0,0,N,N);
  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,0,N,N,1,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
  for(const [i,image] of layers.entries()){
@@ -51,13 +63,17 @@ export function sceneryTextureArray(gl,kit,unit=7){
   catch{ctx.fillStyle='#fff';ctx.fillRect(0,0,N,N);}
   gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i+1,N,N,1,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
  }
+ // The procedural Blender texture stores slope, leaf density and dry
+ // strands in RGBA, including an independent (not composited) alpha.
+ for(const [i,image] of sward.entries())
+  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,swardLayers[i],N,N,1,gl.RGBA,gl.UNSIGNED_BYTE,image);
  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.REPEAT);
  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.REPEAT);
  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
  gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
  gl.activeTexture(gl.TEXTURE0);
- return {texture:tex,layers:byTexture,count:layers.length};
+ return {texture:tex,layers:byTexture,count:layers.length,swardLayers};
 }
 function category(mat,id,meshIsPlant){
  if(meshIsPlant)return SCENERY_LEAF;

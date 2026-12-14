@@ -54,6 +54,11 @@ async function round(id,number,ball){
  return {golfer,introPlayed:true,bank:0,round:{courseId:id,number,ball,count:1,length:18,season:17,elapsed:0,
   results:c.holes.slice(0,number-1).map(h=>holeResult(h,h.par,0))}};
 }
+async function chooseCourse(page,name){
+ await page.locator('#menu-courses').click();
+ await page.getByRole('button',{name:new RegExp(name)}).click();
+ await page.waitForFunction(title=>document.querySelector('#course-title').textContent===title,name,{timeout:20000});
+}
 async function setAim(page){
  const map=page.locator('#map');
  await map.focus();
@@ -63,6 +68,7 @@ async function setAim(page){
 try{
  let p=await setup();
  let dataset=await data(p.page);
+ if(process.env.EXPECT_SWARD==='1')assert.equal(dataset.blenderSward,'true');
  assert.ok(dataset.blenderTrees.split(',').includes('links:1:5:6'));
  assert.ok(dataset.blenderBuildings.split(',').includes('-1000'));
  assert.ok(dataset.blenderYard.includes('Golf_Cart')&&dataset.blenderYard.includes('Estate_Car'));
@@ -84,7 +90,8 @@ try{
  console.log('Course chooser changes to Bethpage with Blender tree fixture 12677394');
  await close(p);
 
- p=await setup({query:'?survey=pebble-beach',file:'agm.survey.pebble.career',career:await round('pebble-beach',7,[-4,98.3180353274767])});
+ p=await setup({career:await round('pebble-beach',7,[-4,98.3180353274767])});
+ await chooseCourse(p.page,'Pebble Beach Golf Links');
  await enterPlay(p.page);dataset=await data(p.page);
  assert.equal(await p.page.locator('#hole-card').textContent(),'07');
  assert.equal(dataset.blenderCliff,'true');
