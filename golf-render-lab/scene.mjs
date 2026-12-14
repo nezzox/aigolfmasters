@@ -93,14 +93,14 @@ function robotRig(robot, opts, scene, head){
  scene.add(robot);
  // The Blender chest and pelvis are separate rigid parts. Bridge them with
  // a ribbed gaiter whose ends stay inside both shells as the torso bends.
- const waistProfile=[[.084,0],[.097,.06]];
+ const waistProfile=[[.079,0],[.087,.06]];
  for(let i=1;i<=5;i++){
   const t=i/6;
-  waistProfile.push([.092,t-.062],[.108,t-.030],[.110,t+.030],[.092,t+.062]);
+  waistProfile.push([.081,t-.062],[.097,t-.030],[.099,t+.030],[.081,t+.062]);
  }
- waistProfile.push([.098,.94],[.087,1]);
+ waistProfile.push([.091,.94],[.082,1]);
  const waistGeometry=new T.LatheGeometry(waistProfile.map(([r,y])=>new T.Vector2(r,y)),32);
- const waist=new T.Mesh(waistGeometry,mat({color:0x282522,roughness:.8,metalness:.10}));
+ const waist=new T.Mesh(waistGeometry,mat({color:0x342f2a,roughness:.83,metalness:.065}));
  waist.castShadow=true;waist.receiveShadow=true;waist.frustumCulled=false;scene.add(waist);
  const waistVertices=waistGeometry.attributes.position;
  const waistRest=waistVertices.array.slice();

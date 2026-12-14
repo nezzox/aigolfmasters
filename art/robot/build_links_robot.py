@@ -23,11 +23,11 @@ def mat(name, color, roughness, metallic=0, coat=0):
 
 paint, pc = mat("Ivory powder coat", (.71, .66, .55), .56, .055, .065)
 warm, _ = mat("Trim ceramic", (.49, .448, .353), .57, .09, .06)
-gasket, _ = mat("Graphite joint elastomer", (.021, .023, .022), .78)
-rib, _ = mat("Reinforced rib rubber", (.039, .041, .038), .68)
+gasket, _ = mat("Graphite joint elastomer", (.036, .037, .033), .79)
+rib, _ = mat("Reinforced rib rubber", (.051, .053, .049), .74)
 metal, _ = mat("Brushed titanium", (.265, .255, .223), .44, .75)
 dark_metal, _ = mat("Anodized hardware", (.066, .068, .064), .40, .78)
-visor, vc = mat("Smoked visor", (.008, .012, .012), .20, .31, .29)
+visor, vc = mat("Smoked visor", (.010, .013, .014), .24, .24, .25)
 sole, _ = mat("Sole tread", (.055, .048, .038), .85)
 joint_tan, _ = mat("Satin ceramic joint cap", (.66, .597, .486), .52, .12, .07)
 seam, _ = mat("Ceramic recessed seal", (.12, .103, .071), .82)
@@ -61,7 +61,7 @@ for i in range(74):
     sx,sy=rng.uniform(.45,2.1,2)
     chip=np.maximum(chip,np.exp(-((X-cx)/sx)**2-((Y-cy)/sy)**2)*rng.uniform(.24,.87))
 scuff=np.exp(-nearest_edge*64)*(.056+.021*np.sin(u*math.tau*38+v*math.tau*31))
-base=np.asarray((.861,.820,.733))
+base=np.asarray((.842,.793,.712))
 alp=base[None,None,:]+(.013*broad+grain*.0033-scratch_field*.145-chip*.23-scuff)[:,:,None]
 alp[:,:,0]+=chip*.020;alp[:,:,2]-=chip*.013
 rough=np.clip(.54+.055*broad+.027*grain+scratch_field*.21+chip*.19,.39,.83)
@@ -222,15 +222,22 @@ def armor_segment(name,a,b,width,depth,group):
     a,b=Vector(a),Vector(b)
     d=(b-a).length
     barrel(name+" inner link",a,b,width*.44,dark_metal,group,.003)
-    profile=[(d*t,width*w,depth*v,0,-.013*q) for t,w,v,q in
-             [(.075,.48,.47,0),(.125,.71,.71,.37),(.185,.91,.89,.73),(.335,1.00,.98,1),
-              (.625,.92,.95,1),(.795,.78,.74,.60),(.875,.56,.52,0),(.905,.48,.45,0)]]
-    shell(name+" armor plate",profile,paint,group,.72,36,(a,b))
+    # Slightly firmer cross-sections bring the ends inside the adjoining
+    # bearing housings without changing any hinge centre or swept contact.
+    cut = {
+      "Thigh":[(.046,.45,.44,.28),(.11,.73,.68,.67),(.19,.91,.95,1),(.34,1,.97,.99),(.58,.93,.91,.78),(.76,.80,.74,.45),(.91,.55,.57,.07),(.935,.44,.47,.03)],
+      "Shin":[(.044,.54,.56,.15),(.105,.715,.79,.69),(.19,.90,1,.96),(.42,.93,.985,1),(.63,.78,.86,.63),(.82,.62,.65,.30),(.936,.49,.52,0)],
+      "Upper arm":[(.047,.45,.46,.24),(.12,.79,.77,.45),(.25,.91,.93,.66),(.43,.91,.94,.71),(.68,.75,.80,.46),(.84,.59,.63,.24),(.931,.43,.50,.11)],
+      "Forearm":[(.062,.50,.52,.24),(.137,.76,.72,.54),(.29,.98,.98,.87),(.415,1,1,1),(.61,.90,.91,.79),(.77,.74,.76,.56),(.91,.49,.48,.13),(.932,.43,.42,0)],
+    }[name]
+    power=.61 if name in ("Thigh","Shin") else .73
+    profile=[(d*t,width*w,depth*v,0,-.014*q) for t,w,v,q in cut]
+    shell(name+" armor plate",profile,paint,group,power,40,(a,b))
     # Ceramic coat and fore/aft shell split follow the same curved parametric
     # surface. Tiny seal width and recessed screws keep them from reading as
     # raised decals at putting distance.
     q=(b-a).to_track_quat("Z","Y")
-    def P(z,theta,extra=.0015):return a+q@ring_sample(profile,d*z,theta,.72,extra)
+    def P(z,theta,extra=.0015):return a+q@ring_sample(profile,d*z,theta,power,extra)
     for sign in (-1,1):
         phase=-math.pi*.16 if sign>0 else math.pi*1.16
         points=[P(.155+.656*f,phase+.20*math.sin(math.pi*f),.0014)
@@ -267,21 +274,56 @@ anchor("pelvis",(0,0,.94))
 anchor("torso",(0,0,1.27))
 anchor("head",(0,-.012,1.60))
 anchor("neck",(0,0,1.49))
-shell("Pelvic chassis",[(.89,.103,.071,0,.010),(.925,.172,.095,0,0),(.988,.152,.113,0,-.005),
-                      (1.025,.127,.080,0,.01)],gasket,"pelvis",.73)
-shell("Ceramic hip belt",[(.908,.140,.089,0,.012),(.938,.179,.104,0,.012),(.98,.183,.116,0,.007),
-                        (1.008,.146,.094,0,.008)],paint,"pelvis",.69)
-for i in range(7):
-    z=.999+i*.018
-    w=.103+.014*math.sin(i*.58)
-    shell("Abdominal flex band %02d"%i,
-          [(z-.006,w*.96,.074,0,.012),(z,w,.079,0,.012),(z+.006,w*.96,.075,0,.012)],rib,"torso",.72,24)
-shell("Charcoal torso underplate",[(1.108,.116,.080,0,.012),(1.159,.148,.106,0,.010),
-    (1.268,.192,.117,0,.01),(1.394,.203,.119,0,.016),(1.458,.165,.093,0,.012),(1.485,.080,.072,0,.007)],gasket,"torso",.63)
-chest_profile=[(1.143,.100,.094,0,-.025),(1.181,.153,.104,0,-.022),
-    (1.238,.174,.128,0,-.015),(1.297,.194,.134,0,-.011),(1.365,.213,.129,0,-.007),
-    (1.431,.176,.108,0,.011),(1.464,.093,.076,0,.01)]
-shell("Main ceramic carapace",chest_profile,paint,"torso",.68,44)
+shell("Pelvic chassis",[(.876,.088,.062,0,.004),(.908,.133,.079,0,0),(.969,.146,.090,0,.002),
+                      (1.024,.107,.068,0,.005)],gasket,"pelvis",.73)
+hip_profile=[(.887,.100,.071,0,.002),(.918,.155,.095,0,.008),
+             (.952,.170,.111,0,.008),(.986,.167,.112,0,.009),
+             (1.014,.146,.094,0,.007),(1.046,.110,.080,0,.003),(1.057,.095,.073,0,.002)]
+shell("Ceramic hip belt",hip_profile,paint,"pelvis",.70,44)
+tube("Hip service panel separation",[ring_sample(hip_profile,.991+.013*math.cos(2*a),a,.70,.0011)
+     for a in [-3.02+i*.1745 for i in range(36)]],.0009,seam,"pelvis",7)
+
+# The animated waist bridge owns the bellows. Keep only the flange on the
+# thorax; duplicating fixed ribs in front of it produces a lumpy join.
+shell("Enclosed abdominal drive flange",[(1.087,.077,.064,0,.004),(1.111,.087,.073,0,.005),
+    (1.142,.092,.079,0,.001),(1.177,.104,.085,0,0)],gasket,"torso",.72,32)
+shell("Charcoal torso underplate",[(1.108,.094,.069,0,.007),(1.159,.131,.079,0,.003),
+    (1.268,.168,.093,0,0),(1.394,.180,.090,0,.003),(1.444,.140,.071,0,.004),(1.468,.066,.059,0,.003)],gasket,"torso",.67)
+chest_profile=[(1.089,.079,.065,0,.002),(1.114,.094,.079,0,.006),(1.157,.123,.093,0,.008),
+    (1.211,.148,.109,0,.008),(1.270,.178,.124,0,.002),(1.318,.193,.131,0,-.004),
+    (1.361,.201,.128,0,-.005),(1.401,.190,.114,0,.001),
+    (1.440,.147,.089,0,.005),(1.465,.074,.065,0,.005)]
+shell("Main ceramic carapace",chest_profile,paint,"torso",.68,52)
+
+def flank_panel(name, sign, lower, upper, left, right, relief):
+    faces=[];verts=[]
+    nu,nv=19,13
+    for j in range(nv):
+      v=j/(nv-1)
+      for i in range(nu):
+        u=i/(nu-1)
+        theta=left+(right-left)*u
+        if sign<0:theta=math.pi-theta
+        z=lower+(upper-lower)*v + .026*math.cos((u-.14)*math.pi)*(1-.7*v)
+        raised=.001+relief*(math.sin(math.pi*u)*math.sin(math.pi*v))**.45
+        verts.append(ring_sample(chest_profile,z,theta,.68,raised))
+    for j in range(nv-1):
+      for i in range(nu-1):
+        a=j*nu+i;f=(a,a+1,a+nu+1,a+nu)
+        faces.append(f if sign>0 else tuple(reversed(f)))
+    mesh=bpy.data.meshes.new(name);mesh.from_pydata(verts,[],faces);mesh.update()
+    uv=mesh.uv_layers.new(name="Finish UV")
+    for f in mesh.polygons:
+      for li,vi in zip(f.loop_indices,f.vertices):uv.data[li].uv=(vi%nu/(nu-1),vi//nu/(nv-1))
+    o=bpy.data.objects.new(name,mesh);bpy.context.scene.collection.objects.link(o)
+    finish(o,name,paint,"torso")
+    sol=o.modifiers.new("Molded overhang","SOLIDIFY");sol.thickness=.0033
+    return bevelled(o,.0014)
+
+for direction in (-1,1):
+    flank_panel("Curved dorsal scapula armor",direction,1.314,1.442,.10,1.55,.015)
+    flank_panel("Telescoped lumbar flank armor",direction,1.144,1.302,.18,1.53,.009)
+
 for sign in (-1,1):
     phase=-.43 if sign>0 else math.pi+.43
     path=[ring_sample(chest_profile,1.211+i*.0118,phase+.26*sign*math.sin(i/17*math.pi),.68,.0017)
@@ -290,39 +332,49 @@ for sign in (-1,1):
     for z,a in [(1.224,phase), (1.309,phase+.23*sign),(1.413,phase+.08*sign)]:
         p=ring_sample(chest_profile,z,a,.68,.0014)
         fastener("Torso flush captive screw",p,(math.cos(a),math.sin(a),0),"torso",.0039)
-    p0=(sign*.141,.098,1.291);p1=(sign*.135,.103,1.402)
-    barrel("Rear inset brace",p0,p1,.013,dark_metal,"torso",.002)
-    tube("Carbon cable into dorsal brace",[(sign*.138,.107,1.291),(sign*.121,.120,1.272),
-          (sign*.098,.099,1.232),(sign*.085,.084,1.204)],.0042,cable,"torso",8)
+    tube("Recessed spine harness",[(sign*.036,.125,1.332),(sign*.041,.131,1.296),
+          (sign*.047,.121,1.259),(sign*.048,.103,1.217),(sign*.044,.092,1.181)],.0038,cable,"torso",8)
 tube("Upper shell relief band",[ring_sample(chest_profile,1.413+.018*math.cos(a*2),a,.68,.00185)
        for a in [-2.98+i*.173 for i in range(36)]],.00145,seam,"torso",7)
 for i in range(4):
     z=1.469+i*.016
     barrel("Neck accordion seal",(0,0,z),(0,0,z+.011),.060-i*.001,gasket,"neck",.0025)
-orb("Helmet shell",(0,-.033,1.633),(.118,.118,.139),paint,"head",52,36)
-# A shallow head shell seam joins the cheek hatch to the rear board. The
-# smoked visor remains one uninterrupted black panel with no status lighting.
-def helmet_curve(theta,latitude,extra=.0013):
-    return ((.118+extra)*math.sin(theta)*math.cos(latitude),
-      -.033-(.118+extra)*math.cos(theta)*math.cos(latitude),
-      1.633+(.139+extra)*math.sin(latitude))
+# More human skull proportions: taper the chin and temples, rather than a
+# sphere sitting above the collar. The visor samples this exact profile.
+center=Vector((0,-.031,1.632))
+def helmet_curve(theta,latitude,extra=.0011):
+    c=math.cos(latitude);z=math.sin(latitude)
+    jaw=.90+.11*(z+1)*.5
+    rx=.111*jaw;ry=.113+.005*max(0.,-z)
+    return (center.x+(rx+extra)*math.sin(theta)*c,
+      center.y-(ry+extra)*math.cos(theta)*c-.011*max(0,-z),
+      center.z+(.140+extra)*z)
+helmet=orb("Sculpted helmet crown",center,(1,1,1),paint,"head",58,42)
+for v in helmet.data.vertices:
+    base=v.co.normalized()
+    theta=math.atan2(base.x,-base.y)
+    lat=math.asin(max(-1,min(1,base.z)))
+    v.co=Vector(helmet_curve(theta,lat,0))-center
 tube("Helmet rear service seam",[helmet_curve(1.337+i*.09023,.481+.072*math.sin(i/40*math.pi)**2)
-      for i in range(41)],.00102,seam,"head",7)
+      for i in range(41)],.00078,seam,"head",7)
 for side in (-1,1):
     tube("Helmet temple hinge seam",[helmet_curve(side*(1.337+.026*math.sin(i/15*math.pi)),-.257+i*.0458)
           for i in range(17)],.00122,seam,"head",7)
 
 # A curved visor is a continuous panel rather than a second full sphere.
 def visor_strip():
-    rows=19;steps=38
+    rows=23;steps=44
     verts=[]
     for j in range(rows):
         for i in range(steps):
-            t=(2*i/(steps-1)-1); v=j/(rows-1)
-            a=t*1.21; bevel=max(0,abs(t)-.77)*.28
-            z=1.586+.102*v+(1-v)*bevel+v*(-bevel*.18)
-            r=math.sqrt(max(.035,1-((z-1.633)/.139)**2))
-            verts.append((.121*r*math.sin(a),-.033-.124*r*math.cos(a)-.003,z))
+            t=2*i/(steps-1)-1
+            q=j/(rows-1)
+            dome=max(0.,1-t*t)
+            low=-.70+.34*abs(t)**3
+            hi=.39+.115*abs(t)**2
+            theta=t*(1.23-.13*(1-q)**3)
+            lat=low+(hi-low)*q
+            verts.append(helmet_curve(theta,lat,.0033+.002*dome))
     faces=[(j*steps+i,j*steps+i+1,(j+1)*steps+i+1,(j+1)*steps+i)
            for j in range(rows-1) for i in range(steps-1)]
     me=bpy.data.meshes.new("Continuous curved visor")
@@ -335,14 +387,14 @@ def visor_strip():
 
 visor_strip()
 for sign,side in [(-1,"L"),(1,"R")]:
-    p=Vector((sign*.109,-.007,1.625));unit=Vector((sign,0,0))
-    barrel("Helmet mount "+side,p,p+unit*.014,.041,gasket,"head",.003)
-    barrel("Helmet brushed latch ring "+side,p+unit*.010,p+unit*.019,.0355,metal,"head",.0013,36)
-    barrel("Ceramic ear plate "+side,p+unit*.018,p+unit*.027,.0310,joint_tan,"head",.003,40)
-    barrel("Ear hub "+side,p+unit*.025,p+unit*.029,.013,metal,"head",.001)
+    p=Vector((sign*.100,-.008,1.627));unit=Vector((sign,0,0))
+    barrel("Helmet mount "+side,p,p+unit*.013,.035,gasket,"head",.003)
+    barrel("Helmet brushed latch ring "+side,p+unit*.010,p+unit*.017,.0313,metal,"head",.0013,36)
+    barrel("Ceramic ear plate "+side,p+unit*.018,p+unit*.023,.0275,joint_tan,"head",.003,40)
+    barrel("Ear hub "+side,p+unit*.022,p+unit*.025,.011,metal,"head",.001)
     for k in range(4):
         a=k*math.tau/4+.785
-        fastener("Helmet service screw",p+unit*.0256+Vector((0,.023*math.cos(a),.023*math.sin(a))),unit,"head",.004)
+        fastener("Helmet service screw",p+unit*.0236+Vector((0,.0185*math.cos(a),.0185*math.sin(a))),unit,"head",.004)
 
 def joint(name,p,side,group,rad):
     u=Vector((side,0,0));p=Vector(p)
@@ -364,12 +416,12 @@ for sign,side in [(-1,"L"),(1,"R")]:
                          ("upper_arm",shoulder),("forearm",elbow),("hand",wrist)]:
         anchor(f"{part}.{side}",origin)
     g=lambda part: f"{part}.{side}"
-    joint("Hip",hip,sign,g("thigh"),.082)
+    joint("Hip",hip,sign,g("thigh"),.070)
     fastener("Pelvic earth lug", (hip[0]+sign*.023,hip[1]-.067,hip[2]+.025),(sign*.78,-.60,.07),"pelvis",.0045)
     tube("Pelvic clip gasket",[(sign*x,y,z) for x,y,z in
        [( .073,-.064,.916),(.134,-.064,.930),(.171,-.025,.949),(.176,.029,.957),(.155,.081,.955)]],.00131,seam,"pelvis",7)
     armor_segment("Thigh",hip,knee,.092,.084,g("thigh"))
-    joint("Knee",knee,sign,g("shin"),.070)
+    joint("Knee",knee,sign,g("shin"),.058)
     armor_segment("Shin",knee,ankle,.075,.078,g("shin"))
     orb("Recessed knee shield",(knee[0],knee[1]-.055,knee[2]-.006),(.046,.025,.049),joint_tan,g("shin"),32,20)
     tube("Knee brake hose",[(knee[0]-sign*.046,knee[1]+.040,knee[2]-.008),
@@ -407,23 +459,28 @@ for sign,side in [(-1,"L"),(1,"R")]:
         for direction in (-1,1):
             x=ax+direction*(.049 if j>1 else .043)
             barrel("Molded outsole grip", (x,y,.019),(x,y,.030),.011,sole,g("boot"),.001,12)
-    joint("Shoulder",shoulder,sign,g("upper_arm"),.080)
+    joint("Shoulder",shoulder,sign,g("upper_arm"),.062)
     shoulder_pos=Vector(shoulder);side_dir=Vector((sign,0,0))
-    barrel("Shoulder scalloped gasket carrier",shoulder_pos+side_dir*.002,shoulder_pos+side_dir*.052,.088,
+    barrel("Shoulder scalloped gasket carrier",shoulder_pos+side_dir*.002,shoulder_pos+side_dir*.043,.073,
            gasket,g("upper_arm"),.008,36)
-    barrel("Shoulder circular support",shoulder_pos+side_dir*.049,shoulder_pos+side_dir*.070,.080,
+    barrel("Shoulder circular support",shoulder_pos+side_dir*.041,shoulder_pos+side_dir*.061,.065,
            dark_metal,g("upper_arm"),.004,36)
-    orb("Shoulder capped ceramic cup",shoulder_pos+side_dir*.068,(.051,.077,.081),paint,g("upper_arm"),44,30)
+    orb("Shoulder capped ceramic cup",shoulder_pos+side_dir*.060+Vector((0,-.007,.014)),(.035,.071,.083),paint,g("upper_arm"),44,30)
     for j in range(3):
-        q=(j/3+.12)*math.tau;p=shoulder_pos+side_dir*.105+Vector((0,.042*math.cos(q),.045*math.sin(q)))
+        q=(j/3+.12)*math.tau;p=shoulder_pos+side_dir*.092+Vector((0,.042*math.cos(q),.045*math.sin(q)))
         fastener("Shoulder panel hardware",p,side_dir,g("upper_arm"),.0038)
-    tube("Shoulder radial closure",[(shoulder_pos.x+sign*(.103-.027*(i/17)),shoulder_pos.y+.057*math.cos(1.3+i*.126),
+    tube("Shoulder radial closure",[(shoulder_pos.x+sign*(.087-.023*(i/17)),shoulder_pos.y+.057*math.cos(1.3+i*.126),
          shoulder_pos.z+.064*math.sin(1.3+i*.126)) for i in range(18)],.00122,seam,g("upper_arm"),6)
     armor_segment("Upper arm",shoulder,elbow,.067,.067,g("upper_arm"))
     joint("Elbow",elbow,sign,g("forearm"),.049)
     armor_segment("Forearm",elbow,wrist,.069,.056,g("forearm"))
     orb("Glove palm",(wrist[0],wrist[1]-.003,wrist[2]-.041),(.032,.026,.057),gasket,g("hand"))
-    orb("Glove backplate",(wrist[0]+sign*.018,wrist[1]-.009,wrist[2]-.041),(.020,.025,.048),paint,g("hand"),32,20)
+    shell("Glove tapered dorsal armor", [
+      (wrist[2]-.077,.017,.012,wrist[0]+sign*.017,wrist[1]-.004),
+      (wrist[2]-.063,.024,.020,wrist[0]+sign*.018,wrist[1]-.006),
+      (wrist[2]-.031,.025,.020,wrist[0]+sign*.016,wrist[1]-.007),
+      (wrist[2]-.008,.018,.016,wrist[0]+sign*.015,wrist[1]-.002),
+    ],paint,g("hand"),.59,32)
     # Detail stays on the back of the hand; finger contact surfaces are
     # untouched so existing fit on the shaft is retained.
     for j in range(3):
