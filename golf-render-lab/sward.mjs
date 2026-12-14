@@ -76,16 +76,17 @@ export function shadeSward(material,maps,anisotropy){
  };
 }
 
-export function layUndergrowth(scene,asset) {
+export function layUndergrowth(scene,asset,anchor=null) {
+ const [ox,oz]=anchor??[-3,99];
  const sources=asset.glb.scene.children.filter(node=>node.name.startsWith('Sward_Prototype'));
  if(sources.length!==3)throw new Error('Blender undergrowth prototypes missing');
  const rows=sources.map(()=>[]);
  let seed=127677;
  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  let count=0;
- for(let z=86;z<119;z+=.156)for(let x=-18;x<13;x+=.156){
+ for(let z=oz-13;z<oz+20;z+=.156)for(let x=ox-15;x<ox+16;x+=.156){
   const px=x+rnd()*.15,pz=z+rnd()*.15;
-  const r=Math.hypot((px+3)*.95,(pz-99)*.88),lie=surface(px,pz);
+  const r=Math.hypot((px-ox)*.95,(pz-oz)*.88),lie=surface(px,pz);
   if(r>14.4||!['rough','heavy'].includes(lie))continue;
   const swardPatch=.72+.18*Math.sin(px*1.41+pz*1.23)*Math.sin(px*1.69-pz*.56);
   if(rnd()>swardPatch*(1-T.MathUtils.smoothstep(r,10,14.4))+.09)continue;
@@ -117,7 +118,8 @@ export function layUndergrowth(scene,asset) {
  return count;
 }
 
-export function layClippedTurf(scene,asset) {
+export function layClippedTurf(scene,asset,anchor=null) {
+ const [ox,oz]=anchor??[-4,98.32];
  const prototypes=asset.glb.scene.children.filter(node=>node.name.startsWith('Sward_Prototype'));
  let seed=942649;
  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
@@ -128,9 +130,9 @@ export function layClippedTurf(scene,asset) {
   {id:'green',step:.095,radius:9.5,xScale:.43,yScale:.062,cutYaw:-.61,tone:[.089,.123,.035]},
  ]){
   const grid=prototypes.map(()=>[]);
-  for(let z=86;z<115;z+=zone.step)for(let x=-16;x<10;x+=zone.step){
+  for(let z=anchor?oz-14:86;z<(anchor?oz+15:115);z+=zone.step)for(let x=anchor?ox-14:-16;x<(anchor?ox+14:10);x+=zone.step){
    const X=x+rnd()*zone.step,Z=z+rnd()*zone.step;
-   const near=Math.min(Math.hypot(X+4,Z-98.32),Math.hypot(X+4.8,Z-95.75));
+   const near=Math.min(Math.hypot(X-ox,Z-oz),Math.hypot(X-ox+.8,Z-oz+2.57));
    if(near>=zone.radius||surface(X,Z)!==zone.id)continue;
    if(rnd()>(1.-T.MathUtils.smoothstep(near,zone.radius*.62,zone.radius))*.80)continue;
    grid[Math.floor(rnd()*prototypes.length)].push({x:X,z:Z,shade:rnd(),twist:rnd()});

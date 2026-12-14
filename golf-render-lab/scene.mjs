@@ -1,12 +1,18 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadCourse, selectHole, height, surface, pin, currentCourse, currentHole } from '../course.mjs';
+import { loadCourse, selectHole, height, surface, pin, currentCourse, currentHole, COURSE_CATALOG, burnZ } from '../course.mjs';
 import { clubs, simulate, MOTION_FPS, MOTION_BALL_RADIUS, PHYSICAL_BALL_RADIUS, shotTimelineIndex } from '../golf.mjs';
 import { robotPose, fitSwingClub, SWING_IMPACT } from '../robot3d.mjs';
 import { linksSky } from '../links-sky.mjs';
 import { pacificTerrain } from '../pebble-world.mjs';
+import { landscapeProfile } from '../course-landscape.mjs';
+import { flightPatches, previewSelection, puttingPoint } from './catalog.mjs';
+import { installBunkerBanks } from './bunker-bank.mjs';
+import { installLandforms, makeLandformBed } from './landforms.mjs';
+import { installBuildings,loadBuildings } from './buildings.mjs';
+import { installVegetation,loadVegetation } from './vegetation.mjs';
 import { loadDryland, addDryland, loadCompressedGlb } from './dryland.mjs';
-import { loadSward } from './sward.mjs';
+import { layClippedTurf, layUndergrowth, loadSward } from './sward.mjs';
 import { linksTurf } from '../links-turf.mjs';
 import { coastalSky, installCoastalProps, maskOffshore, makeShoreMap, oceanSpectrum } from './coastal-assets.mjs';
 
@@ -20,22 +26,30 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const color=value=>new T.Color(value);
 const wind={value:0};
 
-function groundGrid(scene, turf, sand, patch={x0:-78,z0:53,nx:321,nz:280,dx:.39,dz:.39}, far=false, shore=null){
- const {x0,z0,nx,nz,dx,dz}=patch;
- const hole=currentCourse.holes[6];
- const ground=(x,z)=>far?pacificTerrain(hole,x,z):height(x,z);
+function groundGrid(scene,turf,sand,patch,far=false,shore=null,art=null){
+ const {x0,z0,nx,nz,dx,dz,xs,zs}=patch;
+ const hole=currentCourse.holes[currentHole.number-1];
+ const ground=art?.ground??((x,z)=>far?pacificTerrain(hole,x,z):height(x,z));
  const pos=[],uv=[],albedo=[],lies=[],ids=[];
  const base=Object.fromEntries(Object.entries({green:0x738a44,fairway:0x707d3f,rough:0x646539,heavy:0x625731,sand:0xc9ac83,water:0x5e5e58,out:0x67684a,gravel:0x776451}).map(([k,val])=>[k,color(val)]));
+ if(art){
+  const env=landscapeProfile(currentCourse.id);
+  for(const [lie,chroma] of [['sand',env.sand],['fairway',env.grass],['rough',env.rough],['heavy',env.heavy]])
+   base[lie].setRGB(...chroma.map((v,i)=>v*(lie==='sand' ? [.57,.54,.48][i] : [.42,.59,.30][i])));
+  base.green.copy(base.fairway).multiplyScalar(1.14);
+  base.tee=base.fairway;
+  base.out.copy(base.rough).multiplyScalar(.84);
+ }
  const mix=new T.Color(),weights=[[0,0,.42],[.22,0,.145],[-.22,0,.145],[0,.22,.145],[0,-.22,.145]];
  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
-  const x=x0+i*dx,z=z0+j*dz,y=ground(x,z);
+  const x=xs?.[i]??x0+i*dx,z=zs?.[j]??z0+j*dz,y=ground(x,z);
   pos.push(x,y,z);uv.push(x*.75,z*.75);mix.setRGB(0,0,0);
   let bunker=0,rough=0,green=0,rock=0;
   for(const [ox,oz,w] of weights){
    const original=surface(x+ox,z+oz);
    const lie=far&&original==='out'?(y>currentHole.seaLevel+1.5?'rough':'water'):original;
    const c=base[lie]??base.rough;mix.r+=c.r*w;mix.g+=c.g*w;mix.b+=c.b*w;
-   bunker+=(lie==='sand'?w:0);rough+=((lie==='rough'||lie==='heavy')?w:0);
+   bunker+=(lie==='sand'?w:0);rough+=((lie==='rough'||lie==='heavy'||(art&&lie==='out'))?w:0);
    green+=(lie==='green'?w:0);rock+=((lie==='water'||lie==='out')?w:0);
   }
   const slope=Math.hypot(ground(x+.4,z)-ground(x-.4,z),ground(x,z+.4)-ground(x,z-.4))/.8;
@@ -53,7 +67,11 @@ function groundGrid(scene, turf, sand, patch={x0:-78,z0:53,nx:321,nz:280,dx:.39,
  material.onBeforeCompile=shader=>{
   shader.vertexShader='attribute vec4 lie; varying vec4 vLie; varying vec2 worldGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLie = lie;worldGround=position.xz;');
   shader.uniforms.sandTile={value:sand};
+  if(art) Object.assign(shader.uniforms,{
+   fairwayTex:{value:art.sward.maps.fairway},greenTex:{value:art.sward.maps.green},roughTex:{value:art.sward.maps.rough},
+  });
   shader.fragmentShader=`uniform sampler2D sandTile; varying vec4 vLie; varying vec2 worldGround;
+   ${art?'uniform sampler2D fairwayTex,greenTex,roughTex;':''}
    float hashG(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    float gradG(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hashG(i),hashG(i+vec2(1,0)),f.x),mix(hashG(i+vec2(0,1)),hashG(i+1.),f.x),f.y);}`+"\n"+shader.fragmentShader
     .replace('#include <map_fragment>',`
@@ -63,6 +81,13 @@ function groundGrid(scene, turf, sand, patch={x0:-78,z0:53,nx:321,nz:280,dx:.39,
      float turfPatch=gradG(worldGround*.39)*.24 + gradG(worldGround*2.7)*.15;
      float mowing=1.+.082*tanh(1.9*sin((worldGround.x*.80-worldGround.y*.38)*2.10))*(.10+.90*vLie.z);
      float grassShade=(.78+grain*.62+turfPatch)*mowing;
+     ${art?`vec4 field=texture2D(fairwayTex,worldGround*1.14);
+       vec4 putt=texture2D(greenTex,worldGround*2.35);
+       vec4 wild=texture2D(roughTex,worldGround*.70);
+       vec4 sw=mix(mix(field,putt,smoothstep(.04,.96,vLie.z)),wild,smoothstep(.08,.95,vLie.y));
+       grassShade *= .77+sw.b*.40+sw.a*.14;
+       grassShade *= 1.+.057*sin(worldGround.x*.43-worldGround.y*.19)*(1.-vLie.y);
+       `:''}
      float grit=gradG(worldGround*29.)*.11 + gradG(worldGround*4.)*.18;
      float rake=.028*sin(worldGround.x*21.+worldGround.y*2.+turfPatch*7.);
      vec3 raked=texture2D(sandTile,worldGround*vec2(.80,.64)).rgb;
@@ -76,12 +101,13 @@ function groundGrid(scene, turf, sand, patch={x0:-78,z0:53,nx:321,nz:280,dx:.39,
     .replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       float materialHeight=mix(grain*.006,grit*.003,max(vLie.x,vLie.w));
+      ${art?`materialHeight+=sw.b*(.005+.010*vLie.y)*(1.-max(vLie.x,vLie.w))*(1.-smoothstep(6.,29.,length(worldGround-cameraPosition.xz)));`:''}
       vec3 sgR=cross(dFdy(vViewPosition),normal),sgS=cross(normal,dFdx(vViewPosition));
       float determinant=dot(dFdx(vViewPosition),sgR);
       if(abs(determinant)>.00000001)normal=normalize(normal-sgn(sgR*dFdx(materialHeight)+sgS*dFdy(materialHeight), determinant));`.replace('sgn(sgR*dFdx(materialHeight)+sgS*dFdy(materialHeight), determinant)','(sgR*dFdx(materialHeight)+sgS*dFdy(materialHeight))/determinant*.8'));
  };
  if(shore)maskOffshore(material,shore);
- const geometry=new T.Mesh(mesh,material);geometry.receiveShadow=true;scene.add(geometry);
+ const geometry=new T.Mesh(mesh,material);geometry.receiveShadow=true;scene.add(geometry);return geometry;
 }
 
 function robotRig(robot, opts, scene, head){
@@ -178,65 +204,127 @@ function flagAssembly(scene){
 }
 const loadTexture=(src)=>new T.TextureLoader().loadAsync(src).then(tex=>{tex.colorSpace=T.SRGBColorSpace;return tex;});
 async function main(){
+ const selection=previewSelection(location.search);
+ const {id,number,pilot}=selection;
+ const picker=$('#coursePicker'),courseSelect=picker.elements.course,holeSelect=picker.elements.hole;
+ for(const {id:key,name} of COURSE_CATALOG)courseSelect.add(new Option(name,key,key===id,key===id));
+ for(let n=1;n<=18;n++)holeSelect.add(new Option(String(n),String(n),n===number,n===number));
+ picker.hidden=false;
  await prep(0,'Hämtar inmätt bana och material');
- const originalCoast=new URLSearchParams(location.search).get('coast')==='original';
- const [_,sky,turf,gltf,dryland,sand,props,spectrum,sward,cliffs]=await Promise.all([
-  loadCourse('pebble-beach'),loadTexture(linksSky),loadTexture(linksTurf),
-  loadCompressedGlb(new URL('./assets/links-golfer.glb',import.meta.url)),loadDryland(),loadTexture('./assets/raked-sand.webp'),
+ const originalCoast=pilot&&new URLSearchParams(location.search).get('coast')==='original';
+ const [_,sky,turf,gltf,dryland,sand,props,spectrum,sward,cliffs,houseKit,treeKit]=await Promise.all([
+  loadCourse(id),loadTexture(linksSky),loadTexture(linksTurf),
+  loadCompressedGlb(new URL('./assets/links-golfer.glb',import.meta.url)),pilot?loadDryland():null,loadTexture('./assets/raked-sand.webp'),
   new GLTFLoader().loadAsync('./assets/blender-coastal-props.glb'),oceanSpectrum('./assets/blender-ocean-spectrum.rgba'),loadSward(),
-  originalCoast?null:loadCompressedGlb(new URL('./assets/pebble-7-cliffs.glb',import.meta.url))
+  !pilot||originalCoast?null:loadCompressedGlb(new URL('./assets/pebble-7-cliffs.glb',import.meta.url)),
+  loadBuildings(),loadVegetation()
  ]);
- selectHole(7,'pebble-beach');
- const scene=new T.Scene(),shore=makeShoreMap(currentHole,Boolean(cliffs));
- scene.fog=new T.FogExp2(0x9da1a1,.0027);
+ selectHole(number,id);
+ const hole={...currentCourse.holes[number-1],courseId:id},start=pilot?ballPosition:puttingPoint(hole,surface);
+ const scene=new T.Scene(),shore=pilot?makeShoreMap(currentHole,Boolean(cliffs)):null;
+ $('#courseName').textContent=pilot?'Pebble Beach':currentCourse.name;
+ $('#courseHole').textContent=`Hål ${number} · par ${hole.par} · originalterräng`;
+
+ scene.fog=new T.FogExp2(0x9da1a1,pilot ? .0027 : .0021);
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.4));renderer.setSize(window.innerWidth,window.innerHeight);
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.06;
  $('#stage').append(renderer.domElement);
  sky.mapping=T.EquirectangularReflectionMapping;
- if(cliffs)coastalSky(scene,sky);
+ if(!pilot||cliffs)coastalSky(scene,sky);
  else scene.background=sky;
  scene.backgroundRotation.y=-.54;scene.environment=sky;scene.environmentRotation.y=-.54;
  scene.environmentIntensity=.54;scene.backgroundIntensity=.86;
  const camera=new T.PerspectiveCamera(43,window.innerWidth/window.innerHeight,.045,1500);
  scene.add(new T.HemisphereLight(0xb9c9e6,0xa48d69,.58));
- const sun=new T.DirectionalLight(0xffd0a0,3.35),[x,z]=ballPosition,y=height(x,z);
+ const sun=new T.DirectionalLight(0xffd0a0,3.35),[x,z]=start,y=height(x,z);
  sun.position.set(x-11,y+7.5,z+15);sun.target.position.set(x,y,z+1);
  sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.radius=1.6;
  Object.assign(sun.shadow.camera,{left:-22,right:22,top:21,bottom:-21,near:1,far:64});
  sun.shadow.bias=-.00013;sun.shadow.normalBias=.008;scene.add(sun,sun.target);
  for(const tex of [turf,sand]){tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
  await prep(1,'Bygger terräng, gräs och hav');
- const {tuftCount,shadowTufts,terrainNodes,terrainCheck,undergrowthCount,clippedTurf}=addDryland(scene,dryland,wind,Math.min(8,renderer.capabilities.getMaxAnisotropy()),sward);
- if(cliffs){
-  const materials=new Set();
-  dryland.scene.getObjectByName('Pebble7_terrain_render').traverse(o=>{if(o.isMesh)materials.add(o.material);});
-  for(const material of materials)maskOffshore(material,shore);
+ const anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ const rawGround=Number.isFinite(hole.seaLevel)?(x,z)=>pacificTerrain(hole,x,z):height;
+ let turfDetails,ball,landforms=null,bankSections=0;
+ if(pilot){
+  turfDetails=addDryland(scene,dryland,wind,anisotropy,sward);
+  if(cliffs){
+   const materials=new Set();
+   dryland.scene.getObjectByName('Pebble7_terrain_render').traverse(o=>{if(o.isMesh)materials.add(o.material);});
+   for(const material of materials)maskOffshore(material,shore);
+  }
+  for(const [x0,x1,z0,z1] of [[-480,-78,-180,353],[47.19,400,-180,353],[-78,47.19,-180,53],[-78,47.19,162.2,353]]){
+   const nx=Math.ceil((x1-x0)/4),nz=Math.ceil((z1-z0)/4);
+   groundGrid(scene,turf,sand,{x0,z0,nx,nz,dx:(x1-x0)/nx,dz:(z1-z0)/nz},true,cliffs?shore:null);
+  }
+  ball=installCoastalProps(scene,props.scene,spectrum,hole,wind,(x,z)=>x>=-78&&x<=47.19&&z>=53&&z<=162.2?height(x,z):pacificTerrain(hole,x,z),cliffs?.scene,shore);
+ }else{
+  for(const t of Object.values(sward.maps)){
+   t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=anisotropy;t.needsUpdate=true;
+  }
+  const bed=makeLandformBed(hole,rawGround,{surface,burnZ:hole.hasBurn?burnZ:undefined});
+  const ground=bed.height;
+  const patches=flightPatches(hole,start);
+  const meshes=patches.map(p=>groundGrid(scene,turf,sand,p,false,null,{ground,sward}));
+  landforms=(await installLandforms(scene,hole,rawGround,{bed,anchor:start,radius:98,waterAnchor:hole.pin.map((v,i)=>(v+hole.tee[i])*.5),waterRadius:Math.max(355,hole.length*.55+265),wind})).counts;
+  bankSections=installBunkerBanks(scene,hole,ground,surface,landscapeProfile(id));
+  const ray=new T.Raycaster();
+  turfDetails={
+   terrainNodes:meshes.length,tuftCount:0,shadowTufts:0,
+   undergrowthCount:layUndergrowth(scene,sward,start),clippedTurf:layClippedTurf(scene,sward,start),
+   terrainCheck:(x,z)=>{
+    ray.set(v(x,height(x,z)+8,z),v(0,-1,0));
+    const hit=ray.intersectObjects(meshes)[0];return hit?{height:hit.point.y,material:surface(x,z)}:null;
+   },
+  };
+  ball=props.scene.getObjectByName('Golf_Ball');ball.castShadow=true;scene.add(ball);
  }
- for(const [x0,x1,z0,z1] of [[-480,-78,-180,353],[47.19,400,-180,353],[-78,47.19,-180,53],[-78,47.19,162.2,353]]){
-  const nx=Math.ceil((x1-x0)/4),nz=Math.ceil((z1-z0)/4);
-  groundGrid(scene,turf,sand,{x0,z0,nx,nz,dx:(x1-x0)/nx,dz:(z1-z0)/nz},true,cliffs?shore:null);
- }
- const animateFlag=flagAssembly(scene),ball=installCoastalProps(scene,props.scene,spectrum,currentCourse.holes[6],wind,(x,z)=>x>=-78&&x<=47.19&&z>=53&&z<=162.2?height(x,z):pacificTerrain(currentCourse.holes[6],x,z),cliffs?.scene,shore);
- const [bx,bz]=ballPosition,by=height(bx,bz)+PHYSICAL_BALL_RADIUS;
+ const radius=Math.max(235,hole.length+86);
+ const tree=installVegetation(scene,treeKit,hole,rawGround,{anchor:start,radius});
+ const structures=installBuildings(scene,houseKit,hole,rawGround,{anchor:start,radius,detailDistance:128,maxBuildings:150});
+ const planting={trees:tree.treeCount,shrubs:tree.shrubCount,triangles:tree.triangles};
+ const buildings={count:structures.count,details:structures.instances,triangles:structures.triangles};
+ const sites=structures.sites??[];
+ const animateFlag=flagAssembly(scene);
+ const [bx,bz]=start,by=height(bx,bz)+PHYSICAL_BALL_RADIUS;
  ball.position.set(bx,by,bz);
+ const {tuftCount,shadowTufts,terrainNodes,terrainCheck,undergrowthCount,clippedTurf}=turfDetails;
  const putter=clubs.find(c=>c.name==='Putter');
  const head=props.scene.getObjectByName('Mallet_Putter');
  if(!head)throw new Error('Blender putter head missing');
- const pose=robotRig(gltf.scene,{robot:ballPosition,aim:pin,selectedClub:putter,swingClub:'putt',ballCentreY:by},scene,head);
+ const pose=robotRig(gltf.scene,{robot:start,aim:pin,selectedClub:putter,swingClub:'putt',ballCentreY:by},scene,head);
  pose(0);
  await prep(2,'Förbereder ljus och skuggor');
- const viewRefs=[
+ const viewRefs=pilot?[
   {name:'green',from:[bx-3.31,y+1.69,bz-2.53],toward:[bx+1.67,y+.64,bz+2.87],fov:49},
   {name:'kust',from:[bx+9.4,y+3.5,bz-10.4],toward:[bx+5,y+.6,bz+11],fov:53},
   {name:'robot',from:[bx+2.46,y+1.26,bz-1.42],toward:[bx-.36,y+.92,bz+.12],fov:39},
   ...(cliffs?[{name:'havsbrant',from:[-15,y+1.4,131],toward:[-141,y-8,104],fov:52}]:[]),
+ ]:[
+  {name:'green',from:[bx+3.1,y+1.57,bz-3.1],toward:[bx-1.6,y+.37,bz+4.2],fov:48},
+  {name:'överblick',from:[pin[0]+37,height(...pin)+25,pin[1]+35],toward:[bx-5,y-.9,bz-40],fov:52},
+  {name:'robot',from:[bx-2.8,y+1.45,bz-1.5],toward:[bx-.15,y+.84,bz+.19],fov:40},
+  {name:'utslag',from:[hole.tee[0]+1.6,height(...hole.tee)+2.5,hole.tee[1]-5.1],toward:[pin[0],height(...hole.tee)+1.5,pin[1]],fov:53},
  ];
+ for(const site of [sites.find(s=>s.character==='clubhouse')??sites[0]].filter(Boolean))
+  viewRefs.push({name:'byggnad',from:site.camera,toward:site.target,fov:49});
+ const chosenTree=tree.installedTrees.reduce((a,p)=>!a||Math.hypot(p.x-bx,p.z-bz)<Math.hypot(a.x-bx,a.z-bz)?p:a,null);
+ if(chosenTree){
+  const {x,z}=chosenTree,H=12;
+  const dx=bx-x,dz=bz-z,d=Math.hypot(dx,dz)||1;
+  const cx=x+dx/d*15-dz/d*3,cz=z+dz/d*15+dx/d*3;
+  viewRefs.push({name:'träd',from:[cx,Math.max(rawGround(cx,cz)+1.85,rawGround(x,z)+2.05),cz],toward:[x,rawGround(x,z)+H*.41,z],fov:48});
+ }
  let selected=0;
  function setView(index){
   selected=index;const view=viewRefs[index];camera.position.fromArray(view.from);camera.lookAt(v(view.toward));
   camera.fov=view.fov;camera.updateProjectionMatrix();$('#view').textContent='Vy: '+view.name;
+  if(!pilot||index>=4){
+   const [u,h,w]=view.toward;
+   sun.position.set(u-11,h+7.5,w+14);sun.target.position.set(u,h,w);
+  }
  }
  setView(0);
  renderer.compile(scene,camera);renderer.render(scene,camera);
@@ -247,7 +335,7 @@ async function main(){
  let first=0,previous=0,fixedWind=null;
  const swingDuration=1.75;
  const press=()=>{
-  const args={from:ballPosition,target:pin,club:putter,spin:0,curve:0,skills:{power:13,control:15,curve:11,spin:11},weather:{wet:0},seed:0};
+  const args={from:start,target:pin,club:putter,spin:0,curve:0,skills:{power:13,control:15,curve:11,spin:11},weather:{wet:0},seed:0};
   shot.run=simulate(args);shot.last=shot.run.frames.at(-1);shot.startsAt=performance.now()/1000;shot.active=true;
   ball.position.set(bx,by,bz);ball.quaternion.identity();$('#shot').disabled=true;$('#status').textContent='Putt · ordinarie bollfysik';
  };
@@ -282,11 +370,13 @@ async function main(){
  $('#shot').disabled=false;$('#view').disabled=false;$('#loading').hidden=true;$('#status').textContent='Grafikprov · inte live';
  window.lab={
   view:setView,
+  viewNames:viewRefs.map(v=>v.name),
+  sites,
   tune:(from,toward,fov)=>{camera.position.fromArray(from);camera.lookAt(v(toward));camera.fov=fov;camera.updateProjectionMatrix();},
   pose,
   freezeWind:(seconds)=>{fixedWind=seconds;},
   terrainCheck,
-  frameInfo:()=>({gpu:dbg?ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL):ctx.getParameter(ctx.RENDERER),stats:{...renderer.info.render},ds:ds.slice(),tuftCount,shadowTufts,terrainNodes,undergrowthCount,clippedTurf,coastalStrata:Boolean(cliffs),sea:currentHole.seaLevel,y,ball:ball.position.toArray(),ballRotation:ball.quaternion.toArray(),pin:pin.slice(),courseMode:currentCourse.terrainMode,initialLie:surface(...ballPosition),shot:shot.run&&{active:shot.active,end:shot.run.end,result:shot.run.result,frames:shot.run.frames.length,events:shot.run.events.map(e=>e.kind),last:shot.last}}),
+  frameInfo:()=>({gpu:dbg?ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL):ctx.getParameter(ctx.RENDERER),stats:{...renderer.info.render},ds:ds.slice(),tuftCount,shadowTufts,terrainNodes,undergrowthCount,clippedTurf,bankSections,landforms,planting,buildings,coastalStrata:Boolean(cliffs),sea:currentHole.seaLevel,y,ball:ball.position.toArray(),ballRotation:ball.quaternion.toArray(),pin:pin.slice(),courseMode:currentCourse.terrainMode,initialLie:surface(...start),courseId:id,holeNumber:number,start:start.slice(),shot:shot.run&&{active:shot.active,end:shot.run.end,result:shot.run.result,frames:shot.run.frames.length,events:shot.run.events.map(e=>e.kind),last:shot.last}}),
  };
  requestAnimationFrame(frame);
 }
