@@ -5,7 +5,9 @@ import { clubs, simulate, MOTION_FPS, MOTION_BALL_RADIUS, PHYSICAL_BALL_RADIUS, 
 import { robotPose, fitSwingClub, SWING_IMPACT } from '../robot3d.mjs';
 import { linksSky } from '../links-sky.mjs';
 import { pacificTerrain } from '../pebble-world.mjs';
+import { loadDryland, addDryland } from './dryland.mjs';
 import { linksTurf } from '../links-turf.mjs';
+import { installCoastalProps, oceanSpectrum } from './coastal-assets.mjs';
 
 const $=s=>document.querySelector(s),v=(a,b,c)=>Array.isArray(a)?new T.Vector3(...a):new T.Vector3(a,b,c);
 const step=(n,s)=>{ $('#progress').value=n;$('#progressLabel').textContent=s; };
@@ -13,9 +15,6 @@ const raf=()=>new Promise(requestAnimationFrame);
 const prep=async(n,s)=>{step(n,s);await raf();await raf();};
 const up=v(0,1,0),ballPosition=[-4,98.3180353274767],yBallOffset=MOTION_BALL_RADIUS-PHYSICAL_BALL_RADIUS;
 const mat=(params)=>new T.MeshStandardMaterial(params);
-const TAU=Math.PI*2;
-let seed=149095;
-const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
 const lerp=(a,b,t)=>a+(b-a)*t;
 const color=value=>new T.Color(value);
 const wind={value:0};
@@ -82,119 +81,8 @@ function groundGrid(scene, turf, sand, patch={x0:-78,z0:53,nx:321,nz:280,dx:.39,
  };
  const geometry=new T.Mesh(mesh,material);geometry.receiveShadow=true;scene.add(geometry);
 }
-function turfBlades(scene){
- const positions=[],indices=[],colors=[];
- for(let blade=0;blade<5;blade++){
-  const a=random()*TAU,wx=Math.cos(a),wz=Math.sin(a),cx=(random()-.5)*.11,cz=(random()-.5)*.11, h=lerp(.55,1,random()),w=lerp(.008,.018,random()),k=positions.length/3,lean=.10+random()*.27;
-  positions.push(cx-w*wx,0,cz-w*wz,cx+w*wx,0,cz+w*wz,cx-w*wx*.53-wz*lean*.25,h*.57,cz-w*wz*.53+wx*lean*.25,cx+w*wx*.53-wz*lean*.25,h*.57,cz+w*wz*.53+wx*lean*.25,cx-wz*lean,h,cz+wx*lean);
-  [0.49,0.49,.86,.86,1.15].forEach(t=>colors.push(t,t,t*.88));indices.push(k,k+1,k+2,k+1,k+3,k+2,k+2,k+3,k+4);
- }
- const g=new T.BufferGeometry();
- g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();
- const basic=mat({vertexColors:true,roughness:1,side:T.DoubleSide});
- basic.onBeforeCompile=shader=>{
-  shader.uniforms.wind=wind;
-  shader.vertexShader='uniform float wind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-   vec2 worldRoot=instanceMatrix[3].xz;
-   float breeze=sin(wind*1.77-dot(worldRoot,vec2(.36,.19)))+sin(wind*3.1+worldRoot.x*.9)*.26;
-   transformed.x += .093 * breeze * position.y*position.y;
-   transformed.z += .074 * breeze * position.y*position.y;`);
- };
- const pts=[];
- for(let z=86;z<137;z+=.18)for(let x=-19;x<26;x+=.18){
-  const u=x+random()*.18,w=z+random()*.18,lie=surface(u,w);
-  const local=Math.hypot(u-ballPosition[0],w-ballPosition[1]),density=local<7?.87:local<16?.56:.19;
-  if((lie==='rough'||lie==='heavy')&&local>9&&random()<density){
-   if(Math.hypot(height(u+.35,w)-height(u-.35,w),height(u,w+.35)-height(u,w-.35))>.75)continue;
-   pts.push([u,w,lie]);
-  }
- }
- const mesh=new T.InstancedMesh(g,basic,pts.length),d=new T.Object3D();
- for(let i=0;i<pts.length;i++){
-  const [x,z,lie]=pts[i],long=lie==='rough'||lie==='heavy',draw=random(),pattern=(Math.sin(x*.313)+Math.sin(z*.409)+Math.sin(.61*z+.79*x))*.17;
-  const h=long?lerp(.044,.144,draw)*(1+pattern):lerp(.008,.029,draw);
-  d.position.set(x,height(x,z)-.009,z);d.rotation.y=random()*TAU;d.scale.setScalar(long?lerp(.8,1.85,draw):lerp(.45,.7,draw));d.scale.y=h;d.updateMatrix();
-  mesh.setMatrixAt(i,d.matrix);
-  const col=color(long?(draw>.79?0xa9a261:0x85944d):0x9ca75a);
-  mesh.setColorAt(i,col.multiplyScalar(lerp(.67,1.16,random())));
- }
- mesh.receiveShadow=true;scene.add(mesh);return pts.length;
-}
-function photographicTufts(scene,texture){
- const quad=new T.PlaneGeometry(1,1,1,3);
- quad.translate(0,.455,0);
- const g=new T.BufferGeometry(),p=[],n=[],uv=[],ids=[];
- for(const a of [0,Math.PI*.42,Math.PI*.81]){
-  const placed=quad.clone().rotateY(a),start=p.length/3;
-  p.push(...placed.getAttribute('position').array);n.push(...placed.getAttribute('normal').array);
-  uv.push(...placed.getAttribute('uv').array);ids.push(...Array.from(placed.index.array,i=>i+start));
-  placed.dispose();
- }
- quad.dispose();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));
- g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ids);
- const material=mat({map:texture,alphaTest:.145,alphaToCoverage:true,roughness:.92,side:T.DoubleSide});
- material.onBeforeCompile=shader=>{
-  shader.uniforms.wind=wind;
-  shader.vertexShader='uniform float wind; varying float heightOnStalk;\n'+shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-   float gust=sin(wind*1.72-dot(instanceMatrix[3].xz,vec2(.34,.19))) + .22*sin(wind*3.9+instanceMatrix[3].z*.87);
-   float weight=position.y*position.y;
-   transformed.x += gust * weight * .091;transformed.z += gust * weight * .061; heightOnStalk=position.y;`);
-  shader.fragmentShader='varying float heightOnStalk;\n'+shader.fragmentShader
-   .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb *= mix(.64,1.04,smoothstep(.03,.61,heightOnStalk));');
- };
- const pts=[];
- for(let z=83;z<137;z+=.34)for(let x=-23;x<26;x+=.34){
-  const u=x+random()*.34,w=z+random()*.34,lie=surface(u,w);
-  const local=Math.hypot(u-ballPosition[0],w-ballPosition[1]),density=local<9?.77:local<16?.56:.19;
-  if((lie==='rough'||lie==='heavy')&&random()<density){
-   if(Math.hypot(height(u+.35,w)-height(u-.35,w),height(u,w+.35)-height(u,w-.35))>.75)continue;
-   pts.push([u,w]);
-  }
- }
- const mesh=new T.InstancedMesh(g,material,pts.length),d=new T.Object3D();
- for(let i=0;i<pts.length;i++){
-  const [x,z]=pts[i],preset=random(),u=.16+random()*.19;
-  d.position.set(x,height(x,z)-.009,z);d.rotation.y=random()*TAU;
-  d.scale.set(u,.10+preset*.26,u);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);
-  const col=color(preset>.81?0xfef1c4:0xd9e4b7);col.multiplyScalar(.72+.24*random());mesh.setColorAt(i,col);
- }
- mesh.receiveShadow=true;scene.add(mesh);return pts.length;
-}
-function ocean(scene){
- const hole=currentCourse.holes[6],rows=256,cols=384,area=new T.Vector4(-225,48,410,178),seaY=currentHole.seaLevel;
- const bytes=new Uint8Array(rows*cols);
- for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
-  const x=area.x+i*area.z/(cols-1),z=area.y+j*area.w/(rows-1),coast=hole.coastDistance(x,z);
-  bytes[j*cols+i]=coast===null||coast>.8?0:Math.round(255*Math.exp(-Math.abs(coast)*.19));
- }
- const foam=new T.DataTexture(bytes,cols,rows,T.RedFormat);
- foam.minFilter=foam.magFilter=T.LinearFilter;foam.needsUpdate=true;
- const water=new T.ShaderMaterial({
-  uniforms:{clock:wind,foam:{value:foam},coastArea:{value:area}},fog:false,
-  vertexShader:`varying vec3 worldPos;void main(){worldPos=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(worldPos,1.);}`,
-  fragmentShader:`uniform float clock;uniform sampler2D foam;uniform vec4 coastArea; varying vec3 worldPos;
-  float roll(vec2 p,float t){return sin(dot(p,vec2(.73,.38))+t)+sin(dot(p,vec2(-.16,.65))+t*.72)*.66
-    +sin(dot(p,vec2(.35,-.19))+t*.52+.41*sin(p.x*1.52-t))*.57;}
-  void main(){
-   vec2 p=worldPos.xz;vec3 view=normalize(cameraPosition-worldPos);
-   float graze=pow(1.-clamp(view.y,0.,1.),5.);
-   float waves=roll(p,clock*.94);
-   float cap=smoothstep(.84,1.16,waves)*.055*(1.-graze);
-   float ripple=roll(p*2.7,clock*1.45)*.014*(1.-graze);
-   vec2 uv=(p-coastArea.xy)/coastArea.zw;
-   float valid=step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
-   float nearCoast=texture2D(foam,uv).r*valid;
-   float surf=nearCoast*nearCoast*smoothstep(.40,.98,sin(waves*1.65+clock*.61))*smoothstep(-.40,.64,roll(p*3.1,clock*.7));
-   float sun=pow(max(0.,dot(normalize(vec3(-.60,.28,.48)),vec3(-view.x,view.y,-view.z))),35.);
-   vec3 col=mix(vec3(.017,.086,.129),vec3(.096,.166,.223),graze)+vec3(.19,.30,.40)*cap+vec3(ripple)+sun*.12;
-   gl_FragColor=vec4(mix(col,vec3(.45,.55,.57),surf*.44),1.);
-   #include <tonemapping_fragment>
-   #include <colorspace_fragment>
-  }`
- });
- const sea=new T.Mesh(new T.PlaneGeometry(3900,3900),water);sea.rotation.x=-Math.PI*.5;sea.position.y=seaY+.065;scene.add(sea);
-}
-function robotRig(robot, opts, scene){
+
+function robotRig(robot, opts, scene, head){
  const names=['head','neck','torso','pelvis',...['L','R'].flatMap(s=>['boot','thigh','shin','upper_arm','forearm','hand'].map(p=>p+'.'+s))];
  const parts=Object.fromEntries(names.map(name=>{
   const pivot=robot.getObjectByName(T.PropertyBinding.sanitizeNodeName(name));if(!pivot)throw new Error('Missing Blender pivot: '+name);
@@ -232,8 +120,7 @@ function robotRig(robot, opts, scene){
  }
  const shaft=new T.Mesh(new T.CylinderGeometry(.0065,.0055,1,16),mat({color:0xbfc6bf,roughness:.27,metalness:.8}));
  const handle=new T.Mesh(new T.CylinderGeometry(.014,.012,.22,14),mat({color:0x161b1b,roughness:.84}));
- const head=new T.Mesh(new T.BoxGeometry(.104,.030,.059),mat({color:0x646e6a,roughness:.29,metalness:.69}));
- for(const piece of [shaft,handle,head]){piece.castShadow=true;scene.add(piece);}
+ for(const piece of [shaft,handle,head]){piece.traverse(o=>{if(o.isMesh)o.castShadow=true;});scene.add(piece);}
  function orient(pivot,origin,right,vertical,front){
   const y=v(vertical).normalize(),z=v(front).addScaledVector(y,-v(front).dot(y)).normalize(),x=v().crossVectors(y,z).normalize();
 
@@ -287,45 +174,46 @@ function flagAssembly(scene){
   p.needsUpdate=true;gg.computeVertexNormals();
  };
 }
-function ballMesh(scene){
- const sphere=new T.Mesh(new T.SphereGeometry(PHYSICAL_BALL_RADIUS,24,16),mat({color:0xfff8e9,roughness:.32}));
- sphere.castShadow=true;scene.add(sphere);return sphere;
-}
 const loadTexture=(src)=>new T.TextureLoader().loadAsync(src).then(tex=>{tex.colorSpace=T.SRGBColorSpace;return tex;});
 async function main(){
  await prep(0,'Hämtar inmätt bana och material');
- const [_,sky,turf,gltf,tufts,sand]=await Promise.all([loadCourse('pebble-beach'),loadTexture(linksSky),loadTexture(linksTurf),new GLTFLoader().loadAsync('./assets/links-golfer.glb'),loadTexture('./assets/grass-tufts.webp'),loadTexture('./assets/raked-sand.webp')]);
+ const [_,sky,turf,gltf,dryland,sand,props,spectrum]=await Promise.all([
+  loadCourse('pebble-beach'),loadTexture(linksSky),loadTexture(linksTurf),
+  new GLTFLoader().loadAsync('./assets/links-golfer.glb'),loadDryland(),loadTexture('./assets/raked-sand.webp'),
+  new GLTFLoader().loadAsync('./assets/blender-coastal-props.glb'),oceanSpectrum('./assets/blender-ocean-spectrum.rgba')
+ ]);
  selectHole(7,'pebble-beach');
  const scene=new T.Scene();
- scene.fog=new T.FogExp2(0x9ca9a6,.0032);
+ scene.fog=new T.FogExp2(0x9da1a1,.0027);
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.4));renderer.setSize(window.innerWidth,window.innerHeight);
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
- renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.10;
+ renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.06;
  $('#stage').append(renderer.domElement);
  sky.mapping=T.EquirectangularReflectionMapping;
  scene.background=sky;scene.backgroundRotation.y=-.54;scene.environment=sky;scene.environmentRotation.y=-.54;
- scene.environmentIntensity=.58;scene.backgroundIntensity=.99;
+ scene.environmentIntensity=.54;scene.backgroundIntensity=.86;
  const camera=new T.PerspectiveCamera(43,window.innerWidth/window.innerHeight,.045,1500);
- scene.add(new T.HemisphereLight(0xdbebff,0xa18a62,.89));
- const sun=new T.DirectionalLight(0xffd0a0,2.80),[x,z]=ballPosition,y=height(x,z);
- sun.position.set(x-16,y+11,z+5);sun.target.position.set(x,y,z+1);
- sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+ scene.add(new T.HemisphereLight(0xb9c9e6,0xa48d69,.58));
+ const sun=new T.DirectionalLight(0xffd0a0,3.35),[x,z]=ballPosition,y=height(x,z);
+ sun.position.set(x-11,y+7.5,z+15);sun.target.position.set(x,y,z+1);
+ sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.radius=1.6;
  Object.assign(sun.shadow.camera,{left:-22,right:22,top:21,bottom:-21,near:1,far:64});
- sun.shadow.bias=-.00014;sun.shadow.normalBias=.011;scene.add(sun,sun.target);
+ sun.shadow.bias=-.00013;sun.shadow.normalBias=.008;scene.add(sun,sun.target);
  for(const tex of [turf,sand]){tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
  await prep(1,'Bygger terräng, gräs och hav');
- groundGrid(scene,turf,sand);
+ const {tuftCount,shadowTufts,terrainNodes,terrainCheck}=addDryland(scene,dryland,wind,Math.min(8,renderer.capabilities.getMaxAnisotropy()));
  for(const [x0,x1,z0,z1] of [[-480,-78,-180,353],[47.19,400,-180,353],[-78,47.19,-180,53],[-78,47.19,162.2,353]]){
   const nx=Math.ceil((x1-x0)/4),nz=Math.ceil((z1-z0)/4);
   groundGrid(scene,turf,sand,{x0,z0,nx,nz,dx:(x1-x0)/nx,dz:(z1-z0)/nz},true);
  }
- const tuftCount=turfBlades(scene)+photographicTufts(scene,tufts);ocean(scene);
- const animateFlag=flagAssembly(scene),ball=ballMesh(scene);
+ const animateFlag=flagAssembly(scene),ball=installCoastalProps(scene,props.scene,spectrum,currentCourse.holes[6],wind,(x,z)=>x>=-78&&x<=47.19&&z>=53&&z<=162.2?height(x,z):pacificTerrain(currentCourse.holes[6],x,z));
  const [bx,bz]=ballPosition,by=height(bx,bz)+PHYSICAL_BALL_RADIUS;
  ball.position.set(bx,by,bz);
  const putter=clubs.find(c=>c.name==='Putter');
- const pose=robotRig(gltf.scene,{robot:ballPosition,aim:pin,selectedClub:putter,swingClub:'putt',ballCentreY:by},scene);
+ const head=props.scene.getObjectByName('Mallet_Putter');
+ if(!head)throw new Error('Blender putter head missing');
+ const pose=robotRig(gltf.scene,{robot:ballPosition,aim:pin,selectedClub:putter,swingClub:'putt',ballCentreY:by},scene,head);
  pose(0);
  await prep(2,'Förbereder ljus och skuggor');
  const viewRefs=[
@@ -343,12 +231,13 @@ async function main(){
  await prep(4,'Klar');
  const ctx=renderer.getContext(),dbg=ctx.getExtension('WEBGL_debug_renderer_info');
  const ds=[],shot={ active:false, startsAt:0, run:null, last:null };
+ const rollAxis=v(),rollAngle=new T.Quaternion();
  let first=0,previous=0;
  const swingDuration=1.75;
  const press=()=>{
   const args={from:ballPosition,target:pin,club:putter,spin:0,curve:0,skills:{power:13,control:15,curve:11,spin:11},weather:{wet:0},seed:0};
   shot.run=simulate(args);shot.last=shot.run.frames.at(-1);shot.startsAt=performance.now()/1000;shot.active=true;
-  ball.position.set(bx,by,bz);$('#shot').disabled=true;$('#status').textContent='Putt · ordinarie bollfysik';
+  ball.position.set(bx,by,bz);ball.quaternion.identity();$('#shot').disabled=true;$('#status').textContent='Putt · ordinarie bollfysik';
  };
  function frame(ms){
   if(previous&&ds.length<600)ds.push(ms-previous);previous=ms;if(!first)first=ms;
@@ -358,7 +247,15 @@ async function main(){
    pose(progress);
    if(progress>=SWING_IMPACT){
     const t=(elapsed-swingDuration*SWING_IMPACT)*MOTION_FPS,frames=shot.run.frames,idx=shotTimelineIndex(frames,t),i=Math.floor(idx),a=frames[i],b=frames[Math.min(i+1,frames.length-1)],f=idx-i;
-    ball.position.set(lerp(a.x,b.x,f),lerp(a.y,b.y,f)-yBallOffset,lerp(a.z,b.z,f));
+    const nextX=lerp(a.x,b.x,f),nextZ=lerp(a.z,b.z,f);
+    const dx=nextX-ball.position.x,dz=nextZ-ball.position.z;
+    const distance=Math.hypot(dx,dz);
+    if(distance>1e-8){
+     rollAxis.set(dz/distance,0,-dx/distance);
+     rollAngle.setFromAxisAngle(rollAxis,distance/PHYSICAL_BALL_RADIUS);
+     ball.quaternion.premultiply(rollAngle).normalize();
+    }
+    ball.position.set(nextX,lerp(a.y,b.y,f)-yBallOffset,nextZ);
     if(elapsed>=swingDuration&&t>=shot.last.time){
      shot.active=false;$('#shot').disabled=false;
      $('#status').textContent=shot.run.result==='holed'?'I hål · verifierad scen':'Bollen stannade · klar';
@@ -375,7 +272,8 @@ async function main(){
   view:setView,
   tune:(from,toward,fov)=>{camera.position.fromArray(from);camera.lookAt(v(toward));camera.fov=fov;camera.updateProjectionMatrix();},
   pose,
-  frameInfo:()=>({gpu:dbg?ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL):ctx.getParameter(ctx.RENDERER),stats:{...renderer.info.render},ds:ds.slice(),tuftCount,sea:currentHole.seaLevel,y,ball:ball.position.toArray(),pin:pin.slice(),courseMode:currentCourse.terrainMode,initialLie:surface(...ballPosition),shot:shot.run&&{active:shot.active,end:shot.run.end,result:shot.run.result,frames:shot.run.frames.length,events:shot.run.events.map(e=>e.kind),last:shot.last}}),
+  terrainCheck,
+  frameInfo:()=>({gpu:dbg?ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL):ctx.getParameter(ctx.RENDERER),stats:{...renderer.info.render},ds:ds.slice(),tuftCount,shadowTufts,terrainNodes,sea:currentHole.seaLevel,y,ball:ball.position.toArray(),ballRotation:ball.quaternion.toArray(),pin:pin.slice(),courseMode:currentCourse.terrainMode,initialLie:surface(...ballPosition),shot:shot.run&&{active:shot.active,end:shot.run.end,result:shot.run.result,frames:shot.run.frames.length,events:shot.run.events.map(e=>e.kind),last:shot.last}}),
  };
  requestAnimationFrame(frame);
 }

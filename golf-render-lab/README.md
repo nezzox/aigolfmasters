@@ -11,7 +11,7 @@ Open <http://127.0.0.1:8743/golf-render-lab/>. **Prova putt** stages the robot a
 - Uses Pebble Beach hole 7 from existing **USGS 3DEP 5 m terrain** and game course functions (OSM feature data already credited in the course package). Gameplay mesh samples the existing height/lie data. Outer terrain uses the survey-derived Pacific render utility.
 - The Blender GLB has 16 rigid pivot groups driven at runtime by the existing pose routine. The surrounding materials, sky, saltwater, wind, grass and lighting are independent of gameplay simulation.
 - The built-in putt runs existing `simulate` unchanged, renders its existing frames and ends at the original 257-frame fixture position. No ball, terrain, collision, profile, or save settings are changed here.
-- Local WebP cards are generated raster art for rough grass and sand. Cards use alpha-to-coverage and render-only wind; ground below grass remains the measured gameplay elevation.
+- Near grass is geometric Blender fescue, not texture cards. The coast uses a Blender water shelf, an Ocean modifier spectrum, and modeled shore stones. Water and turf materials move only in the renderer. The dimpled ball and putter are Blender meshes; their gameplay positions and physics are unchanged. See [coastal build notes](../art/course/README.md).
 - Vendored Three.js 0.180.0/GLTFLoader from the [official npm archive](https://registry.npmjs.org/three/-/three-0.180.0.tgz), MIT license bundled. The archive SHA-512 is `a3eab2700319ae1f93b04d351aa594c5420a47500bd12f29abbcc3918390c3c1aa7d7f1bf15a022985281db8625f98feee1afc5ecb870d553afa09102502a0f7`. No browser CDN requests.
 - Regenerate original mesh and editable .blend using Blender 4.5: `blender -b -t 4 --python art/robot/build_links_robot.py -- golf-render-lab/assets`. The built .blend is not required by the browser.
 
@@ -24,3 +24,34 @@ node golf-render-lab/verify.mjs
 ```
 
 Set `PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs` to use an existing installation, `SOFTWARE_WEBGL=1` for fallback, or `LAB_URL` to test an authorized build elsewhere. The check captures three 1600×900 frames plus an emulated 390×844 mobile view; compares displayed stop location and timeline against direct original simulation; fails on browser errors. Frame intervals are local measurements, not guaranteed game or phone performance.
+
+## Blender dry-land overlay
+
+The near terrain is now a Blender GLB authored from sampled game data and
+the original bunker-, green-, and fairway-outline constraints. Its five
+PBR materials include independently baked repeat albedo + normals. The
+root-cut edge is a small **render-only** treatment at the true mapped
+bunker edge. Reusable geometric fescue variants receive and, near the
+camera, cast matching time-dependent grass shadows. The far terrain
+retains the existing survey renderer. No visual mesh writes to the
+source survey, player files, or collision logic.
+
+Rebuild the Blender artifact without writing to gameplay or survey data:
+
+```sh
+node art/terrain/sample_pebble_7.mjs .qa/dryland/pebble-7.json
+blender -b -t 6 --python art/terrain/build_pebble_7.py -- \
+  .qa/dryland/pebble-7.json .qa/dryland
+cp .qa/dryland/pebble-7-dryland.glb golf-render-lab/assets/
+```
+
+The generated .blend and source sample stay under .qa. The glTF Draco
+decoder is served locally, bundled with Three.js 0.180.0 from the same
+verified archive noted above. It is developed by Google and the Apache
+2.0 license is bundled alongside the decoder.
+
+The browser test additionally casts rays against the **actual rendered
+Blender mesh**, checking each material against a known in-game lie and
+the render elevation at start, cup and result against the unchanged
+game data. The helper is an inspection tool; it does not participate in
+ball motion.
