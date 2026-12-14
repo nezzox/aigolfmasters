@@ -11,6 +11,7 @@ import { installBunkerBanks } from './bunker-bank.mjs';
 import { installLandforms, makeLandformBed } from './landforms.mjs';
 import { installBuildings,loadBuildings } from './buildings.mjs';
 import { installVegetation,loadVegetation } from './vegetation.mjs';
+import { installClubhouseYard } from './clubhouse-yard.mjs';
 import { loadDryland, addDryland, loadCompressedGlb } from './dryland.mjs';
 import { layClippedTurf, layUndergrowth, loadSward } from './sward.mjs';
 import { linksTurf } from '../links-turf.mjs';
@@ -284,6 +285,8 @@ async function main(){
  const radius=Math.max(235,hole.length+86);
  const tree=installVegetation(scene,treeKit,hole,rawGround,{anchor:start,radius});
  const structures=installBuildings(scene,houseKit,hole,rawGround,{anchor:start,radius,detailDistance:128,maxBuildings:150});
+ const yard=await installClubhouseYard(scene,hole,structures,rawGround,surface);
+ const yardInfo={items:yard.items,triangles:yard.triangles,sites:yard.showcases};
  const planting={trees:tree.treeCount,shrubs:tree.shrubCount,triangles:tree.triangles};
  const buildings={count:structures.count,details:structures.instances,triangles:structures.triangles};
  const sites=structures.sites??[];
@@ -310,6 +313,11 @@ async function main(){
  ];
  for(const site of [sites.find(s=>s.character==='clubhouse')??sites[0]].filter(Boolean))
   viewRefs.push({name:'byggnad',from:site.camera,toward:site.target,fov:49});
+ const featured=yard.showcases.find(p=>p.kinds.includes('Golf_Cart')&&p.kinds.includes('Estate_Car'))??yard.showcases[0];
+ if(featured){
+  viewRefs.push({name:'klubbhusgård',from:featured.from,toward:featured.target,fov:55});
+  viewRefs.push({name:'golfbilar',from:featured.detailFrom,toward:featured.detailTarget,fov:48});
+ }
  const chosenTree=tree.installedTrees.reduce((a,p)=>!a||Math.hypot(p.x-bx,p.z-bz)<Math.hypot(a.x-bx,a.z-bz)?p:a,null);
  if(chosenTree){
   const {x,z}=chosenTree,H=12;
@@ -376,7 +384,7 @@ async function main(){
   pose,
   freezeWind:(seconds)=>{fixedWind=seconds;},
   terrainCheck,
-  frameInfo:()=>({gpu:dbg?ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL):ctx.getParameter(ctx.RENDERER),stats:{...renderer.info.render},ds:ds.slice(),tuftCount,shadowTufts,terrainNodes,undergrowthCount,clippedTurf,bankSections,landforms,planting,buildings,coastalStrata:Boolean(cliffs),sea:currentHole.seaLevel,y,ball:ball.position.toArray(),ballRotation:ball.quaternion.toArray(),pin:pin.slice(),courseMode:currentCourse.terrainMode,initialLie:surface(...start),courseId:id,holeNumber:number,start:start.slice(),shot:shot.run&&{active:shot.active,end:shot.run.end,result:shot.run.result,frames:shot.run.frames.length,events:shot.run.events.map(e=>e.kind),last:shot.last}}),
+  frameInfo:()=>({gpu:dbg?ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL):ctx.getParameter(ctx.RENDERER),stats:{...renderer.info.render},ds:ds.slice(),tuftCount,shadowTufts,terrainNodes,undergrowthCount,clippedTurf,bankSections,landforms,planting,buildings,yard:yardInfo,coastalStrata:Boolean(cliffs),sea:currentHole.seaLevel,y,ball:ball.position.toArray(),ballRotation:ball.quaternion.toArray(),pin:pin.slice(),courseMode:currentCourse.terrainMode,initialLie:surface(...start),courseId:id,holeNumber:number,start:start.slice(),shot:shot.run&&{active:shot.active,end:shot.run.end,result:shot.run.result,frames:shot.run.frames.length,events:shot.run.events.map(e=>e.kind),last:shot.last}}),
  };
  requestAnimationFrame(frame);
 }

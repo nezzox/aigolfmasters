@@ -34,3 +34,19 @@ blender -b -t 6 --python art/scenery/build_course_buildings.py -- .qa/buildings
 cp .qa/buildings/course-buildings.glb golf-render-lab/assets/
 node --test golf-render-lab/verify-buildings.test.mjs
 ```
+
+## Clubhouse forecourts
+
+```sh
+blender -b -t 3 --python art/scenery/build_clubhouse_yard.py -- golf-render-lab/assets/clubhouse-yard.glb
+node --test golf-render-lab/clubhouse-yard.test.mjs
+node golf-render-lab/verify-yard-browser.mjs
+```
+
+Parked estate cars, two-seat golf carts with clubs, teak benches, planted
+pots, bag stands and wayfinding are authored in Blender. Placement requires
+safe flat land beside existing buildings, checks each item's whole footprint
+and avoids the tee, green, fairway, bunkers and water. At most three small
+courtyards are dressed per hole. The shared gravel apron follows only
+approved visual ground; it does not change playing lies or physics.
+`Vy` adds yard and golf-cart angles only on holes with a dressed yard.
