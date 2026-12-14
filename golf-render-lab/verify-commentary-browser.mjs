@@ -19,17 +19,19 @@ try {
  }
  const page=await browser.newPage({viewport:{width:1600,height:940}});
  monitor(page);
- let bytesFetched=0;
- page.on('request',req=>{if(req.url().includes('assets/commentary/'))bytesFetched++;});
+ const voiceRequests=[];
+ page.on('request',req=>{if(req.url().includes('assets/commentary/'))voiceRequests.push(new URL(req.url()));});
  await page.goto(url);await page.waitForFunction(()=>window.lab,{},{timeout:20000});
  const state=()=>page.evaluate(()=>window.lab.commentary());
  assert.equal((await state()).enabled,false);
- assert.equal(bytesFetched,0,'mute by default, no audio downloads');
+ assert.equal(voiceRequests.length,0,'mute by default, no audio downloads');
  const toggle=page.locator('#commentToggle');
  await toggle.click();
  await page.waitForFunction(()=>window.lab.commentary().loadState==='ready',{},{timeout:20000});
  assert.equal((await state()).context,'running');
- assert.equal(bytesFetched,2,'one line manifest, one bundled audio request');
+ assert.equal(voiceRequests.length,2,'one line manifest, one bundled audio request');
+ assert.ok(voiceRequests.every(r=>r.searchParams.get('voice')==='british-a'),'old Piper assets are not reused');
+ assert.equal(await page.locator('#commentCaption').getAttribute('lang'),'en-GB');
  const info=await page.evaluate(()=>window.lab.frameInfo());
  await loadCourse('pebble-beach',{fetchFile:async u=>new Response(await readFile(u))});selectHole(7,'pebble-beach');
  const from=info.start;
@@ -47,7 +49,7 @@ try {
  assert.equal((await state()).playing,false);
  assert.equal(await page.locator('#commentCaption').isHidden(),true);
  assert.equal((await state()).enabled,false);
- console.log(JSON.stringify({requests:bytesFetched,outcome,originalEnd:shot.end}));
+ console.log(JSON.stringify({requests:voiceRequests.length,outcome,originalEnd:shot.end}));
  const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
  monitor(mobile);
  await mobile.goto(url+'?course=st-andrews-old&hole=18');

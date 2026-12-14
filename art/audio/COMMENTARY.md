@@ -19,20 +19,18 @@ the same static origin after opt-in.
 
 ## Build and attribution
 
-Original written dialogue in `commentary-lines.json`. Starter test voice:
-[Piper catalog en_US-ljspeech-medium](https://huggingface.co/rhasspy/piper-voices/blob/8906ee338f2b6ae9049217f711d93875525f4eb6/en/en_US/ljspeech/medium/MODEL_CARD),
-[MIT model catalog](https://huggingface.co/rhasspy/piper-voices), trained on
-the [public-domain LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/).
-Only the newly synthesized audio is committed. Build tools: Piper 1.4.1
-and FFmpeg (model and tool dependencies not redistributed in the game).
+Original written dialogue in `commentary-lines.json`. Approved British voice
+A: `bm_fable` from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M),
+rendered at the audition's 0.91 speed and `en-gb`, then gently levelled and
+encoded as mono 24 kHz / 96 kbps MP3. Build tools: [kokoro-onnx
+0.6.1 and the v1.0 model assets](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0),
+and FFmpeg. The model and runtime libraries are not shipped; only the newly
+synthesized audio and caption timings are committed.
 
 ```sh
-python art/audio/build-commentary.py /path/to/en_US-ljspeech-medium.onnx golf-render-lab/assets/commentary
+python art/audio/build-commentary.py /path/to/kokoro-v1.0.int8.onnx /path/to/voices-v1.0.bin golf-render-lab/assets/commentary
 node --test golf-render-lab/commentary-lines.test.mjs
 node golf-render-lab/verify-commentary-browser.mjs
 ```
 
-On an exceptionally long local checkout, the vendored eSpeak data path in
-Piper 1.4.1 may require a short symlink. Set `ESPEAK_DATA_PATH` to a short
-directory containing the bundled `espeak-ng-data` folder. Asset generation
-is authoring only; it is not required for anyone trying the preview.
+Asset generation is authoring only; it is not required for anyone trying the preview.

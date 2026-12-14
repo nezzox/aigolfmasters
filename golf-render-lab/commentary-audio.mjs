@@ -33,8 +33,8 @@ export function makeCommentary(button,caption){
   }catch{lastError=true;}
   if(loadPromise)return;
   loadState='loading';update();
-  const text=fetchAsset('commentary-en.json').then(r=>r.json()).then(data=>{manifest=data;});
-  const audio=context?fetchAsset('commentary-en.mp3').then(r=>r.arrayBuffer()).then(bytes=>context.decodeAudioData(bytes))
+  const text=fetchAsset('commentary-en.json?voice=british-a').then(r=>r.json()).then(data=>{manifest=data;});
+  const audio=context?fetchAsset('commentary-en.mp3?voice=british-a').then(r=>r.arrayBuffer()).then(bytes=>context.decodeAudioData(bytes))
    .then(decoded=>{buffer=decoded;}):Promise.reject(Error('No Web Audio'));
   loadPromise=Promise.allSettled([text,audio]).then(results=>{
    lastError=results.some(r=>r.status==='rejected');loadState=lastError?'unavailable':'ready';update();

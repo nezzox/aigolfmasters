@@ -40,13 +40,13 @@ test('voice sprite has a unique, nonoverlapping English take for each authored l
  const catalog=JSON.parse(await readFile(new URL('../art/audio/commentary-lines.json',import.meta.url)));
  const manifest=JSON.parse(await readFile(new URL('./assets/commentary/commentary-en.json',import.meta.url)));
  const mp3=await readFile(new URL('./assets/commentary/commentary-en.mp3',import.meta.url));
- assert.ok(mp3.length>100_000&&mp3.length<730_000);
+ assert.ok(mp3.length>100_000&&mp3.length<2_700_000);
  assert.deepEqual(Object.keys(catalog),Object.keys(manifest));
  const seen=new Set();let end=0;
  for(const [category,clips] of Object.entries(manifest)){
   assert.deepEqual(clips.map(c=>c.text),catalog[category]);
   for(const clip of clips){
-   assert.ok(clip.start>=end-.000001&&clip.duration>0.5&&clip.duration<6,clip.id);
+   assert.ok(clip.start>=end-.000001&&clip.duration>0.5&&clip.duration<7.5,clip.id);
    assert.ok(!seen.has(clip.id));seen.add(clip.id);end=clip.start+clip.duration;
   }
  }
