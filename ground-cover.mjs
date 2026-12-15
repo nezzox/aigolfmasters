@@ -8,18 +8,23 @@ export const COVER_SHADOW_SIZE=768, COVER_SHADOW_RANGE=8;
 // Keep the dense vegetation buffer in layer order, and draw the sparse
 // stones separately so a rounded rock never costs extra vertices per blade.
 export function packCover(instances){
- let count=0;
- for(let i=5;i<instances.length;i+=6)if(Math.floor(instances[i])===3)count++;
- if(!count)return {data:instances,base:baseGrassCount(instances),plants:instances.length/6,stones:0};
- const data=new Float32Array(instances.length),plants=instances.length/6-count;
- let grow=0,rock=plants*6,base=0;
- for(let i=0;i<instances.length;i+=6){
-  const stone=Math.floor(instances[i+5])===3,k=stone?rock:grow;
-  for(let j=0;j<6;j++)data[k+j]=instances[i+j];
-  if(stone)rock+=6;
-  else{grow+=6;if(instances[i+4]<1)base++;}
+ let stones=0,heavy=0;
+ for(let i=5;i<instances.length;i+=6){
+   const type=Math.floor(instances[i]);
+   if(type===3)stones++;
+   if(type>=7)heavy++;
  }
- return {data,base,plants,stones:count};
+ if(!stones&&!heavy)return {data:instances,base:baseGrassCount(instances),plants:instances.length/6,heavy:0,stones:0};
+ const data=new Float32Array(instances.length),plants=instances.length/6-stones-heavy;
+ let grow=0,rough=plants*6,rock=(plants+heavy)*6,base=0;
+ for(let i=0;i<instances.length;i+=6){
+   const type=Math.floor(instances[i+5]),k=type===3?rock:type>=7?rough:grow;
+   for(let j=0;j<6;j++)data[k+j]=instances[i+j];
+   if(type===3)rock+=6;
+   else if(type>=7)rough+=6;
+   else{grow+=6;if(instances[i+4]<1)base++;}
+ }
+ return {data,base,plants,heavy,stones};
 }
 
 export const coverVertex=`#version 300 es
@@ -33,7 +38,7 @@ uniform vec4 plantPhase;
 uniform float growth,detailFade;
 uniform int bladeSteps;
 out vec3 vPos,stoneNormal;
-out float bladeT,species,fade,seed,bendLight;
+out float bladeT,species,fade,seed,bendLight,bladeSide;
 flat out int botanyKind;
 const float TAU=6.28318530718;
 const float levels[9]=float[9](0.,.56,.56,0.,.56,0.,.56,1.,.56);
@@ -61,7 +66,58 @@ void main(){
  float placementSeed=fract(shape.y);
  int kind=int(shape.z);botanyKind=kind;
  float distanceToEye=distance(eye,root);
- species=fract(shape.z);stoneNormal=vec3(0.,1.,0.);
+ species=fract(shape.z);stoneNormal=vec3(0.,1.,0.);bladeSide=0.;
+ if(kind>=7){
+   bool ordinary=kind==8;
+   int i=gl_VertexID%bladeSteps,stem=gl_VertexID/bladeSteps;
+   float k=float(stem), r=fract(placementSeed*38.157+k*.379);
+   // Additional cross sections only on the long ribbon. Short/fairway
+   // geometry retains its own budget and the background uses fewer cuts.
+   int segment=i/6, segments=(bladeSteps-3)/6, j=i%6;
+   bool tip=i>=bladeSteps-3;
+   float t=(float(segment)+(tip?(j==1?1.:0.):(j==1||j==2||j==4?1.:0.)))/float(segments+1);
+   bladeSide=tip?(j==1?0.:j==2?1.:-1.):(j==1||j==4||j==5?1.:-1.);
+   float wind=length(plantWind);
+   vec2 gust=plantWind/(wind+2.6),prevailing=normalize(vec2(.85,.51)+gust*.69);
+   float fan=(r-.5)*2.18+(r>.95?1.12:0.);
+   vec2 across0=vec2(-prevailing.y,prevailing.x);
+   vec2 facing=normalize(prevailing*cos(fan)+across0*sin(fan));
+   vec2 across=vec2(-facing.y,facing.x);
+   float phase=dot(root.xz,vec2(.48,.28));
+   float wave=.57+.32*sin(phase-plantPhase.z)+.11*sin(phase*1.91-plantPhase.w);
+   fade=(1.-smoothstep(27.,48.,distanceToEye))*growth;
+   if(stem>=3)fade*=detailFade*(1.-smoothstep(13.,24.,distanceToEye));
+   if(shape.y>=1.)fade*=1.-smoothstep(20.,34.,distanceToEye);
+   if(ordinary)fade*=1.-smoothstep(33.,46.,distanceToEye);
+   vec2 sweep=facing*(shape.x*.31);
+   float testT=clamp(dot(nearBall.xy-root.xz,sweep)/max(.001,dot(sweep,sweep)),0.,1.);
+   float closeBall=nearBall.z*(1.-smoothstep(.12,.45,distance(root.xz+testT*sweep,nearBall.xy)));
+   bool reed=!ordinary&&stem==2&&placementSeed>.92;
+   float h=shape.x*(.57+.56*r)*(stem<3?1.:.65)*(1.-.91*closeBall)*fade;
+   // Most blades track upward: a relaxed bend through the shoulder that
+   // eases near its top. A minority leans over, with wind adding motion
+   // rather than establishing a permanently horizontal tip.
+   float outer=smoothstep(.71,.99,r);
+   float curved=t*(.065+.075*r)+t*t*(.14+.15*r+.36*outer)-t*t*t*(.085+.08*r);
+   float width=(.009+.022*r)*(1.-pow(t,1.37))*(.81+.22*sin(t*3.14159265))*sqrt(fade)*mix(.66,1.,smoothstep(.25,.68,species));
+   float crown=t*(1.-(.055+.083*r+.10*outer)*t*t);
+   if(reed){h*=1.33;curved*=.42;crown=t*(1.-.049*t*t);width*=.29;}
+   vec2 offset=across0*((r-.5)*.24)+prevailing*((fract(r*13.9)-.5)*.16);
+   if(ordinary){
+     // Shorter leaves keep the reference's fan and overlapping, angled faces.
+     offset*=.74;
+     curved*=1.24;
+     width*=1.12-.13*outer;
+   }
+   vec2 curve=h*(curved*facing*(.78+.23*r)+gust*wave*t*t*.19);
+   float twist=sin(t*3.+r*5.7)*t*.26;
+   vec2 pos=offset+curve+(across+twist*facing)*width*bladeSide;
+   vPos=root+vec3(pos.x,h*crown-h*.09*bladeSide*t,pos.y);
+   bladeT=t;seed=r;
+   bendLight=.44+.56*abs(dot(facing,vec2(.58,.814)));
+   gl_Position=vp*vec4(vPos,1.);
+   return;
+ }
  if(kind>=4){
    int id=gl_VertexID%9,stem=gl_VertexID/9;
    float f=float(stem),t=levels[id],a=placementSeed*TAU+2.094395*f;

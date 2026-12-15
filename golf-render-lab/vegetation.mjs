@@ -17,8 +17,8 @@ const treeShapes=(hole,ground)=>hole.theme==='pacific-coast'?pacificTreeCollisio
  typeof hole.scenery==='function'?surveyTreeCollision(hole,ground):oldCourseTreeCollision(hole,ground);
 const sourceType=p=>p.type??p.tree??(p.kind===2?'pine':p.kind===1?'oak':'hawthorn');
 
-export async function loadVegetation(){
- const glb=await loadCompressedGlb(new URL('./assets/course-vegetation.glb',import.meta.url));
+export async function loadVegetation({cel=false}={}){
+ const glb=await loadCompressedGlb(new URL(cel?'./assets/course-vegetation-cel.glb':'./assets/course-vegetation.glb',import.meta.url));
  const prototypes=new Map();
  for(const family of FAMILIES)for(const variant of [0,1]){
   const levels=['Shrub','Heath'].includes(family)?['Near']:['Near','Far'];
@@ -37,12 +37,13 @@ export async function loadVegetation(){
 export function installVegetation(scene,loaded,hole,ground,{anchor,radius=Infinity,lie,pinAnchor,maxShrubs=72}={}){
  if(hole===currentHole||hole===currentCourse.holes[currentHole.number-1])
   hole={...hole,courseId:currentHole.courseId,bounds,tee,pin};
+ const anime=hole.animeArt===true;
  anchor??=hole.tee;
  const [ax,az]=Array.isArray(anchor)?anchor.length===3?[anchor[0],anchor[2]]:anchor:[anchor.x,anchor.z];
  const within=(x,z)=>Math.hypot(x-ax,z-az);
  const source=treeSource(hole),shapes=new Map(treeShapes(hole,ground).map(p=>[p.id,p]));
  const detailed=new Set(source.map(p=>({id:p.id,d:Math.min(within(p.x,p.z),pinAnchor?Math.hypot(p.x-pinAnchor[0],p.z-pinAnchor[1]):Infinity)}))
-  .filter(p=>p.d<49).sort((a,b)=>a.d-b.d).slice(0,8).map(p=>p.id));
+  .filter(p=>p.d<49).sort((a,b)=>a.d-b.d).slice(0,anime?14:8).map(p=>p.id));
  const batches=new Map(),instance=new T.Object3D(),tint=new T.Color();
  function add(p,name,shadows){
   const id=name+(shadows?':shadow':':plain');
@@ -62,7 +63,11 @@ export function installVegetation(scene,loaded,hole,ground,{anchor,radius=Infini
   // Align the modeled lean to the bearing of the preserved original
   // collision trunk. Geometry never installs or replaces a collider.
   const yaw=lean>.001?Math.atan2(-dz,dx):frac(salt,11)/2**32*Math.PI*2;
-  const breadth=family==='Coastal'&&sourceType(p)==='hawthorn'?.90:sourceType(p)==='gum'?.83:1;
+  const normalBreadth=family==='Coastal'&&sourceType(p)==='hawthorn'?.90:sourceType(p)==='gum'?.83:1;
+  // Give the forest larger silhouettes without moving trunks or blockers.
+  // Limit the stronger spread where a trunk stands next to playable turf.
+  const planted=anime&&[[0,0],[2.5,0],[-2.5,0],[0,2.5],[0,-2.5]].every(([u,v])=>rough.has(lie?.(x+u,z+v)));
+  const breadth=normalBreadth*(planted?(family==='Pine'?1.31:1.24):1);
   add({x,z,y:shape.base,yaw,sx:H*breadth,sy:H,sz:H*breadth,ink:.84+.20*frac(salt,17)/2**32},
       key(family,variant,detailed.has(id)?'Near':'Far'),d<76);
   installedTrees.push({id,x,z});treeCount++;

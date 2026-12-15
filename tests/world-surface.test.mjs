@@ -47,3 +47,48 @@ test('matte body paint has its own material, not the sand mark or turf shader',a
  assert.ok(!Object.values(MAT).includes(SAND_TRACE_MATERIAL));
  assert.notEqual(MAT.robotMatte,SAND_TRACE_MATERIAL);
 });
+
+test('preview grass follows the original rough and heavy rough without changing other cover',async()=>{
+ const {roughTile}=await import('../world-art.mjs');
+ const lie=(x,z)=>z<1?'green':x<3?'fairway':x>5?'heavy':'rough';
+ const terrain=(x,z)=>.13*x+.2*z;
+ const botany={herb:.18,seed:.14,stone:.14};
+ const original=roughTile(0,0,lie,terrain,25,botany,4);
+ const styled=roughTile(0,0,lie,terrain,25,botany,4,true);
+ assert.equal(styled.length,original.length);
+ let hits=0,rough=0,rocks=0,oldHeight=0,newHeight=0;
+ let roughHeight=0,heavyHeight=0,roughCanopy=0,heavyCanopy=0,understory=0;
+ for(let k=0;k<original.length;k+=6){
+   assert.deepEqual(styled.slice(k,k+3),original.slice(k,k+3));
+   const type=Math.floor(styled[k+5]),oldType=Math.floor(original[k+5]);
+   if(type===7){
+     assert.equal(lie(styled[k],styled[k+2]),'heavy');
+     assert.ok(oldType<=2);
+     assert.ok(styled[k+3]>.14);
+     if(oldType===0){oldHeight+=original[k+3];newHeight+=styled[k+3];}
+     if(styled[k+4]<1){heavyHeight+=styled[k+3];heavyCanopy++;}
+     hits++;
+   }else if(type===8){
+     const x=styled[k],z=styled[k+2];
+     assert.equal(lie(x,z),'rough');
+     assert.ok([[.32,0],[-.32,0],[0,.32],[0,-.32]].every(([dx,dz])=>lie(x+dx,z+dz)==='rough'));
+     assert.ok(oldType<=2);
+     assert.ok(styled[k+3]>=.12&&styled[k+3]<.75);
+     if(styled[k+4]<1){roughHeight+=styled[k+3];roughCanopy++;}
+     if(styled[k+4]>=1&&original[k+3]<.12)understory++;
+     assert.equal(styled[k+4],original[k+4]);
+     rough++;
+   }else{
+     assert.deepEqual(styled.slice(k,k+6),original.slice(k,k+6));
+     if(oldType===3)rocks++;
+   }
+ }
+ assert.ok(hits>100&&rough>50&&rocks>0);
+ assert.ok(newHeight>oldHeight*1.35);
+ assert.ok(understory>35,'the shorter strands fill gaps in ordinary rough');
+ assert.ok(roughHeight/roughCanopy<heavyHeight/heavyCanopy*.8,'ordinary rough stays shorter');
+ for(const unchanged of ['green','fairway','water','sand','desert']){
+   const classify=()=>unchanged;
+   assert.deepEqual(roughTile(-1,0,classify,terrain,13,botany,4,true),roughTile(-1,0,classify,terrain,13,botany,4));
+ }
+});

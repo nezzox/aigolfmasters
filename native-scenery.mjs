@@ -4,11 +4,12 @@
 import * as T from './golf-render-lab/vendor/three/build/three.module.js';
 import {loadBuildings,installBuildings} from './golf-render-lab/buildings.mjs';
 import {yardLayout} from './golf-render-lab/clubhouse-yard-layout.mjs';
+import {coursePropLayout} from './course-prop-layout.mjs';
 
 export const SCENERY_SURFACE=36,SCENERY_LEAF=37,SCENERY_GLASS=38,SCENERY_METAL=39;
 const top=new T.Vector3(0,1,0),chunkSize=42,swardKinds=['rough','fairway','green'],atlasSize=256;
 const known=src=>new URL('./golf-render-lab/assets/'+src,import.meta.url);
-let shared;
+const shared=new Map();
 async function loadSwardFields(){
  if(typeof createImageBitmap!=='function')return null;
  const images=await Promise.all(swardKinds.map(async key=>{
@@ -19,20 +20,38 @@ async function loadSwardFields(){
  }));
  return images;
 }
-export function loadNativeScenery(){
- return shared??=(async()=>{
-  let timer;
+export function loadNativeScenery({celVegetation=false}={}){
+ if(shared.has(celVegetation))return shared.get(celVegetation);
+ const task=(async()=>{
+  let timer,propTimer;
   const vegetationModule=import('./golf-render-lab/vegetation.mjs');
   const loader=import('./golf-render-lab/dryland.mjs').then(m=>m.loadCompressedGlb);
-  const settled=Promise.allSettled([loadBuildings(),vegetationModule.then(async m=>({meshes:await m.loadVegetation(),install:m.installVegetation})),
+  const styled=vegetationModule.then(async m=>{
+   if(celVegetation){
+    try{return {meshes:await m.loadVegetation({cel:true}),install:m.installVegetation,style:'cel-blender'};}
+    catch{/* Fall back to the original vegetation without blocking play. */}
+   }
+   return {meshes:await m.loadVegetation(),install:m.installVegetation,style:'native-blender'};
+  });
+  // Decorative props must not starve the original art if an optional asset
+  // is unavailable or slow on a first connection.
+  const optionalProps=Promise.race([
+   loader.then(run=>run(known('course-props.glb'))),
+   new Promise(resolve=>{propTimer=setTimeout(()=>resolve(null),3200);}),
+  ]).finally(()=>clearTimeout(propTimer));
+  const settled=Promise.allSettled([loadBuildings(),styled,
     loader.then(run=>run(known('clubhouse-yard.glb'))),
-    loader.then(run=>run(known('pebble-7-cliffs.glb'))),loadSwardFields()]);
+    loader.then(run=>run(known('pebble-7-cliffs.glb'))),loadSwardFields(),
+    celVegetation?loader.then(run=>run(known('augusta-12-bank.glb'))):null,
+    optionalProps]);
   const result=await Promise.race([settled,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),7500);})]);
   clearTimeout(timer);
   if(!result)return null;
-  const [buildings,vegetation,yard,cliff,sward]=result.map(v=>v.status==='fulfilled'?v.value:null);
-  return buildings||vegetation||yard||cliff||sward?{buildings,vegetation,yard,cliff,sward}:null;
+  const [buildings,vegetation,yard,cliff,sward,augustaBank,props]=result.map(v=>v.status==='fulfilled'?v.value:null);
+  return buildings||vegetation||yard||cliff||sward||augustaBank||props?{buildings,vegetation,yard,cliff,sward,augustaBank,props}:null;
  })();
+ shared.set(celVegetation,task);
+ return task;
 }
 const gamma=x=>x<=.0031308?12.92*x:1.055*Math.pow(Math.max(0,x),1/2.4)-.055;
 const encoded=(x,y,z)=>[gamma(x),gamma(y),gamma(z)];
@@ -81,7 +100,7 @@ function category(mat,id,meshIsPlant){
  if(/Metal|Alloy|Chrome/i.test(mat.name)&&mat.metalness>.38)return SCENERY_METAL;
  return SCENERY_SURFACE;
 }
-function pushPart(parts,node,matrix,tint=null,isPlant=false){
+function pushPart(parts,node,matrix,tint=null,isPlant=false,tintEnamelOnly=false){
  const geo=node.geometry,positions=geo?.attributes.position;
  if(!positions)return;
  const mats=Array.isArray(node.material)?node.material:[node.material];
@@ -94,7 +113,7 @@ function pushPart(parts,node,matrix,tint=null,isPlant=false){
   const mat=mats[materialIndex];
   if(!mat||count<3)continue;
   const stored=[mat.color?.r??1,mat.color?.g??1,mat.color?.b??1];
-  if(tint){stored[0]*=tint.r;stored[1]*=tint.g;stored[2]*=tint.b;}
+  if(tint&&(!tintEnamelOnly||mat.name.startsWith('Field enamel'))){stored[0]*=tint.r;stored[1]*=tint.g;stored[2]*=tint.b;}
   parts.push({positions,index,normal,color,uv,matrix,matrixNormal:new T.Matrix3().getNormalMatrix(matrix),
    start,count,mat,rgb:stored,kind:category(mat,mat.name,isPlant),corners,chunk});
  }
@@ -159,16 +178,58 @@ function toGeometry(parts,textureMap){
  return {positions:p,normals:normal,uv,ranges,triangles:count/3};
 }
 function fixtureYard(kit,yards,parts){
- if(!kit?.scene)return;
- const scene=kit.scene;scene.updateMatrixWorld(true);
+ if(!kit?.scene)return [];
+ const scene=kit.scene,rendered=[];scene.updateMatrixWorld(true);
  const normal=new T.Vector3(),angle=new T.Quaternion(),north=new T.Quaternion(),d=new T.Object3D();
  for(const yard of yards)for(const item of yard.items){
   const proto=scene.getObjectByName(item.kind);if(!proto)continue;
   const inv=proto.matrixWorld.clone().invert();
   d.position.set(item.x,item.y+.014,item.z);angle.setFromUnitVectors(top,normal.fromArray(item.normal).normalize());
   north.setFromAxisAngle(top,item.yaw);d.quaternion.copy(angle).multiply(north);d.updateMatrix();
+  const before=parts.length;
   proto.traverse(o=>{if(o.isMesh)pushPart(parts,o,d.matrix.clone().multiply(inv).multiply(o.matrixWorld));});
+  if(parts.length>before)rendered.push({id:yard.site,kind:item.kind,x:item.x,z:item.z});
  }
+ return rendered;
+}
+function courseFixtures(kit,props,parts){
+ const authored=kit.props?.scene,legacy=kit.yard?.scene,rendered=[];
+ const normal=new T.Vector3(),angle=new T.Quaternion(),north=new T.Quaternion(),d=new T.Object3D();
+ const color={
+  links:new T.Color(.50,.73,.60),warm:new T.Color(.97,.84,.64),park:new T.Color(.65,.94,.75),
+ };
+ const digitOffset=new T.Matrix4(),localRoot=new T.Matrix4();
+ authored?.updateMatrixWorld(true);legacy?.updateMatrixWorld(true);
+ const primitives=new Map();
+ function append(name,tint,dx=0){
+  if(!primitives.has(name)){
+   const proto=authored?.getObjectByName(name)??legacy?.getObjectByName(name),sub=[];
+   if(proto){
+    const inverse=proto.matrixWorld.clone().invert();
+    proto.traverse(o=>{if(o.isMesh)sub.push([o,inverse.clone().multiply(o.matrixWorld)]);});
+   }
+   primitives.set(name,sub);
+  }
+  localRoot.copy(d.matrix);
+  if(dx)localRoot.multiply(digitOffset.makeTranslation(dx,0,0));
+  for(const [object,transform] of primitives.get(name))
+   pushPart(parts,object,localRoot.clone().multiply(transform),tint,false,true);
+ }
+ for(const item of props){
+  d.position.set(item.x,item.y+.014,item.z);
+  angle.setFromUnitVectors(top,normal.fromArray(item.normal).normalize());
+  north.setFromAxisAngle(top,item.yaw);d.quaternion.copy(angle).multiply(north);d.updateMatrix();
+  const before=parts.length;
+  append(item.kind,color[item.style]);
+  if(parts.length===before)continue;
+  if(item.kind==='Tee_Sign'){
+   const digits=String(item.number);
+   for(let i=0;i<digits.length;i++)append('Hole_Digit_'+digits[i],null,.106+(.5*(digits.length-1)-i)*.103);
+  }
+  const {kind,x,z,site}=item;
+  rendered.push({kind,x,z,site,triangles:parts.slice(before).reduce((sum,p)=>sum+p.count/3,0)});
+ }
+ return rendered;
 }
 function bumpNearCourse(hole,site){
  const route=hole.route?.length>1?hole.route:[hole.tee,hole.pin];
@@ -181,12 +242,14 @@ function bumpNearCourse(hole,site){
 }
 export function nativeSceneryFor(kit,textureMap,hole,ground,lie){
  const parts=[],treeIds=new Set(),buildingIds=new Set();
- const stats={trees:[],buildings:[],yards:[],shrubs:0,triangles:0,cliff:false};
+ const stats={trees:[],buildings:[],yards:[],props:[],shrubs:0,triangles:0,cliff:false,vegetationStyle:'built-in'};
  if(!kit)return {geometry:toGeometry([],new Map()),treeIds,buildingIds,stats};
  const scene=new T.Scene();
  try{
+  let buildingPlan=[],yards=[];
+  const scenery=hole.scenery?.();
   if(kit.buildings){
-   const source=hole.scenery?.()?.polygons??[];
+   const source=scenery?.polygons??[];
    // Every dot near any part of the full route, not a render-lab pin-only crop.
    const h=source.length?{...hole,scenery:()=>({polygons:source.filter(p=>
      p.kind==='building'&&p.outline.some(q=>bumpNearCourse(hole,q)))})}:hole;
@@ -195,8 +258,9 @@ export function nativeSceneryFor(kit,textureMap,hole,ground,lie){
    if(buildings.group){
     for(const b of buildings.plan){buildingIds.add(b.id);stats.buildings.push({id:b.id,source:b.source,character:b.character});}
     collect(buildings.group,parts);
-    const yards=kit.yard?yardLayout(hole,buildings,ground,lie):[];
-    fixtureYard(kit.yard,yards,parts);stats.yards=yards.flatMap(q=>q.items.map(i=>({id:q.site,kind:i.kind,x:i.x,z:i.z})));
+    buildingPlan=buildings.plan;
+    yards=kit.yard?yardLayout(hole,buildings,ground,lie):[];
+    stats.yards=fixtureYard(kit.yard,yards,parts);
     buildings.dispose();
    }
   }
@@ -206,15 +270,28 @@ export function nativeSceneryFor(kit,textureMap,hole,ground,lie){
    const inView={...hole,mappedAt:hole.mappedAt??((x,z)=>lie(x,z))};
    const trees=kit.vegetation.install(scene,kit.vegetation.meshes,inView,ground,{anchor:hole.tee,radius:Infinity,lie,pinAnchor:hole.pin,maxShrubs:26});
    for(const p of trees.installedTrees){treeIds.add(p.id);stats.trees.push(p);}
-   stats.shrubs=trees.shrubCount;collect(trees.layer,parts,true);trees.dispose();
+   stats.shrubs=trees.shrubCount;stats.vegetationStyle=kit.vegetation.style;collect(trees.layer,parts,true);trees.dispose();
+  }
+  if(kit.props?.scene||kit.yard?.scene){
+   try{
+    const props=coursePropLayout(hole,ground,lie,{
+     buildings:buildingPlan,yards,trees:stats.trees,scenery,haveKit:Boolean(kit.props?.scene),haveYard:Boolean(kit.yard?.scene),
+    });
+    const details=[];
+    stats.props=courseFixtures(kit,props,details);
+    for(const detail of details)parts.push(detail);
+   }catch(error){console.warn('Course fixtures unavailable; original scenery kept.',error);}
   }
   if(kit.cliff?.scene&&hole.courseId==='pebble-beach'&&hole.number===7){
    collect(kit.cliff.scene,parts);stats.cliff=true;
+  }
+  if(kit.augustaBank?.scene&&hole.augustaReference){
+   collect(kit.augustaBank.scene,parts);stats.augustaBank=true;
   }
   const geometry=toGeometry(parts,textureMap);
   stats.triangles=geometry.triangles;return {geometry,treeIds,buildingIds,stats};
  }catch(error){
   console.warn('Staying on native fallback art for this hole.',error);
-  return {geometry:toGeometry([],new Map()),treeIds:new Set(),buildingIds:new Set(),stats:{...stats,trees:[],buildings:[],yards:[],triangles:0,cliff:false}};
+  return {geometry:toGeometry([],new Map()),treeIds:new Set(),buildingIds:new Set(),stats:{...stats,trees:[],buildings:[],yards:[],props:[],triangles:0,cliff:false,vegetationStyle:'built-in'}};
  }
 }

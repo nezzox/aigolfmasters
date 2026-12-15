@@ -1,3 +1,4 @@
+import {augustaCreekLevel,subdivideWater} from './augusta-12-art.mjs';
 import {terrainPath,teeMarker,localCourseProps,footprintRoof} from './course-scenics.mjs';
 import {architectureFacade,architecturePalette,footprintArea} from './course-architecture.mjs';
 import {joinedStreamQuads} from './shore-detail.mjs';
@@ -61,7 +62,7 @@ function distanceSquared(r,x,z,limit=Infinity){
 // Signed bank lookups needed by the small tiles are local, even on a
 // 500-vertex lake. Keep the polygon's original ray-crossing convention.
 function bankIndex(rings){
- const strips=new Map(),edges=new Map(),row=8,cell=6,max=1.5;
+ const strips=new Map(),edges=new Map(),row=8,cell=6,max=3.25;
  const add=(map,key,e)=>{
   let list=map.get(key);
   if(!list)map.set(key,list=[]);
@@ -133,13 +134,13 @@ export function makeWaterTable(h,ground){
    const isModeled=h.terrainMode==='modeled';
    const raw=isModeled?(q??median)-.34:median??q-.22;
    const level=Math.min(raw+.052,spill-.12);
-   const bedY=(x,z,y)=>{
+   const bedY=(x,z,y,rounded=false,waterline=level)=>{
     // The dry shoulder stays intact. The fine shore mesh follows a short
     // inward roll into the bed, instead of hiding metres of mapped water
     // beneath coarse ground facets.
-    const bottom=level-.175;
+    const bottom=waterline-.175;
     if(y<=bottom)return y;
-    const blend=.50+.32*clamp(y-level-.30,0,2.1);
+    const blend=rounded?.56+.88*clamp(y-waterline-.30,0,2.8):.50+.32*clamp(y-level-.30,0,2.1);
     const pad=.10,t=clamp((bankLookup.distance(x,z,pad+blend)-pad)/blend);
     return y+(bottom-y)*t*t*(3-2*t);
    };
@@ -274,9 +275,9 @@ export function surveyTreeCollision(h,groundHeight){
  return surveyTreeShapes(h,groundHeight,surveyTrees(h));
 }
 
-export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=makeWaterTable(h,groundHeight),replaced}){
+export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=makeWaterTable(h,groundHeight),replaced,augustaReference=false,waterlines,shoreFinish}){
  const omit={building:[],tree:[]};
- const built=[],teeMarks=[],foliage=[],water=[],flightTrees=[];
+ const built=[],teeMarks=[],foliage=[],water=[],flightTrees=[],bankShale=[];
  const shape=h.scenery(),env=landscapeProfile(h.courseId),{rough,sand,wild,bed}=env;
  const [x0,x1,z0,z1]=h.bounds;
  const at=(x,z,d=0)=>[x,groundHeight(x,z)+d,z];
@@ -299,13 +300,57 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
    foliage.push(...A,lo,1,tone,material,...B,hi,1,tone,material,...C,hi,0,tone,material,
                 ...A,lo,1,tone,material,...C,hi,0,tone,material,...D,lo,0,tone,material);
  }
+ // Put small irregular slabs on the wet side only. These are rendered
+ // in the original scenic batch, never in the ground or collision inputs.
+ let bankDetails=0;
+ function addBankShale(lake,waterline){
+   if(h.terrainMode==='modeled'&&env.code===1)return;
+   const seed=random(h.number*1319+lake.outline.length*163);
+   const max=26;
+   for(const ring of [lake.outline,...lake.holes])for(let i=0;i<ring.length&&bankDetails<max;i++){
+     const a=ring[i],b=ring[(i+1)%ring.length],span=len(a,b);
+     if(span<1.6)continue;
+     const count=Math.ceil(span/4.2),dx=(b[0]-a[0])/span,dz=(b[1]-a[1])/span;
+     for(let j=0;j<count&&bankDetails<max;j++){
+       if(seed()>.62)continue;
+       const [x,z]=lerp(a,b,(j+.18+seed()*.64)/count);
+       if(len([x,z],h.pin)>58||h.courseId==='tpc-sawgrass-stadium'&&h.number===17&&len([x,z],h.pin)<33)continue;
+       const side=lake.within(x-dz*.32,z+dx*.32)?1:-1,nx=-dz*side,nz=dx*side;
+       const level=waterline?waterline(x,z):lake.level;
+       const dry=h.sceneryHeight?.(x-nx*.38,z-nz*.38)??groundHeight(x-nx*.38,z-nz*.38);
+       if(dry-level<.24||dry-level>1.85)continue;
+       const cx=x+nx*.65,cz=z+nz*.65,w=.24+.50*seed(),d=.16+.18*seed(),rise=.07+.30*seed();
+       const base=Array.from({length:6},(_,k)=>{
+         const angle=k*TAU/6,u=Math.cos(angle)*w,v=Math.sin(angle)*d;
+         return [cx+dx*u+nx*v,cz+dz*u+nz*v];
+       });
+       if(!base.every(([u,v])=>lake.within(u,v)))continue;
+       const high=base.map(([u,v])=>[cx+(u-cx)*.74,level+rise*(.62+seed()*.49),cz+(v-cz)*.74]);
+       const low=base.map(([u,v])=>[u,level-.08,v]);
+       const palette=shade(shoreFinish.edge,.81+seed()*.36);
+       for(let k=0;k<6;k++){
+         const q=(k+1)%6;quad(bankShale,palette,MAT.coastalRock,low[k],low[q],high[q],high[k]);
+         if(k>0&&k<5)tri(bankShale,shade(palette,1.17),MAT.coastalRock,high[0],high[k],high[q]);
+       }
+       bankDetails++;
+     }
+   }
+ }
  function extraWater(){
    for(const lake of lakes.ponds){
     const y=lake.level;
     const geometry=roofTriangles(lake.outline,lake.holes);
     // Keep islands and peninsulas above water. Analytic waves are only a
     // material; mapped pond boundaries are real vector polygons.
-    for(const [a,b,c] of geometry)tri(water,[.245,.346,.332],MAT.pond,xz(...a,y),xz(...b,y),xz(...c,y));
+    const creek=augustaReference&&lake.within(2,135);
+    const waterline=creek?(x,z)=>augustaCreekLevel(y,x,z):waterlines?.get(lake);
+    const vertex=([x,z])=>[x,waterline?waterline(x,z):y,z];
+    const emit=(a,b,c)=>tri(water,[.245,.346,.332],MAT.pond,vertex(a),vertex(b),vertex(c));
+    // Bound the detailed mesh: smaller inland ponds reach a short
+    // wave-bank transition at 2-3 subdivisions; Augusta keeps its proof.
+    const level=creek?4:waterline?geometry.length<=235?3:2:0;
+    for(const [a,b,c] of geometry)if(level)subdivideWater(a,b,c,level,emit);else emit(a,b,c);
+    if(shoreFinish&&!creek)addBankShale(lake,waterline);
     if(h.courseId==='tpc-sawgrass-stadium'&&h.number===17){
      const ring=lake.outline,center=h.pin;
      // Low timbers inspired by the documented bulkhead. Only install beside
@@ -628,5 +673,5 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
     const k=h.mappedAt(x,z);
     return inView(x,z)&&clear(x,z,pad)&&(habitatLie.has(k)||k===null&&env.code===1);
   }});
- return {built,teeMarks,water,foliage,flightTrees,omit,flex:new Float32Array(foliage.length/7*4)};
+ return {built,teeMarks,water,foliage,flightTrees,omit,bankShale,bankDetails,flex:new Float32Array(foliage.length/7*4)};
 }

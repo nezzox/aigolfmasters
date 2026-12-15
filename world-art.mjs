@@ -26,7 +26,7 @@ function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;retur
 // triangles in the course mesh. Each patch has a stable world-coordinate seed
 // so camera moves and repeated shots see the same blades.
 export const roughTileSize=STONE_TILE_SIZE;
-export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,botany=null,layers=1){
+export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,botany=null,layers=1,heavyArt=false){
   const cell=roughTileSize, seed=Math.imul(col+137,79811)+Math.imul(row+431,13873)+192517;
   const rootX=col*cell,rootZ=row*cell,instances=[],span=density;
   for(let layer=0;layer<layers;layer++){
@@ -36,10 +36,11 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
      const x=rootX+(i+(.07+.86*r()+ox)%1)*cell/span;
      const z=rootZ+(j+(.07+.86*r()+oz)%1)*cell/span;
      const lie=lieAt(x,z);
-     const desert=lie==='desert';
+     const desert=lie==='desert',tallArt=heavyArt&&lie==='heavy';
      if(lie!=='rough'&&lie!=='heavy'&&(!desert||layer>0))continue;
      const clear=(q,v)=>{const l=lieAt(q,v);return desert?l==='desert':l==='rough'||l==='heavy';};
      if(!clear(x-.24,z)||!clear(x+.24,z)||!clear(x,z-.24)||!clear(x,z+.24))continue;
+     const closeRough=heavyArt&&lie==='rough'&&[[-.32,0],[.32,0],[0,-.32],[0,.32]].every(([dx,dz])=>lieAt(x+dx,z+dz)==='rough');
      const [wrack,drain]=roughPattern(x,z);
      // Broad windrows overlap much smaller, irregular tussocks. A shorter
      // undergrowth remains between the tall islands and changes colour in wet
@@ -58,7 +59,11 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
      // A fourth low layer breaks bare gaps under the taller original
      // stems, without increasing the number of large dry tufts or stones.
      if(layer===3){
-       if(r()<.73)instances.push(x,groundHeight(x,z)-.009,z,.049+r()*(lie==='heavy'?.107:.072),1+Math.min(r(),.9999999),.18+r()*.54);
+       if(r()<.73){
+         const low=.049+r()*(lie==='heavy'?.107:.072),seed=1+Math.min(r(),.9999999),hue=.18+r()*.54;
+         const size=tallArt?.18+low*1.35:closeRough?.16+low*1.13:low;
+         instances.push(x,groundHeight(x,z)-.009,z,size,seed,(tallArt?7:closeRough?8:0)+hue);
+       }
        continue;
      }
      const thick=tuft>(lie==='heavy'?-.37:-.13);
@@ -88,6 +93,16 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
          species-=Math.floor(species); size=h;
        }
      }
+     // Taller blades reuse the original roots. Keep the fairway edge clear.
+     if((tallArt||closeRough)&&species<3){
+       const row=.5+.5*Math.sin(.53*x-.28*z+.94*Math.sin(z*.19));
+       const interior=r=>[[r,0],[-r,0],[0,r],[0,-r]].every(([dx,dz])=>lieAt(x+dx,z+dz)===lie);
+       const skirt=interior(1.7)?1:interior(.75)?.63:.30;
+       const accent=species>=1;
+       size=(.31+.39*seedValue+.29*row+.22*size)*(.49+.51*skirt)*(accent?.69:1);
+       if(closeRough)size*=.65;
+       species=(tallArt?7:8)+.69*skirt+.30*(species%1);
+     }
      instances.push(x,groundHeight(x,z)-.009,z,size,(layer?1:0)+Math.min(seedValue,.9999999),species);
    }
   }
@@ -96,9 +111,9 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
   return new Float32Array(instances);
 }
 
-export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes,replaced}) {
+export function buildWorld({tri,quad,box,bar,at,fringe,groundHeight=height,lakes,replaced,augustaReference,waterlines,shoreFinish}) {
   if(currentHole.theme==='pacific-coast')return buildPacificWorld({tri,quad,box,bar,groundHeight,h:{...currentHole,bounds,tee,pin},MAT,replaced});
-  if(typeof currentHole.scenery==='function')return buildSurveyWorld({tri,quad,box,bar,groundHeight,h:{...currentHole,bounds,tee,pin},MAT,lakes,replaced});
+  if(typeof currentHole.scenery==='function')return buildSurveyWorld({tri,quad,box,bar,groundHeight,h:{...currentHole,bounds,tee,pin},MAT,lakes,replaced,augustaReference,waterlines,shoreFinish});
   const built=[], teeMarks=[], foliage=[], water=[], flexData=[], flightTrees=[],omit={building:[],tree:[]};
  const mark=(id,fn)=>{const a=built.length;fn();if(replaced?.buildingIds.has(id)&&built.length>a)omit.building.push([a,built.length]);};
   const classicBurn=currentHole.number===1;

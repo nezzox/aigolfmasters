@@ -1691,7 +1691,7 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
    zone:(y,a)=>.20*(1-smooth(-.62,-.29,y))*(.55+.45*Math.abs(Math.cos(a)))*smooth(-.03,.22,Math.sin(a)),
    glaze:{wrap:armor?1.26:1.04,lower:armor?-.52:-.41,upper:armor?.72:.66,rim:[.041,.055,.068],color:[.009,.017,.025],face:screenFace(hs.face)},
  });
- const helmetTrim=trimFor(hs.hue);
+ const helmetTrim=state.anime?[.107,.250,.426]:trimFor(hs.hue);
  const placeOnCowl=(phi,y,lift)=>{
    const {p:at,n}=cowlSurface(y,phi);
    const normal=offset([[0,0,0],...headF.slice(1)],...n);
@@ -1711,7 +1711,7 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
    };
    disc(.275,.258,.0032,helmetTrim);
    disc(.221,.200,.0044,mix(helmetTrim,hs.hue,.42));
-   disc(.132,.120,.0055,mix(helmetTrim,hs.hue,.26));
+   disc(.132,.120,.0055,state.anime?[.978,.559,.204]:mix(helmetTrim,hs.hue,.26));
    disc(.062,.065,.0063,obsidian);
    for(let i=0;i<3;i++){
      const x=theta+side*(.070+i*.039),y=.005;
@@ -1722,7 +1722,7 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
    for(let j=0;j<10;j++){
      const a=stripe+side*(j/10)*.55,b=stripe+side*((j+1)/10)*.55;
      const y=.42-.15*j/10,n=.42-.15*(j+1)/10;
-     quadSmooth(helmetTrim,'matte',placeOnCowl(a,y,.0019),placeOnCowl(b,n,.0019),placeOnCowl(b,n+.05,.0019),placeOnCowl(a,y+.05,.0019));
+     quadSmooth(state.anime?[.927,.283,.198]:helmetTrim,'matte',placeOnCowl(a,y,.0019),placeOnCowl(b,n,.0019),placeOnCowl(b,n+.05,.0019),placeOnCowl(a,y+.05,.0019));
    }
  }
 

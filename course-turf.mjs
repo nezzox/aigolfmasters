@@ -26,6 +26,18 @@ export function sampleTurfClasses({width,height,bounds},classify){
  return data;
 }
 
+// Survey vegetation classes that resolve to the existing Heavy Rough lie.
+export const heavyRoughPaintColor=kind=>['heavy','wetland','heath','scrub','wood'].includes(kind)?'#fff':'#000';
+
+export function sampleHeavyRoughMask({width,height,bounds},classify){
+ const [x0,z0,dx,dz]=bounds,data=new Uint8Array(width*height);
+ for(let j=0,i=0;j<height;j++){
+  const z=z0+(j+.5)*dz/height;
+  for(let k=0;k<width;k++,i++)if(classify(x0+(k+.5)*dx/width,z)==='heavy')data[i]=255;
+ }
+ return data;
+}
+
 /** Add a narrow intermediate cut, outward from (never part of) the green's
  * lie. Only boundary texels stamp an apron, with true metric X/Z costs. */
 export function markGreenCollar(data,{width,height,bounds},metres=.70){

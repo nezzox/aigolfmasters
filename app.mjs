@@ -323,7 +323,7 @@ const plan=planner(ui.map);
 const opening=showCourseLoading(soloCourse.name,'Setting up the 3D renderer…');
 try{
  await yieldForPaint();
- render=view3d(ui.scene);
+ render=view3d(ui.scene,{celPreview:true});
  opening.stage(45,'Preparing course textures…');
  await render.assetsReady;
  opening.stage(80,'Warming up the first view…');

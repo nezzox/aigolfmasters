@@ -47,3 +47,18 @@ test('extra rough coverage is lower and leaves the existing seed pattern unchang
  assert(four.length>three.length*1.22);
  for(let k=three.length;k<four.length;k+=6)assert(four[k+3]<.157&&four[k+5]<1);
 });
+
+test('anime foreground grass fills rough gaps and still separates cut heights',()=>{
+ const tile=(kind,anime)=>shortTurfTile(0,0,()=>kind,()=>3,anime);
+ const green=tile('green',true),fair=tile('fairway',true);
+ assert.equal(green.length,fair.length);
+ const rough=tile('rough',true),heavy=tile('heavy',true);
+ assert(rough.length>1.3*tile('rough',false).length);
+ assert.equal(rough.length,heavy.length);
+ for(let i=0;i<green.length;i+=6){
+   assert.deepEqual(green.subarray(i,i+3),fair.subarray(i,i+3));
+   assert.ok(green[i+3]<fair[i+3]*.32&&green[i+3]>.007);
+ }
+ assert.equal(tile('water',true).length,0);
+ assert.equal(tile('sand',true).length,0);
+});

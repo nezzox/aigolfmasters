@@ -1,3 +1,5 @@
+import {courseFinish,shoreWaterline} from './course-finish.mjs';
+import {augustaCreekLevel} from './augusta-12-art.mjs';
 import {SOLID_STONE_MIN} from './rough-stones.mjs';
 import {referenceLight} from './reference-light.mjs';
 import {linksTurf} from './links-turf.mjs';
@@ -21,13 +23,14 @@ import {pacificTerrain} from './pebble-world.mjs';
 import {landscapeProfile,makeWaterTable} from './course-landscape.mjs';
 import {createGrassMotion,coverDetail,coverAltitude,coverBirth} from './grass-motion.mjs';
 
-import {turfAtlasLayout,turfPaintColor,sampleTurfClasses,markGreenCollar} from './course-turf.mjs';
+import {turfAtlasLayout,turfPaintColor,sampleTurfClasses,markGreenCollar,heavyRoughPaintColor,sampleHeavyRoughMask} from './course-turf.mjs';
 import {SURFACE_ORDER} from './courses/source-terrain.mjs';
 import {packCover,coverVertex,coverDepth,CLOSE_STEM,SIMPLE_STEM,STONE_VERTEX_COUNT,COVER_SHADOW_SIZE,COVER_SHADOW_RANGE} from './ground-cover.mjs';
 import {shortTurfTile,SHORT_TILE,SHORT_REACH,SHORT_SINK,SHORT_BLADES} from './short-turf.mjs';
 import {makeRoughTileQueue} from './rough-tile-queue.mjs';
 import {courseBotany,decorationLie} from './course-botany.mjs';
 import {makeTreeAtlas,tagTreeFlex,treeFlexGLSL,TREE_FLEX_TAG,denseUnderstoryBeds} from './vegetation.mjs';
+import {CEL_TUFT,celTufts} from './cel-tufts.mjs';
 import {makeSandTraces,sandTraceMesh,SAND_TRACE_MATERIAL} from './sand-traces.mjs';
 const vertex=`#version 300 es
 layout(location=0) in vec3 p;
@@ -67,6 +70,11 @@ void main(){
   vec3 packedBark=(col-2.)*256.;
   c=floor(packedBark)/255.;
   timberNormal=(fract(packedBark)-.5)/.375;
+ }
+ if(material==${CEL_TUFT}){
+   float flex=terrainNormal.w*terrainNormal.w;
+   pos.xz+=plantWind/(1.+length(plantWind))*flex*.48*sin(plantPhase.x+.9*p.x+.38*p.z);
+   pos.y-=smoothstep(42.,58.,distance(eye,p))*.58;
  }
  if(material==37&&terrainNormal.w<.5){
   float h=blenderUv.x,phase=p.x*.07+p.z*.145;
@@ -116,8 +124,9 @@ in vec2 nativeUV;
 uniform highp sampler2DArray nativeArtwork;
 uniform vec3 nativeSward;
 uniform vec3 eye, rightDir, upDir, forwardDir, sun;
-uniform float monterey,refLighting,linksArt;
-uniform vec3 refSky,refBounce,refDirect;
+uniform float monterey,refLighting,linksArt,celArt,vegetationPreview,augustaArt,augustaReference,animeArt;
+uniform vec3 refSky,refBounce,refDirect,finishWater,finishEdge;
+uniform vec3 courseArt;
 uniform vec4 golfBall;
 uniform vec4 golfBallShadow;
 uniform vec4 soleShadows[2];
@@ -137,7 +146,7 @@ uniform float coverShadowOn;
 uniform sampler2D turfMap, roughMap, stoneMap, skyMap, leafMap, reedMap, treeMap;
 uniform highp sampler2DShadow staticShadow, robotShadow, teeShadow, greenShadow, coverShadow;
 uniform vec3 teeShade;
-uniform sampler2D sourcePaint, linksTurfMap, linksSkyMap;
+uniform sampler2D sourcePaint, heavyRoughPaint, linksTurfMap, linksSkyMap;
 uniform vec4 paintBounds;
 uniform int landscapeCode;
 uniform vec3 surveyedSand,shortTurf,roughEarth;
@@ -150,6 +159,10 @@ float noise(vec2 p){
  vec4 d=vec4(i.x+i.y*57.,i.x+1.+i.y*57.,i.x+(i.y+1.)*57.,i.x+1.+(i.y+1.)*57.);
  vec4 v=fract(d*.318309886); v=fract(v*(v+19.19)*48.31);
  return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
+}
+float softUnion(float a,float b,float w){
+ float q=max(w-abs(a-b),0.)/w;
+ return min(a,b)-q*q*w*.25;
 }
 vec3 skyColor(vec3 ray,float sunHalo){
  float u=.5+atan(ray.z,ray.x)/(2.*PI)+.81;
@@ -169,6 +182,40 @@ vec3 skyColor(vec3 ray,float sunHalo){
  vec3 fair=mix(cleanBlue,clamp(photo*1.14+.035,0.,1.),cloud*.87);
  fair=mix(vec3(.77,.85,.89),fair,smoothstep(-.014,.102,ray.y));
  float align=max(0.,dot(ray,sun));
+ if(celArt>.5||augustaArt>.5||courseArt.x>.5){
+   // A seamless cylindrical field of rounded cloud banks, far above the
+   // course. Rounded lobes share one flat underside and a cool shade band.
+   float path=(u+courseArt.z)*13.;
+   float island=floor(path), lane=fract(path);
+   float seed=fract(sin(mod(island,13.)*41.42+1.3)*4378.62);
+   float airy=courseArt.x>2.5?1.:0.;
+   float coastalCloud=courseArt.x>1.5&&courseArt.x<2.5?1.:0.;
+   float px=(lane-.5)*(2.65+.65*seed+airy*.41-coastalCloud*.16);
+   float py=(ray.y-(.11+.095*seed+airy*.034-coastalCloud*.018))*(16.+4.*seed+coastalCloud*2.4);
+   float a=length(vec2((px+.36)*2.48,(py+.04)*1.82));
+   float b=length(vec2((px+.055)*2.84,(py-.28)*1.59));
+   float c=length(vec2((px-.23)*3.30,(py-.11)*1.98));
+   float e=length(vec2((px-.48)*3.23,(py+.10)*2.20));
+   float base=length(vec2(px*1.26,(py-.18)*1.68))-1.;
+   float lobes=softUnion(softUnion(a,b,.30),softUnion(c,e,.35),.29)-1.;
+   float d=softUnion(lobes,base+.135,.14);
+   float soft=clamp(fwidth(d)*1.15,.003,.038);
+   float shape=1.-smoothstep(-soft,soft,d);
+   vec3 blue=mix(vec3(.64,.88,.96),vec3(.11,.61,.90),smoothstep(0.,.66,ray.y));
+   vec3 white=mix(vec3(.71,.85,.96),vec3(1.,.992,.951),smoothstep(-.17,-.085,py+px*.17+.18*sin(px*2.7)));
+   if(augustaArt<.5&&courseArt.x>1.5&&courseArt.x<2.5){
+     blue=mix(blue,vec3(.61,.76,.84),.43);
+     white=mix(white,vec3(.88,.91,.92),.30);
+     shape*=.93;
+   }else if(augustaArt<.5&&courseArt.x>2.5){
+     float horizon=1.-smoothstep(.0,.44,ray.y);
+     blue=mix(blue,vec3(.82,.86,.81),horizon*.22);
+     white=mix(white,vec3(1.,.968,.875),.23);
+     shape*=.88;
+   }
+   vec3 clear=mix(blue,white,shape*smoothstep(.04,.11,ray.y));
+   return mix(clear,mix(vec3(.58,.68,.78),vec3(.32,.43,.58),elevation),max(wet*.74,rain*.80));
+ }
  if(linksArt>.5){
    float vt=clamp(.532-asin(clamp(ray.y,0.,1.))*.32,0.,.532);
    vec2 ddx=vec2(dot(azimuth,dFdx(ray.xz)),dFdx(vt));
@@ -278,6 +325,7 @@ void main(){
  bool trueGround=material==1;
  if(trueGround&&distance(pos.xz,cupCentre)<${CUP_RADIUS})discard;
  bool mappedCoast=coastalProfile.w<-.5;
+ vec3 celGround=vec3(0.);
  bool mappedScene=mappedCoast||landscapeCode>0;
  if(lawn){
    vec2 p=pos.xz;
@@ -285,7 +333,7 @@ void main(){
    float sandCandidate=trueGround?smoothstep(1.01,2.51,groundData.w):0.;
    float irregular=trueGround?clamp(groundData.w,0.,.98):.92;
    float green=trueGround?smoothstep(.25,.87,-groundData.w):0.;
-   float exactSand=-1.,cut=0.,collar=0.,dampShore=0.;
+   float exactSand=-1.,cut=0.,collar=0.,dampShore=0.,bankShore=0.;
    if(trueGround){
      vec2 uv=(p-paintBounds.xy)/paintBounds.zw;
      if(all(greaterThanEqual(uv,vec2(0.)))&&all(lessThanEqual(uv,vec2(1.)))){
@@ -306,8 +354,69 @@ void main(){
        if(!mappedCoast&&landscapeCode>0){
          vec3 around=textureLod(sourcePaint,uv,3.3).rgb;
          dampShore=min(around.r,min(around.g,around.b))*(1.-waterMark);
+         if(augustaArt>.5||courseArt.x>.5)bankShore=max(dampShore,waterMark);
        }
      }
+   }
+   if(celArt>.5||animeArt>.5){
+     float stripe=smoothstep(-.28,.28,sin((p.x*.22+p.y*.105)*PI));
+     float scallop=smoothstep(.26,.72,noise(p*1.14))*(1.-smoothstep(.26,.72,footprint));
+     vec3 grass=mix(vec3(.21,.56,.27),vec3(.40,.69,.32),.34+.66*scallop);
+     if(footprint<.13){
+       vec2 grid=p*3.2;
+       vec2 tuft=fract(grid)-vec2(.5,.46+noise(floor(grid)*3.4)*.20);
+       float stroke=length(vec2(7.5*(tuft.x-.43*tuft.y*tuft.y),2.95*tuft.y));
+       float brush=(1.-smoothstep(.42,.56,stroke))*(1.-smoothstep(.039,.12,footprint));
+       grass=mix(grass,vec3(.54,.72,.30),brush*.38);
+     }
+     vec3 fair=mix(vec3(.57,.76,.29),vec3(.63,.82,.34),stripe);
+     vec3 putting=mix(vec3(.43,.75,.30),vec3(.48,.79,.34),stripe*.42);
+     celGround=mix(grass,fair,cut);
+     celGround=mix(celGround,vec3(.49,.70,.29),collar*.66);
+     celGround=mix(celGround,putting,green);
+     vec3 sand=mix(vec3(.89,.73,.47),vec3(.98,.86,.61),.38+scallop*.62);
+     if(animeArt>.5){
+       // A painted carpet reads at game distance, with overlapping 3D
+       // blades nearer the camera. The mask still decides grass length.
+       float patches=smoothstep(.31,.67,noise(p*vec2(.34,.57)));
+       vec3 under=mix(vec3(.115,.373,.203),vec3(.302,.572,.273),patches);
+       vec3 cutPaint=mix(vec3(.375,.620,.226),vec3(.487,.704,.262),stripe);
+       vec3 greenPaint=mix(vec3(.323,.637,.275),vec3(.416,.71,.320),stripe*.42);
+       // Irregular little painted fans at each cut, not striped noise.
+       vec2 grid=p*mix(6.6,13.2,green);
+       vec2 local=fract(grid)-vec2(.5,.46+noise(floor(grid)*2.1)*.19);
+       float fan=min(length(vec2(7.5*(local.x+.18*local.y),2.6*local.y)),
+                     length(vec2(8.7*(local.x-.33*local.y-.085),2.4*local.y)));
+       float stroke=(1.-smoothstep(.32,.68,fan))*(1.-smoothstep(.026,.11,footprint));
+       float fine=stroke*(.25+.75*noise(floor(grid)*1.71));
+       under+=vec3(.092,.10,.043)*fine;
+       cutPaint+=vec3(.082,.091,.040)*fine;
+       greenPaint+=vec3(.041,.062,.032)*fine;
+       celGround=mix(under,cutPaint,cut);
+       celGround=mix(celGround,vec3(.36,.66,.23),collar*.72);
+       celGround=mix(celGround,greenPaint,green);
+       sand=mix(vec3(.88,.688,.425),vec3(1.,.876,.63),scallop*.48+.45);
+       if(augustaReference<.5){
+         float prepared=max(max(cut,green),collar);
+         // A shared ink ramp, not one shared biome. Preserve the dry
+         // regions and coastal bluff tints outside maintained turf.
+         vec3 regional=clamp(shortTurf-vec3(.333,.414,.207),vec3(-.085),vec3(.085));
+         vec3 localHue=regional*vec3(.44,.55,.44);
+         celGround+=localHue;
+         if(landscapeCode==1){
+           float dune=smoothstep(.22,.74,noise(p*vec2(.085,.132)));
+           vec3 dry=mix(vec3(.685,.526,.305),vec3(.923,.765,.486),dune);
+           celGround=mix(dry,celGround,smoothstep(.04,.82,prepared));
+           sand=mix(sand,vec3(.962,.855,.666),.39);
+         }else if(courseArt.x>1.5&&courseArt.x<2.5&&monterey<.5){
+           vec3 dune=mix(celGround,vec3(.56,.565,.298),.35+.24*patches);
+           celGround=mix(dune,celGround,prepared);
+         }
+       }
+     }
+     celGround=mix(celGround,sand,max(0.,sandCandidate));
+     float bluff=smoothstep(.34,.72,1.-groundData.y)*(1.-max(max(cut,green),sandCandidate));
+     celGround=mix(celGround,mix(vec3(.55,.41,.29),vec3(.72,.58,.40),smoothstep(-.22,.27,sin(pos.y*1.61+p.x*.03))),bluff*.92);
    }
    // Filter procedural detail by the projected size of its smallest feature.
    // Native texture mips handle the sampled material, not shader noise.
@@ -381,6 +490,8 @@ void main(){
      float knitted=(texture(turfMap,leafAx*vec2(8.7,21.5)).r-.49)*.22*(1.-smoothstep(.040,.255,footprint));
      float fibres=turfFibre(leafAx,vec2(57.,39.),footprint)*(1.-smoothstep(.012,.061,footprint))*.17;
      float grain=grassLeaf+packed+lay+knitted+fibres;
+     if(augustaReference>.5)grain*=.70;
+     else if(courseArt.x>.5)grain*=.82;
      float coma=(.5+.5*abs(dot(normalize(view.xz+vec2(.0001)),vec2(.522,.853))))*(1.-max(0.,dot(n,view)))*.023;
      groomed*=vec3(1.+grain*.89,1.+grain,1.+grain*.54+coma);
    }
@@ -411,6 +522,12 @@ void main(){
        float leafLay=dot(normalize(view.xz+vec2(.0001)),vec2(.878,.479));
        float reflectance=swath*(.044+.065*abs(leafLay))*leafLay;
        groom*=vec3(1.+fibres*.83+wave+reflectance,1.+fibres+lawnWeave+wave+reflectance,1.+fibres*.44+wave*.70+reflectance*.88);
+       if(augustaArt>.5)groom*=1.+.165*swath;
+       else if(courseArt.x>.5)groom*=1.+courseArt.y*swath;
+       if(augustaReference>.5){
+         float courseGrain=(texture(turfMap,grassAx*vec2(4.5,12.)).r-.5)*(1.-smoothstep(.025,.19,footprint));
+         groom*=1.+.10*courseGrain;
+       }
      }
      base=mix(base,groom,cut*.87*(1.-green));
      // The 70 cm collar is a separate intermediate mowing length, not an
@@ -576,6 +693,19 @@ void main(){
      float splash=1.-smoothstep(.1,2.8,pos.y-coastalProfile.z);
      base=mix(base,stone*(1.-splash*.38),rockFace*.68);
    }
+   if((augustaArt>.5||courseArt.x>.5)&&trueGround&&bankShore>.035){
+     float steep=smoothstep(.22,.74,1.-groundData.y);
+     float bankFace=steep*smoothstep(.06,.32,bankShore)*(1.-max(max(cut,green),sandCandidate));
+     float grit=texture(stoneMap,vec2(p.x*.62-p.y*.54,pos.y*2.15)).r;
+     float layer=sin(pos.y*5.7+noise(p*.27)*2.65);
+     vec3 stone=linearColor(mix(vec3(.29,.275,.205),vec3(.49,.449,.334),smoothstep(.20,.80,grit*.72+layer*.15)));
+     if(courseArt.x>.5){
+       stone=mix(stone,linearColor(finishEdge),.58);
+       float soil=smoothstep(.27,.78,grit*.65+noise(p*.92+pos.y*.43)*.35);
+       stone=mix(stone,linearColor(finishEdge*vec3(1.09,1.14,.91)),soil*.44);
+     }
+     base=mix(base,stone,bankFace*.92);
+   }
  }else if(material==3||material==15||material==31||material==32){
    bool pacific=material==31,pond=material==32;
    if(pacific&&c.r>.001)discard;
@@ -722,6 +852,72 @@ void main(){
      float dropsVisible=smoothstep(.33,.86,rain*.80+order*.49);
      float rippleStrength=pacific?.15:pond?.31:.24;
      w=mix(w,vec3(.67,.76,.80),ripple*dropsVisible*rippleStrength*(1.-smoothstep(13.,42.,dist)));
+   }
+   if(celArt>.5||augustaArt>.5){
+     float original=dot(w,vec3(.22,.62,.16));
+     vec3 teal=mix(vec3(.08,.47,.70),vec3(.26,.72,.81),smoothstep(.38,.60,original));
+     if(augustaArt>.5&&pond){
+       // The creek uses the sea's illustrated palette, but smaller
+       // broken ripples rather than open-ocean swell or gray reflection.
+       float swell=noise(pos.xz*.26+vec2(-elapsed*.12,elapsed*.05));
+       float light=smoothstep(.13,.88,swell*.73+.27*original);
+       teal=mix(vec3(.095,.40,.56),vec3(.21,.64,.73),light);
+       float ripple=sin(dot(pos.xz,vec2(.84,-2.14))+3.5*swell-elapsed*1.16);
+       float rippleTop=smoothstep(.77,.98,ripple)*smoothstep(.29,.78,swell);
+       w=teal+vec3(.14,.20,.21)*rippleTop*(1.-smoothstep(.10,.52,footprint));
+       if(augustaReference>.5){
+         float ripples=sin(dot(pos.xz,vec2(2.2,-4.8))+swell*4.6-elapsed*1.35);
+         float crisp=smoothstep(.72,.996,ripples)*smoothstep(.41,.84,swell);
+         w=teal+vec3(.11,.18,.19)*crisp*(1.-smoothstep(.11,.44,footprint));
+         vec2 uv=(pos.xz-paintBounds.xy)/paintBounds.zw;
+         vec3 edgeTex=textureLod(sourcePaint,clamp(uv,vec2(0.),vec2(1.)),2.6).rgb;
+         float edge=1.-min(edgeTex.r,min(edgeTex.g,edgeTex.b));
+         float curls=pow(max(0.,cos(edge*31.+swell*3.-elapsed*1.77)),5.);
+         w=mix(w,vec3(.35,.68,.67),edge*.56);
+         w+=vec3(.17,.21,.17)*curls*edge*(1.-smoothstep(.22,.62,footprint))*.61;
+       }
+     }else{
+       float bands=sin(dot(pos.xz,vec2(.21,-.57))+1.9*noise(pos.xz*.08)-elapsed*.75);
+       teal+=vec3(.15,.16,.12)*smoothstep(.91,.995,bands)*(1.-smoothstep(.34,2.4,footprint));
+       w=mix(teal,vec3(.86,.95,.97),smoothstep(.59,.83,original));
+     }
+     w=mix(w,vec3(.42,.54,.67),max(wet*.6,rain*.7));
+   }
+   if(courseArt.x>.5&&augustaArt<.5){
+     float energy=dot(w,vec3(.21,.72,.07));
+     float streak=noise(pos.xz*(pond?.24:.11)+vec2(-elapsed*.09,elapsed*.054));
+     float phase=dot(pos.xz,pond?vec2(1.58,-3.93):vec2(.34,-.67))+streak*4.3-elapsed*(pond?1.38:.82);
+     float crossRipple=sin(dot(pos.xz,vec2(2.42,1.37))+streak*6.+elapsed*1.07);
+     float ripplePatch=noise(pos.xz*(pond?.38:.085)-vec2(.17,.13)*elapsed);
+     float crest=smoothstep(.71,.994,sin(phase+crossRipple*.66))*smoothstep(.36,.79,ripplePatch)*(1.-smoothstep(.14,1.73,footprint));
+     vec3 tone=finishWater*mix(.84,1.43,smoothstep(.21,.73,energy*.56+streak*.44));
+     w=mix(w,tone,pond?.64:.52)+vec3(.069,.115,.139)*crest*(1.-wet*.61);
+     if(pond){
+       vec2 uv=(pos.xz-paintBounds.xy)/paintBounds.zw;
+       vec3 masks=textureLod(sourcePaint,clamp(uv,vec2(0.),vec2(1.)),2.55).rgb;
+       float bank=1.-min(masks.r,min(masks.g,masks.b));
+       float wash=pow(max(0.,cos(bank*34.+streak*2.7-elapsed*1.52)),4.);
+       w=mix(w,vec3(.40,.64,.59),bank*.26);
+       w+=vec3(.13,.185,.16)*wash*bank*(1.-smoothstep(.15,.55,footprint));
+     }
+     w=mix(w,vec3(.45,.55,.63),max(wet*.37,rain*.43));
+   }
+   if(animeArt>.5){
+     float energy=dot(w,vec3(.21,.72,.07));
+     float ripple=smoothstep(.44,.49,energy);
+     float crest=smoothstep(.57,.60,energy);
+     vec3 ink=mix(vec3(.080,.364,.468),vec3(.153,.629,.681),ripple);
+     ink=mix(ink,vec3(.555,.870,.847),crest*.73);
+     if(augustaReference>.5)w=mix(ink,w,.18);
+     else if(pacific||monterey>.5){
+       // Leave the Monterey wave bands and blue ocean in their own palette.
+       vec3 offshore=mix(vec3(.065,.292,.540),vec3(.145,.573,.753),ripple);
+       w=mix(w,mix(offshore,vec3(.644,.891,.950),crest*.62),.33);
+     }else{
+       vec3 local=mix(finishWater*.78,finishWater*1.35+.035,ripple);
+       w=mix(w,mix(local,vec3(.59,.83,.80),crest*.64),.59);
+     }
+     w=mix(w,w*vec3(.80,.89,1.),max(wet*.39,rain*.48));
    }
    outColor=vec4(w,1.);
    return;
@@ -915,10 +1111,18 @@ void main(){
        n=normalize(mat3(tangent*inversesqrt(scale),bitangent*inversesqrt(scale),n)*vec3(mapped.xy*.69,mapped.z));
      }
    }
+   if(courseArt.x>.5&&material==36){
+     float nearDetail=1.-smoothstep(.021,.16,footprint);
+     float grain=texture(stoneMap,pos.xz*1.51+pos.y*vec2(.41,.78)).r-.49;
+     base*=1.+grain*.095*nearDetail;
+   }
    if(material==37){rough=.90;foliage=.66;}
    else if(material==38){rough=.31;metal=.18;base=mix(base,linearColor(skyColor(reflect(-view,n),.15)),.11+.30*pow(1.-abs(dot(n,view)),4.));}
    else if(material==39){rough=.42;metal=.46;}
    else rough=.84;
+ }else if(material==${CEL_TUFT}){
+   n=normalize(groundData.xyz);
+   rough=.94;
  }else if(material==9){
    metal=.52;rough=.37;
  }else if(material==10){
@@ -1051,6 +1255,115 @@ void main(){
    lit*=peak>.76?mapped/peak:1.;
  }
  vec3 srgb=toDisplay(lit);
+ if(vegetationPreview>.5){
+   if(trueGround){
+     vec2 hp=(pos.xz-paintBounds.xy)/paintBounds.zw;
+     if(all(greaterThanEqual(hp,vec2(0.)))&&all(lessThanEqual(hp,vec2(1.)))){
+       // Paint the coherent dark turf through the same lie outline as the
+       // tall blades. Blend inward at the edge; leave ordinary lies alone.
+       float mask=smoothstep(.48,.91,texture(heavyRoughPaint,hp).r);
+       if(mask>.001){
+         vec2 edge=.86/paintBounds.zw;
+         float inset=min(min(texture(heavyRoughPaint,hp+vec2(edge.x,0.)).r,texture(heavyRoughPaint,hp-vec2(edge.x,0.)).r),
+           min(texture(heavyRoughPaint,hp+vec2(0.,edge.y)).r,texture(heavyRoughPaint,hp-vec2(0.,edge.y)).r));
+         mask*=.61+.39*inset;
+         float drape=smoothstep(-.63,.69,sin(.53*pos.x-.28*pos.z+.94*sin(pos.z*.19)));
+         float detail=smoothstep(.19,.86,noise(pos.xz*1.65));
+         vec3 bed=mix(vec3(.087,.245,.137),vec3(.195,.391,.185),drape*.63+detail*.29);
+         bed*=mix(.53,1.02,smoothstep(.15,.83,NoL)*mix(.50,1.,shadow));
+         bed=mix(bed,bed*vec3(.75,.79,.93),max(wet*.4,rain*.5));
+         if(golfBallShadow.w>0.){
+           vec2 delta=(pos.xz-golfBallShadow.xy)/golfBallShadow.z;
+           bed*=1.-golfBallShadow.w*(1.-smoothstep(.20,1.,dot(delta,delta)));
+         }
+         srgb=mix(srgb,bed,mask);
+       }
+       if(celArt<.5&&landscapeCode!=1){
+         // The shorter blades need a painted green bed between them, not
+         // brown phototexture. Keep mapped short cuts and hazards untouched.
+         float lie=groundData.w;
+         float ordinary=smoothstep(.48,.57,lie)*(1.-smoothstep(.68,.77,lie));
+         if(ordinary>.001){
+           vec4 protectedTurf=texture(sourcePaint,hp);
+           float clear=1.-smoothstep(.02,.23,max(max(protectedTurf.r,protectedTurf.g),max(protectedTurf.b,protectedTurf.a)));
+           float revealed=ordinary*clear*(1.-mask);
+           float field=smoothstep(.25,.68,noise(pos.xz*.38));
+           vec3 bed=mix(vec3(.12,.29,.135),vec3(.31,.48,.20),field);
+           bed*=mix(.67,1.,smoothstep(.55,.65,shadow))*(1.-wet*.16);
+           srgb=mix(srgb,bed,revealed*.85);
+         }
+       }
+     }
+   }
+   if(material==37)srgb=mix(srgb,vec3(.31,.52,.52),smoothstep(32.,245.,dist)*.47);
+ }
+ if(celArt>.5){
+   // Broad ramp leaves plane breaks visible while keeping anti-aliased
+   // transitions and the original dynamic occlusion on the course.
+   float light=(.27+.73*NoL)*mix(.61,1.,shadow);
+   float band=mix(.74,.946,smoothstep(.52,.56,light))+.08*smoothstep(.77,.80,light);
+   float damp=max(wet*.35,rain*.37);
+   if(lawn){
+     srgb=celGround*band*(1.-coverOcclusion*.12);
+     if(trueGround&&golfBallShadow.w>0.){
+       vec2 delta=(pos.xz-golfBallShadow.xy)/golfBallShadow.z;
+       srgb*=1.-golfBallShadow.w*(1.-smoothstep(.20,1.,dot(delta,delta)));
+     }
+   }else if(material==${CEL_TUFT}){
+     float leaf=clamp(groundData.w*6.,0.,1.);
+     srgb=mix(c*vec3(.68,.76,.98),c*vec3(1.11,1.14,.91),smoothstep(.07,.87,leaf))*band;
+   }else if(armorPass||selfShade||material==${MAT.robotMatte}||material==35){
+     vec3 tone=toDisplay(base);
+     srgb=mix(tone*vec3(.68,.79,.97),tone*vec3(1.075,1.085,1.12),smoothstep(.54,.603,light));
+     srgb+=vec3(.057,.071,.085)*smoothstep(.08,.66,1.-NoV);
+     if(material==35)srgb+=vec3(.06,.13,.19)*smoothstep(.66,.93,NoH);
+   }else{
+     float luma=dot(srgb,vec3(.21,.72,.07));
+     srgb=vec3(luma)+(srgb-vec3(luma))*1.28;
+     srgb*=mix(.91,1.13,smoothstep(.51,.58,light));
+   }
+   srgb=mix(srgb,srgb*vec3(.77,.83,.94),damp);
+ }
+ if(animeArt>.5&&material!=${MAT.ball}){
+   float incidence=lawn&&trueGround?max(0.,dot(normalize(groundData.xyz),sun)):NoL;
+   float light=(.17+.83*incidence)*mix(.48,1.,shadow);
+   float mid=smoothstep(.43,.48,light),bright=smoothstep(.69,.735,light);
+   vec3 ink=mix(vec3(.61,.74,.96),vec3(.91,.97,.99),mid);
+   ink=mix(ink,vec3(1.09,1.08,.99),bright);
+   if(lawn){
+     srgb=celGround*ink*(1.-.24*coverOcclusion);
+     if(trueGround&&golfBallShadow.w>0.){
+       vec2 delta=(pos.xz-golfBallShadow.xy)/golfBallShadow.z;
+       srgb*=1.-golfBallShadow.w*(1.-smoothstep(.20,1.,dot(delta,delta)));
+     }
+   }else if(armorPass||selfShade||material==${MAT.robotMatte}||material==35){
+     vec3 pigment=toDisplay(base);
+     float gray=dot(pigment,vec3(.21,.72,.07));
+     float white=smoothstep(.33,.73,gray);
+     vec3 ceramic=mix(vec3(.44,.53,.74),vec3(.88,.91,1.),mid);
+     ceramic=mix(ceramic,vec3(1.,.969,.857),bright);
+     vec3 armored=mix(pigment*ink,ceramic,white*.83);
+     float contour=1.-smoothstep(.065,.195,NoV);
+     srgb=mix(armored,vec3(.075,.118,.218),contour*.72);
+     if(material==35)srgb+=vec3(.085,.29,.45)*smoothstep(.60,.68,NoH)*(1.-contour);
+   }else if(foliage>.1||material==37){
+     vec3 pigment=toDisplay(base);
+     float variegation=clamp(dot(pigment,vec3(.21,.72,.07))*.8,0.,.65);
+     vec3 leaf=mix(vec3(.063,.265,.196),vec3(.225,.510,.207),mid);
+     leaf=mix(leaf,vec3(.535,.737,.245),bright*.81);
+     srgb=mix(leaf,pigment*ink,.26)+vec3(.046,.066,.028)*variegation;
+   }else{
+     float edge=1.-smoothstep(.055,.175,NoV);
+     vec3 p=toDisplay(base),paint=p*ink;
+     srgb=mix(srgb,paint,.76)*(1.-.13*edge);
+   }
+   srgb=mix(srgb,srgb*vec3(.76,.85,.98),max(wet*.40,rain*.43));
+ }
+ if((augustaReference>.5||courseArt.x>.5)&&material==37){
+   float background=smoothstep(55.,145.,dist);
+   vec3 distant=courseArt.x>2.5?vec3(.23,.268,.224):vec3(.19,.27,.25);
+   srgb=mix(srgb,srgb*.59+distant,background*.53);
+ }
  float haze=mix(.00077,.00128,monterey)+.00285*wet+.00115*rain;
  float lowAir=1.+.21*smoothstep(.10,.82,1.-abs(view.y));
  float fog=(1.-exp2(-max(0.,dist-6.)*haze*lowAir))*.87;
@@ -1078,14 +1391,14 @@ void main(){
 const coverFragment=`#version 300 es
 precision highp float;
 in vec3 vPos,stoneNormal;
-in float bladeT,species,fade,seed,bendLight;
+in float bladeT,species,fade,seed,bendLight,bladeSide;
 flat in int botanyKind;
 uniform vec3 eye,nativeHerb,nativeSeed,nativeStone,nativeTurf,coverSun;
 uniform vec2 cupCentre;
 uniform float wet,rain;
 uniform mat4 staticLight, robotLight, teeLight, greenLight;
 uniform highp sampler2DShadow staticShadow,robotShadow,teeShadow,greenShadow;
-uniform float refLighting;
+uniform float refLighting,animeCover;
 uniform vec3 teeShade;
 uniform float robotShadowOn,aa;
 out vec4 color;
@@ -1154,7 +1467,7 @@ void main(){
    shade=nativeStone*(.57+.48*Sun+.13*softened.y+mineral)*(.85+.27*seed);
    shade*=.87+.13*smoothstep(-.08,.40,softened.y);
  }
- if(botanyKind>=4){
+ if(botanyKind>=4&&botanyKind<=6){
    vec3 tint=botanyKind==5?nativeTurf+vec3(.039,.065,.028):nativeTurf+vec3(.014,.029,.010);
    if(botanyKind==6)tint=mix(nativeTurf*.84,nativeHerb,species*.40)+vec3(.023,.026,-.008);
    shade=tint*mix(botanyKind==5?.84:.77,botanyKind==5?1.27:1.35,smoothstep(.03,.93,bladeT))*mix(.91,1.12,species);
@@ -1163,6 +1476,50 @@ void main(){
  shade+=vec3(.135,.118,.053)*smoothstep(.47,.80,bladeT)*smoothstep(.66,1.,seed)*light*(botanyKind>=4?.25:.45);
  float dew=smoothstep(.65,1.,bladeT)*smoothstep(.86,1.,seed)*wet;
  shade+=vec3(.11,.12,.11)*dew*(botanyKind==3?.12:1.);
+ if(botanyKind>=7){
+   // Deep green between roots, lime backlighting along the curved outer
+   // faces, and occasional thin highlights near the tapered tips.
+   vec3 rootTone=mix(vec3(.035,.18,.112),vec3(.11,.35,.152),species*.77);
+   float litBlade=smoothstep(.22,.80,bladeT*.58+bendLight*.43)*light;
+   vec3 midTone=mix(vec3(.105,.40,.22),vec3(.32,.65,.25),species*.73);
+   vec3 tipTone=mix(vec3(.34,.67,.243),vec3(.71,.89,.41),smoothstep(.20,.93,seed));
+   shade=mix(rootTone,midTone,smoothstep(.08,.51,bladeT));
+   shade=mix(shade,tipTone,smoothstep(.42,.91,bladeT)*litBlade);
+   float folded=smoothstep(-.07,.19,bladeSide);
+   shade*=mix(.67,1.,folded)*mix(.69,1.,light)*(1.-wet*.24);
+   float glint=(1.-smoothstep(.018,.19,abs(bladeSide-.05)))*smoothstep(.39,.73,bladeT)*litBlade;
+   shade+=vec3(.15,.19,.059)*glint;
+   // Duller, shorter blades live *inside* the margin so the deep lie
+   // doesn't end in a wall of lime ribbons next to ordinary rough.
+   vec3 verge=mix(vec3(.12,.22,.115),vec3(.45,.55,.219),grow)*mix(.68,1.05,light);
+   shade=mix(verge,shade,.33+.67*smoothstep(.29,.72,species));
+   if(botanyKind==8){
+     // Two broad painted faces rather than glossy bright stripes.
+     // Keep the approved Heavy Rough light, colour and silhouette untouched.
+     float face=smoothstep(-.12,.15,bladeSide+.14*(bendLight-.7));
+     float middle=smoothstep(.22,.34,bladeT);
+     float sunEdge=smoothstep(.51,.64,bladeT+.13*seed)*
+       smoothstep(.49,.70,light*.55+.45*bendLight);
+     vec3 cool=mix(vec3(.042,.195,.125),vec3(.11,.38,.195),species);
+     vec3 spring=mix(vec3(.146,.449,.201),vec3(.353,.636,.249),species);
+     vec3 tip=mix(vec3(.37,.60,.213),vec3(.625,.773,.32),seed);
+     vec3 painted=mix(mix(cool,spring,middle*(.32+.68*face)),tip,sunEdge*.73);
+     painted*=mix(vec3(.71,.81,.94),vec3(1.),smoothstep(.46,.79,light))*(1.-wet*.21);
+     shade=mix(shade,painted,.83);
+   }
+ }
+ if(animeCover>.5&&(botanyKind==0||botanyKind>=4)){
+   float plane=smoothstep(-.10,.14,bladeSide+.20*(bendLight-.70));
+   float sunBand=smoothstep(.46,.59,bladeT+.23*bendLight);
+   float exposure=smoothstep(.44,.66,light);
+   vec3 dusk=vec3(.065,.293,.177),leaf=vec3(.272,.555,.183),tip=vec3(.620,.789,.260);
+   if(botanyKind==4){dusk=vec3(.21,.47,.184);leaf=vec3(.43,.66,.211);tip=vec3(.62,.78,.316);}
+   if(botanyKind==5){dusk=vec3(.22,.49,.236);leaf=vec3(.39,.66,.264);tip=vec3(.57,.76,.35);}
+   vec3 ink=mix(dusk,leaf,smoothstep(.22,.40,bladeT)*(.56+.44*plane));
+   ink=mix(ink,tip,sunBand*exposure*mix(.31,.68,seed));
+   ink*=mix(vec3(.66,.79,.96),vec3(1.),exposure)*(1.-wet*.17);
+   shade=mix(shade,ink,.88);
+ }
  float fog=(1.-exp2(-distance(vPos,eye)*(.00090+.0030*wet+.00115*rain)))*.85;
  vec3 sky=mix(vec3(.68,.77,.82),vec3(.55,.62,.68),max(wet,rain*.72));
  color=vec4(mix(shade,sky,fog),aa>.5?smoothstep(.035,.67,fade):1.);
@@ -1270,7 +1627,8 @@ function addImage(gl,src,unit,fallback,clampVertical=false,onReady=null,preload=
  }
  return tex;
 }
-export function view3d(canvas,{linksPreview=true}={}){
+export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
+ let shotProjection=null;
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
  if(!gl)throw Error('The 3D view requires WebGL 2.');
  const scene=makeProgram(gl,vertex,fragment),depth=makeProgram(gl,depthVertex,depthFragment);
@@ -1284,12 +1642,12 @@ export function view3d(canvas,{linksPreview=true}={}){
  let nativeMap={texture:emptyTexture,layers:new Map(),swardLayers:[0,0,0]};
  const coverUniforms=['vp','eye','nearBall','plantWind','plantPhase','growth','detailFade','bladeSteps'];
  const depthCoverLoc=Object.fromEntries(coverUniforms.map(k=>[k,gl.getUniformLocation(coverDepthProgram,k)]));
- const coverLoc=Object.fromEntries([...coverUniforms,'wet','rain','teeLight','teeShade','teeShadow','staticLight','robotLight','staticShadow','robotShadow','robotShadowOn','aa','nativeHerb','nativeSeed','nativeStone','nativeTurf','cupCentre','coverSun','greenLight','greenShadow','refLighting'].map(k=>[k,gl.getUniformLocation(cover,k)]));
+ const coverLoc=Object.fromEntries([...coverUniforms,'wet','rain','teeLight','teeShade','teeShadow','staticLight','robotLight','staticShadow','robotShadow','robotShadowOn','aa','nativeHerb','nativeSeed','nativeStone','nativeTurf','cupCentre','coverSun','greenLight','greenShadow','refLighting','animeCover'].map(k=>[k,gl.getUniformLocation(cover,k)]));
  gl.useProgram(cover);gl.uniform1i(coverLoc.staticShadow,4);gl.uniform1i(coverLoc.robotShadow,5);gl.uniform1i(coverLoc.teeShadow,11);gl.uniform1i(coverLoc.greenShadow,12);
  const nativeSamples=gl.getParameter(gl.SAMPLES),plantAA=nativeSamples>1;
  const resolveEdges=createAntialias(gl,makeProgram,nativeSamples),drawRain=createRainOverlay(gl,makeProgram);
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksTurfMap','linksSkyMap','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn','nativeArtwork','nativeSward'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','celArt','augustaArt','augustaReference','animeArt','courseArt','finishWater','finishEdge','vegetationPreview','heavyRoughPaint','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksTurfMap','linksSkyMap','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn','nativeArtwork','nativeSward'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024),small=makeDepthTarget(gl,512),fine=makeDepthTarget(gl,1536),plantDepth=makeDepthTarget(gl,COVER_SHADOW_SIZE);
@@ -1367,7 +1725,7 @@ export function view3d(canvas,{linksPreview=true}={}){
  function draw(obj){gl.bindVertexArray(obj.vao);gl.drawArrays(gl.TRIANGLES,0,obj.count);}
  function paintTurf(layout){
    const atlas=turfAtlasLayout(bounds),{width,height,bounds:[x0,z0,dx,dz]}=atlas;
-   let data;
+   let data,heavyMask=null;
    if(typeof layout.scenery==='function'){
      const canvas=document.createElement('canvas');
      canvas.width=width;canvas.height=height;
@@ -1377,18 +1735,27 @@ export function view3d(canvas,{linksPreview=true}={}){
      const scenery=layout.scenery().polygons;
      // Draw bottom-to-top using the same overlap precedence as gameplay,
      // including dark rough polygons over generic uncut/short terrain tags.
-     for(const kind of [...SURFACE_ORDER].reverse()){
-       p.fillStyle=turfPaintColor(kind);
-       for(const poly of scenery){
-         if(poly.kind!==kind)continue;
-         p.beginPath();
-         for(const ring of [poly.outline,...poly.holes]){
-           ring.forEach(([x,z],i)=>i?p.lineTo(x,z):p.moveTo(x,z));p.closePath();
+     const drawAtlas=color=>{
+       p.fillStyle='#000';p.fillRect(x0,z0,dx,dz);
+       for(const kind of [...SURFACE_ORDER].reverse()){
+         p.fillStyle=color(kind);
+         for(const poly of scenery){
+           if(poly.kind!==kind)continue;
+           p.beginPath();
+           for(const ring of [poly.outline,...poly.holes]){
+             ring.forEach(([x,z],i)=>i?p.lineTo(x,z):p.moveTo(x,z));p.closePath();
+           }
+           p.fill('evenodd');
          }
-         p.fill('evenodd');
        }
+       return p.getImageData(0,0,width,height).data;
+     };
+     data=drawAtlas(turfPaintColor);
+     if(celPreview&&scenery.some(poly=>heavyRoughPaintColor(poly.kind)==='#fff')){
+       const rgba=drawAtlas(heavyRoughPaintColor);
+       heavyMask=new Uint8Array(width*height);
+       for(let i=0;i<heavyMask.length;i++)heavyMask[i]=rgba[4*i];
      }
-     data=p.getImageData(0,0,width,height).data;
      if(layout.modeledTee){
        // Replace only the tee's tiny raster window against the true lie so
        // the merged color cannot cover a hazard that overlaps the footprint.
@@ -1397,12 +1764,16 @@ export function view3d(canvas,{linksPreview=true}={}){
          for(let i=Math.max(0,px(tx-3.4));i<=Math.min(width-1,px(tx+3.4));i++)
            if(surface(x0+(i+.5)*dx/width,z0+(j+.5)*dz/height)==='tee'){
              const k=(j*width+i)*4;data[k]=data[k+1]=0;data[k+2]=255;
+             if(heavyMask)heavyMask[j*width+i]=0;
            }
      }
-   }else data=sampleTurfClasses(atlas,surface);
-   return {...atlas,data:markGreenCollar(data,atlas)};
+   }else{
+     data=sampleTurfClasses(atlas,surface);
+     if(celPreview)heavyMask=sampleHeavyRoughMask(atlas,surface);
+   }
+   return {...atlas,data:markGreenCollar(data,atlas),heavyMask};
  }
- const sourcePaint=gl.createTexture();
+ const sourcePaint=gl.createTexture(),heavyRoughPaint=gl.createTexture();
  function uploadSurvey(paint){
    gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D,sourcePaint);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
@@ -1413,6 +1784,15 @@ export function view3d(canvas,{linksPreview=true}={}){
      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,paint.width,paint.height,0,gl.RGBA,gl.UNSIGNED_BYTE,paint.data);
      gl.generateMipmap(gl.TEXTURE_2D);
    }else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
+   gl.activeTexture(gl.TEXTURE14);gl.bindTexture(gl.TEXTURE_2D,heavyRoughPaint);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,paint?.heavyMask?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
+   gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,paint?.heavyMask?paint.width:1,paint?.heavyMask?paint.height:1,0,gl.RED,gl.UNSIGNED_BYTE,paint?.heavyMask??new Uint8Array([0]));
+   gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
+   if(paint?.heavyMask)gl.generateMipmap(gl.TEXTURE_2D);
    gl.activeTexture(gl.TEXTURE0);
  }
  function filteredByRanges(values,omissions,stride=7){
@@ -1432,6 +1812,12 @@ export function view3d(canvas,{linksPreview=true}={}){
  const pebble=layout.theme==='pacific-coast';
  // The same coastal material treatment follows the Monterey course.
  const monterey=pebble;
+ const celArt=celPreview&&layout.courseId==='pebble-beach'&&layout.number===7;
+ const augustaArt=celPreview&&layout.courseId==='augusta-national';
+ const augustaReference=augustaArt&&layout.number===12;
+ const animeArt=celPreview;
+ const finish=celPreview?courseFinish(layout.courseId,layout.number):null;
+ const regionalFinish=finish&&!finish.reference?finish:null;
  const rawLight=referenceLight(layout);
  const linksArt=linksPreview&&['prestwick','royal-county-down','turnberry-ailsa','pebble-beach'].includes(layout.courseId);
  // Keep each surveyed hole and its world-space orientation; lower only
@@ -1443,6 +1829,15 @@ export function view3d(canvas,{linksPreview=true}={}){
  const env=mapped&&!pebble?landscapeProfile(layout.courseId):null;
  const botany=courseBotany(layout.courseId);
  const lakes=env?makeWaterTable(layout,height):null;
+ const creek=augustaReference?lakes?.lakeAt(2,135):null;
+ const shoreFinish=regionalFinish&&mapped&&!coast?regionalFinish:null;
+ const waterlines=new Map();
+ if(shoreFinish)for(const pond of lakes?.ponds??[]){
+   const level=shoreWaterline(pond,pin,(x,z)=>layout.sceneryHeight?.(x,z)??height(x,z));
+   if(level)waterlines.set(pond,level);
+ }
+ const bankBed=(pond,x,z,y)=>pond.bedY(x,z,y,Boolean(augustaArt||shoreFinish),
+   pond===creek?augustaCreekLevel(pond.level,x,z):(waterlines.get(pond)?.(x,z)??pond.level));
  const turf=env?.grass??(pebble?[.321,.430,.218]:[.335,.396,.193]),rough=env?.rough??(pebble?[.346,.413,.234]:[.394,.398,.224]),heavy=env?.heavy??(pebble?[.382,.409,.241]:[.426,.402,.228]);
  const off=env?.code===1?[.691,.591,.419]:env?.code===6?[.577,.511,.357]:env?env.rough.map(v=>v*.93):[.397,.390,.225];
  const grass={tee:env?.grass??[.313,.386,.180],fairway:turf,green:[.352,.426,.207],rough,heavy,out:off,water:[.273,.30,.23],sand:env?.sand??[.67,.55,.37],beach:[.655,.584,.459],gravel:[.55,.50,.40]};
@@ -1469,9 +1864,9 @@ export function view3d(canvas,{linksPreview=true}={}){
      const pond=lakes?.lakeAt(x,z),actual=layout.surveyHeight?.(x,z);
      if(coast){
        const y=pacificTerrain(layout,x,z);
-       return pond&&(layout.coastDistance(x,z)??100)>=0?pond.bedY(x,z,y):y;
+       return pond&&(layout.coastDistance(x,z)??100)>=0?bankBed(pond,x,z,y):y;
      }
-     if(pond)return pond.bedY(x,z,actual??layout.sceneryHeight?.(x,z)??height(x,z));
+     if(pond)return bankBed(pond,x,z,actual??layout.sceneryHeight?.(x,z)??height(x,z));
      if(Number.isFinite(actual))return actual;
      return layout.sceneryHeight?.(x,z)??height(x,z);
    }
@@ -1502,7 +1897,7 @@ export function view3d(canvas,{linksPreview=true}={}){
      const raw=coast?pacificTerrain(layout,x,z,dist):
        layout.surveyHeight?.(x,z)??layout.sceneryHeight?.(x,z)??height(x,z);
      const lake=(!coast||dist>=0)?lakes?.lakeAt(x,z):null;
-     const geo=lake?lake.bedY(x,z,raw):raw;
+     const geo=lake?bankBed(lake,x,z,raw):raw;
      const kind=classify(x,z);
      const beach=!coast||['tee','green','fairway','sand'].includes(kind)?0:clamp(1-dist/8,0,1)*clamp(1-(geo-layout.seaLevel)/8,0,1)*.84;
      const base=grass[kind]??grass.out, ochre=[.531,.480,.397];
@@ -1545,9 +1940,9 @@ export function view3d(canvas,{linksPreview=true}={}){
    const sample=layout.stream?.at(x,z);
    const dry=sample?layout.surveyHeight(x,z)??raw:raw;
    const lake=lakes?.lakeAt(x,z);
-   return lake?lake.bedY(x,z,dry):dry;
+   return lake?bankBed(lake,x,z,dry):dry;
  };
- const shorePatches=localShorePatches(xs,zs,points,shoreLines,refineShore);
+ const shorePatches=localShorePatches(xs,zs,points,augustaArt||shoreFinish?shoreLines.map(([a,b])=>[a,b,augustaArt?3.2:2.55]):shoreLines,refineShore);
  const patchesAcross=xs.length-1;
  function lowerCell(axis,value){
    let lo=0,hi=axis.length-1;
@@ -1630,11 +2025,11 @@ export function view3d(canvas,{linksPreview=true}={}){
      center:[(xs[x]+xs[x1])*.5,(low+high)*.5,(zs[z]+zs[z1])*.5],
      half:[(xs[x1]-xs[x])*.5,(high-low)*.5,(zs[z1]-zs[z])*.5]});
  }
- const native=nativeBridge?.nativeSceneryFor(nativeKit,nativeMap.layers,{...layout,bounds,tee,pin},renderedGround,surface)??{
+ const native=nativeBridge?.nativeSceneryFor(nativeKit,nativeMap.layers,{...layout,bounds,tee,pin,augustaReference,animeArt},renderedGround,surface)??{
    geometry:{positions:new Float32Array(0),normals:new Float32Array(0),uv:new Float32Array(0),ranges:[]},
    buildingIds:new Set(),treeIds:new Set(),stats:{trees:[],buildings:[],yards:[],triangles:0,cliff:false}
  };
- const aesthetics=buildWorld({tri,quad,box,bar,at,fringe,groundHeight:renderedGround,lakes,replaced:native});
+ const aesthetics=buildWorld({tri,quad,box,bar,at,fringe,groundHeight:renderedGround,lakes,replaced:native,augustaReference,waterlines,shoreFinish});
  // Layer curated-height clumps behind the cut edges, without adding mesh
  // to greens, fairways, paths or water. Heights and types vary by habitat.
  const brushRoute=layout.route??[tee,pin];
@@ -1653,7 +2048,7 @@ export function view3d(canvas,{linksPreview=true}={}){
    }
  }
  const sightObstacles=makeShotOccluders(aesthetics.foliage,aesthetics.built);
- if(linksArt){
+ if(linksArt&&!celArt){
    // Scenic-only rough banks. Ground lies and the shot/camera collision
    // inputs above stay unchanged. Capped, batched cards, no extra pass.
    const roughOnly=(x,z)=>['rough','heavy'].includes(surface(x,z));
@@ -1688,6 +2083,7 @@ export function view3d(canvas,{linksPreview=true}={}){
    }
  }
  // The new cards use procedural wind rather than per-tree ownership.
+ const oldGroundCover=new Set([MAT.grassBlade,MAT.leafCard,MAT.grassCard,MAT.fescue,MAT.heather,MAT.gorse]);
  const covers=new Float32Array(aesthetics.foliage.length/7*4);
  covers.set(aesthetics.flex);
  // Pack plants into one VAO, with contiguous ranges for conservative culling.
@@ -1700,6 +2096,7 @@ export function view3d(canvas,{linksPreview=true}={}){
      const detail=data[i+6]===MAT.grassBlade&&Math.max(flex[f+3],flex[f+7],flex[f+11])<.041;
      // The old isolated spikes are replaced by the locally tiled fine nap.
      if(detail&&['tee','fairway','green'].includes(surface(x,z)))continue;
+     if(celPreview&&oldGroundCover.has(data[i+6])&&surface(x,z)==='heavy')continue;
      const key=Math.floor(x/cell)+':'+Math.floor(z/cell)+':'+Number(detail);
      let bin=bins.get(key);
      if(!bin){bin={offsets:[],lo:[Infinity,Infinity,Infinity],hi:[-Infinity,-Infinity,-Infinity],detail};bins.set(key,bin);}
@@ -1785,10 +2182,21 @@ export function view3d(canvas,{linksPreview=true}={}){
      makeOldCourseFlyover(start,end,renderedGround,layout.fairway,flightObstacles);
    return flight(progress);
  };
+ const tuftMesh=celArt&&!animeArt?celTufts({tee,pin,height:renderedGround,lie:surface}):null;
+ let structures=filteredByRanges(aesthetics.built,aesthetics.omit?.building??[]);
+ if(aesthetics.bankShale?.length){
+   const extended=new Float32Array(structures.length+aesthetics.bankShale.length);
+   extended.set(structures);extended.set(aesthetics.bankShale,structures.length);
+   structures=extended;
+ }
+ native.stats.shoreDetails=aesthetics.bankDetails??0;
+ native.stats.courseFinish=finish?.family??null;
+ native.stats.adjustedWaterSurfaces=waterlines.size+Number(Boolean(creek));
  return {staticMeshes:{
-   terrain:[land,landNormal],structures:[filteredByRanges(aesthetics.built,aesthetics.omit?.building??[])],
+   celTufts:[tuftMesh?.positions??[],tuftMesh?.normals??[]],
+   terrain:[land,landNormal],structures:[structures],
    native:[native.geometry.positions,native.geometry.normals,native.geometry.uv],teeMarks:[aesthetics.teeMarks],plants:[plantTiles.packed,plantTiles.normals],water:[aesthetics.water],sea:[sea]
- },nativeRanges:native.geometry.ranges,nativeStats:native.stats,linksArt,renderedGround,guardShot:gameplayCameraGuard(sightObstacles,renderedGround),flyover,ranges:plantTiles.ranges,terrainRanges,hy,sm,tm,gm,solar,lighting,monterey,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
+ },nativeRanges:native.geometry.ranges,nativeStats:native.stats,linksArt,celArt,augustaArt,augustaReference,animeArt,regionalFinish,tuftRanges:tuftMesh?.ranges??[],renderedGround,guardShot:gameplayCameraGuard(sightObstacles,renderedGround),flyover,ranges:plantTiles.ranges,terrainRanges,hy,sm,tm,gm,solar,lighting,monterey,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
  }
  let hole=makeHoleGeometry();
  const flagMesh=makeFlagClothMesh(MAT.flag),flagWind={},pole=[];
@@ -1837,7 +2245,7 @@ export function view3d(canvas,{linksPreview=true}={}){
  for(const [unit,t] of [[4,stat],[5,dyn],[11,small],[12,fine],[13,plantDepth]]){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t.tex);}
  gl.useProgram(scene);
  ['turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap'].forEach((k,i)=>gl.uniform1i(loc[k],i));
- gl.uniform1i(loc.coverShadow,13);gl.uniform1i(loc.teeShadow,11);gl.uniform1i(loc.greenShadow,12);gl.uniform1i(loc.treeMap,9);gl.uniform1i(loc.sourcePaint,10);uploadSurvey(hole.paint);
+ gl.uniform1i(loc.coverShadow,13);gl.uniform1i(loc.teeShadow,11);gl.uniform1i(loc.greenShadow,12);gl.uniform1i(loc.treeMap,9);gl.uniform1i(loc.sourcePaint,10);gl.uniform1i(loc.heavyRoughPaint,14);uploadSurvey(hole.paint);
  gl.uniform1i(loc.linksTurfMap,14);gl.uniform1i(loc.linksSkyMap,15);
  gl.uniform1i(loc.reedMap,8);
  gl.uniform1i(loc.nativeArtwork,7);gl.uniform3fv(loc.nativeSward,nativeMap.swardLayers); // The edge resolver uses only TEXTURE_2D on this unit.
@@ -1870,25 +2278,25 @@ export function view3d(canvas,{linksPreview=true}={}){
     const survey=typeof currentHole.scenery==='function',arid=hole.env?.code===1;
     const classify=arid?(x,z)=>decorationLie(surface(x,z),currentHole.mappedAt(x,z),true):surface;
     // Keep abandoned worker environments responsive on the drawing thread.
-    return roughTile(x,z,classify,hole.renderedGround,survey?(arid?22:25):30,hole.botany,4);
+    return roughTile(x,z,classify,hole.renderedGround,survey?(arid?22:25):30,hole.botany,4,celPreview);
    },(globalThis.navigator?.hardwareConcurrency??2)>=8?2:1
  );
  const shortQueue=makeRoughTileQueue(
    ()=>new Worker(new URL('./rough-tile-worker.mjs',import.meta.url),{type:'module'}),
    (x,z)=>{
     const classify=hole.env?.code===1?(px,pz)=>decorationLie(surface(px,pz),currentHole.mappedAt(px,pz),true):surface;
-    return shortTurfTile(x,z,classify,hole.renderedGround);
+    return shortTurfTile(x,z,classify,hole.renderedGround,hole.animeArt);
    },1
  );
  function resetRoughQueue(){
   const survey=typeof currentHole.scenery==='function',arid=hole.env?.code===1;
-  roughQueue.setHole({course:currentHole.courseId,hole:currentHole.number,density:survey?(arid?22:25):30,arid},hole.renderedGround);
-  shortQueue.setHole({course:currentHole.courseId,hole:currentHole.number,short:true,rootSink:SHORT_SINK},hole.renderedGround);
+  roughQueue.setHole({course:currentHole.courseId,hole:currentHole.number,density:survey?(arid?22:25):30,arid,heavyArt:celPreview},hole.renderedGround);
+  shortQueue.setHole({course:currentHole.courseId,hole:currentHole.number,short:true,anime:hole.animeArt,rootSink:SHORT_SINK},hole.renderedGround);
  }
  resetRoughQueue();
  function releaseCover(tile){
    if(!tile.count)return;
-   for(const vao of [tile.vao,tile.extraVao,tile.stoneVao])if(vao)gl.deleteVertexArray(vao);
+   for(const vao of [tile.vao,tile.extraVao,tile.heavyVao,tile.stoneVao])if(vao)gl.deleteVertexArray(vao);
    gl.deleteBuffer(tile.buffer);
  }
  function clearCover(){
@@ -1922,13 +2330,13 @@ export function view3d(canvas,{linksPreview=true}={}){
      let item=coverTiles.get(key);
      if(!item&&!roughQueue.peek(p.x,p.z)&&requested<8&&roughQueue.request(p.x,p.z))requested++;
      if(!item&&budget>0&&roughQueue.peek(p.x,p.z)){
-       const {data,plants,base,stones}=packCover(roughQueue.take(p.x,p.z)),count=plants+stones;
+       const {data,plants,base,heavy,stones}=packCover(roughQueue.take(p.x,p.z)),count=plants+heavy+stones;
        budget--;
        // Solid rocks use the physics surface in both online and offline
        // play; decorative plants still follow the rendered terrain mesh.
-       for(let i=plants*6;i<data.length;i+=6)if(data[i+3]>=SOLID_STONE_MIN)
+       for(let i=(plants+heavy)*6;i<data.length;i+=6)if(data[i+3]>=SOLID_STONE_MIN)
          data[i+1]=height(data[i],data[i+2])-.009;
-       let vao,extraVao,stoneVao,buffer;
+       let vao,extraVao,heavyVao,stoneVao,buffer;
        if(count){
          buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
          gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
@@ -1942,9 +2350,10 @@ export function view3d(canvas,{linksPreview=true}={}){
          };
          if(base)vao=makeVao(0);
          if(plants>base)extraVao=makeVao(base*24);
-         if(stones)stoneVao=makeVao(plants*24);
+         if(heavy)heavyVao=makeVao(plants*24);
+         if(stones)stoneVao=makeVao((plants+heavy)*24);
        }
-       item={vao,extraVao,stoneVao,buffer,count,plants,base,stones,born:motion.time};
+       item={vao,extraVao,heavyVao,stoneVao,buffer,count,plants,base,heavy,stones,born:motion.time};
        coverTiles.set(key,item);
      }
      if(item){coverTiles.delete(key);coverTiles.set(key,item);}
@@ -2010,7 +2419,7 @@ export function view3d(canvas,{linksPreview=true}={}){
    gl.uniform3fv(uniforms.eye,eye);gl.uniform3fv(uniforms.nearBall,near);
    gl.uniform2f(uniforms.plantWind,motion.windX,motion.windZ);
    gl.uniform4fv(uniforms.plantPhase,motion.phase);
-   for(const {item,growth,detail,steps,extra,showStones} of drawables){
+   for(const {item,growth,detail,steps,extra,showStones,distance} of drawables){
      gl.uniform1f(uniforms.growth,growth);
      if(item.short){
        gl.bindVertexArray(item.vao);
@@ -2018,14 +2427,20 @@ export function view3d(canvas,{linksPreview=true}={}){
        continue;
      }
      gl.uniform1i(uniforms.bladeSteps,steps);
-     if(item.base){
+     if(item.base&&!hole.celArt){
        gl.uniform1f(uniforms.detailFade,detail);
        gl.bindVertexArray(item.vao);
        gl.drawArraysInstanced(gl.TRIANGLES,0,steps*(!depthOnly&&detail>0?7:3),item.base);
      }
-     if(item.extraVao&&extra){
+     if(item.extraVao&&extra&&!hole.celArt){
        gl.bindVertexArray(item.extraVao);
        gl.drawArraysInstanced(gl.TRIANGLES,0,steps*3,item.plants-item.base);
+     }
+     if(item.heavyVao){
+       const segments=distance<18&&!depthOnly?45:15;
+       gl.uniform1i(uniforms.bladeSteps,segments);
+       gl.bindVertexArray(item.heavyVao);
+       gl.drawArraysInstanced(gl.TRIANGLES,0,segments*3,item.heavy);
      }
      if(item.stoneVao&&showStones){
        gl.bindVertexArray(item.stoneVao);
@@ -2065,6 +2480,7 @@ export function view3d(canvas,{linksPreview=true}={}){
    gl.uniform3fv(coverLoc.coverSun,hole.solar);
    gl.uniformMatrix4fv(coverLoc.greenLight,false,hole.gm);
    gl.uniform1f(coverLoc.refLighting,Number(Boolean(hole.lighting)));
+   gl.uniform1f(coverLoc.animeCover,Number(hole.animeArt));
    gl.uniformMatrix4fv(coverLoc.teeLight,false,hole.tm);
    gl.uniform3f(coverLoc.teeShade,...tee,geometry.teeMarks.count?1:0);
    gl.uniformMatrix4fv(coverLoc.staticLight,false,sm);gl.uniformMatrix4fv(coverLoc.robotLight,false,rm);
@@ -2098,6 +2514,7 @@ export function view3d(canvas,{linksPreview=true}={}){
      obj.count=positions.length/7;
    }
    delete next.staticMeshes;
+   shotProjection=null;
    clearCover();uploadSurvey(next.paint);
    sandTraces.reset();geometry.sandTrace.count=0;
    hole=next;
@@ -2106,6 +2523,8 @@ export function view3d(canvas,{linksPreview=true}={}){
  }
  function publishSceneryStats(){
    const stats=hole.nativeStats;
+   canvas.dataset.style=hole.animeArt?'anime':hole.celArt?'cel':'native';
+   canvas.dataset.celTufts=String(geometry.celTufts.count/3);
    canvas.dataset.sceneryMode=stats.triangles?'blender':'native-fallback';
    canvas.dataset.blenderTrees=stats.trees.map(t=>t.id).join(',');
    canvas.dataset.blenderBuildings=stats.buildings.map(b=>b.id).join(',');
@@ -2134,6 +2553,7 @@ export function view3d(canvas,{linksPreview=true}={}){
    const {v,k,r,u}=lookAxes(eye,look,true), half=Math.tan(.82*.5),q=1/half,n=.16,g=1340;
    const p=[q*h/w,0,0,0,0,q,0,0,0,0,(g+n)/(n-g),-1,0,0,2*g*n/(n-g),0];
    const horizontal=half*w/h,vp=mul(p,v);
+   shotProjection=vp;
    const planes=terrainClipPlanes(k,r,u,horizontal,half);
    // Keep the entire local shadow volume, not just the visible character.
    // During ball follow, both can safely be skipped once behind the camera.
@@ -2183,7 +2603,7 @@ export function view3d(canvas,{linksPreview=true}={}){
          lastBagKey=key;
        };
        if(!selectedClub||hideBag){geometry.bag.count=0;lastBagKey=null;}
-       drawRobot(agent,{robot,aim,parts,armorPreview:hole.linksArt,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,hideBag,phase,planningIdle,idleTime,ball,clock,windX,windZ,groundHeight:renderedGround,swingFit},
+       drawRobot(agent,{robot,aim,parts,armorPreview:hole.linksArt,anime:hole.animeArt,swingProgress,swingClub,swingAnimation,selectedClub,bagClubs,pickupProgress,hideBag,phase,planningIdle,idleTime,ball,clock,windX,windZ,groundHeight:renderedGround,swingFit},
          {...characterArt,bagDraw,soleContact:hole.linksArt?soleContact:null,blenderArmor:blenderArmor?.update});
        uploadRig(geometry.robot,agent);
        rm=sunMatrix([robot[0],height(...robot)+.9,robot[1]],7,3,38,hole.solar);
@@ -2200,7 +2620,7 @@ export function view3d(canvas,{linksPreview=true}={}){
    const coverArgs={eye,near,vp,motion};
    const coverView={eye,motion,horizontal,half,r,u,k,renderedGround};
    const coverToDraw=prepareCover(coverView);
-   const shortToDraw=prepareShort(coverView);
+   const shortToDraw=hole.celArt&&!hole.animeArt?[]:prepareShort(coverView);
    const [coverLight,coverStrength]=shadowCover(coverToDraw,coverArgs,renderedGround,look);
 
    gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -2210,6 +2630,14 @@ export function view3d(canvas,{linksPreview=true}={}){
    gl.uniform1f(loc.monterey,Number(hole.monterey));
    gl.uniform1f(loc.refLighting,Number(Boolean(hole.lighting)));
    gl.uniform1f(loc.linksArt,Number(hole.linksArt));
+   gl.uniform1f(loc.celArt,Number(hole.celArt));
+   gl.uniform1f(loc.vegetationPreview,Number(celPreview));
+   gl.uniform1f(loc.augustaArt,Number(hole.augustaArt));
+   gl.uniform1f(loc.augustaReference,Number(hole.augustaReference));
+   gl.uniform1f(loc.animeArt,Number(hole.animeArt));
+   const finish=hole.regionalFinish;
+   gl.uniform3f(loc.courseArt,finish?.sky??0,finish?.mow??0,finish?.skyOffset??0);
+   if(finish){gl.uniform3fv(loc.finishWater,finish.water);gl.uniform3fv(loc.finishEdge,finish.edge);}
    gl.uniform4fv(loc['soleShadows[0]'],soleShadows);
    if(hole.lighting){
      gl.uniformMatrix4fv(loc.greenLight,false,hole.gm);
@@ -2267,6 +2695,16 @@ export function view3d(canvas,{linksPreview=true}={}){
      draw(geometry.sandTrace);
      gl.depthMask(true);gl.disable(gl.BLEND);
    }
+   if(hole.tuftRanges.length){
+     gl.bindVertexArray(geometry.celTufts.vao);
+     let triangles=0;
+     for(const tile of hole.tuftRanges){
+       if(!terrainTileVisible(tile,eye,planes)||Math.hypot(...sub(tile.center,eye))-Math.hypot(...tile.half)>58)continue;
+       gl.drawArrays(gl.TRIANGLES,tile.start,tile.count);
+       triangles+=tile.count/3;
+     }
+     render.tuftStats=triangles;
+   }
    draw(geometry.structures);
    if(geometry.native.count){
      gl.bindVertexArray(geometry.native.vao);
@@ -2319,11 +2757,20 @@ export function view3d(canvas,{linksPreview=true}={}){
    drawRain({width:w,height:h,rain,clock,crosswind:windX*r[0]+windZ*r[2]});
  }
  render.setCourse=setCourse;
+ render.projectShotPoint=(x,y,z)=>{
+   const m=shotProjection;
+   if(!m)return null;
+   const w=m[3]*x+m[7]*y+m[11]*z+m[15];
+   if(w<=0)return null;
+   const depth=(m[2]*x+m[6]*y+m[10]*z+m[14])/w;
+   if(depth< -1||depth>1)return null;
+   return [(m[0]*x+m[4]*y+m[8]*z+m[12])/w,(m[1]*x+m[5]*y+m[9]*z+m[13])/w];
+ };
  publishSceneryStats();
  const nativeSource=document.querySelector('script[type=importmap][data-native-3d]')?import('./native-scenery.mjs'):Promise.resolve(null);
  const nativeReady=nativeSource.then(async bridge=>{
    if(!bridge)return;
-   const kit=await bridge.loadNativeScenery();if(!kit)return;
+   const kit=await bridge.loadNativeScenery({celVegetation:celPreview});if(!kit)return;
    const map=bridge.sceneryTextureArray(gl,kit),previous=nativeMap;
    nativeBridge=bridge;
    nativeKit=kit;nativeMap=map;

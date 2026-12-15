@@ -51,3 +51,11 @@ test('course atlas remains bounded and survey overlap uses the physical priority
  assert.equal(turfPaintColor('fairway'),turfPaintColor('tee'));
  assert.notEqual(turfPaintColor('fairway'),turfPaintColor('rough'));
 });
+
+test('Heavy Rough paint maps only the existing deep lie and leaves all other texels absent',async()=>{
+ const {heavyRoughPaintColor,sampleHeavyRoughMask}=await import('../course-turf.mjs');
+ for(const klass of ['heavy','wetland','heath','scrub','wood'])assert.equal(heavyRoughPaintColor(klass),'#fff');
+ for(const klass of ['rough','green','tee','fairway','sand','water','gravel','grassland','building'])assert.equal(heavyRoughPaintColor(klass),'#000');
+ const line=['heavy','rough','green','water','sand','fairway','heavy'];
+ assert.deepEqual([...sampleHeavyRoughMask({width:line.length,height:1,bounds:[0,0,line.length,1]},x=>line[Math.floor(x)])],[255,0,0,0,0,0,255]);
+});

@@ -70,10 +70,15 @@ test('the 20 courses and 360 holes all accept deterministic capped habitat tiles
     for(const [i,j] of tiles){
       const arid=entry.id==='emirates-majlis'||entry.id==='abu-dhabi-national';
       const decorate=arid?(x,z)=>decorationLie(surface(x,z),currentHole.mappedAt(x,z),true):surface;
-      const cover=roughTile(i,j,decorate,height,10,profile);
+      const cover=roughTile(i,j,decorate,height,10,profile,1,true);
       assert.ok(cover.length%6===0&&cover.length<=600);
       assert.ok(cover.every(Number.isFinite));
-      for(let k=0;k<cover.length;k+=6)assert.ok(habitat(surface(cover[k],cover[k+2])));
+      for(let k=0;k<cover.length;k+=6){
+        const lie=surface(cover[k],cover[k+2]),kind=Math.floor(cover[k+5]);
+        assert.ok(habitat(lie));
+        if(kind===7)assert.equal(lie,'heavy');
+        if(kind===8)assert.equal(lie,'rough');
+      }
       counts+=cover.length;
     }
     if(counts)nonempty++;
