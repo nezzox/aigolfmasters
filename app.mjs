@@ -16,6 +16,7 @@ import {view3d} from './view3d.mjs?v=bag2';
 import {starterClubs,starterBag,clubBrands,shopClubs,clubById,starterClubIndex,normalizeBag,clubSummary,golfBagOptions} from './equipment.mjs';
 import {forecastShot} from './shot-forecast.mjs';
 import {robotStudio} from './robot-studio.mjs';
+import {hasLinksRobotTrim} from './native-blender-robot.mjs';
 import {planner,cupMarkerPosition,panMapCentre,zoomMapCentre} from './planner.mjs?v=mapzoom1';
 import {SWING_IMPACT,SWING_SIDE,CLUB_PICKUP_MS,swingAnimation,bagCameraFocus,bagFacing,defaultRobotColors} from './robot3d.mjs?v=bag2';
 import {bindAudioResume,createGolfAudio,robotMotionCues} from './audio.mjs';
@@ -381,7 +382,7 @@ function paintBuild(){
  }
  ui['steps-left'].textContent=remaining+' / 50 points left';ui.start.disabled=remaining!==0||!render;
  if(paintStudio===undefined){
-  try{paintStudio=robotStudio(ui.portrait);}
+  try{paintStudio=robotStudio(ui.portrait,{anime:true,linksTrim:()=>hasLinksRobotTrim(currentHole?.courseId)});}
   catch{paintStudio=null;ui.portrait.hidden=true;zoomPortrait.hidden=true;}
  }
  paintStudio?.(parts,faceCloseUp);

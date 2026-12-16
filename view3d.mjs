@@ -12,7 +12,7 @@ import {gameplayCameraGuard,makeShotOccluders,shotProtectionTargets} from './sho
 import {lookAxes} from './course-camera.mjs';
 import {MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS,CUP_RADIUS} from './golf.mjs';
 import {drawRobot,fitSwingClub} from './robot3d.mjs?v=blender1';
-import {makeBlenderArmor} from './native-blender-robot.mjs';
+import {hasLinksRobotTrim,makeBlenderArmor} from './native-blender-robot.mjs';
 import {ballSphere,STILL_BALL,peerBallTint,displayedBallHeight} from './ball3d.mjs';
 import {createAntialias} from './antialias.mjs';
 import {createRainOverlay,visualReveal} from './weather-visuals.mjs';
@@ -1819,7 +1819,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const finish=celPreview?courseFinish(layout.courseId,layout.number):null;
  const regionalFinish=finish&&!finish.reference?finish:null;
  const rawLight=referenceLight(layout);
- const linksArt=linksPreview&&['prestwick','royal-county-down','turnberry-ailsa','pebble-beach'].includes(layout.courseId);
+ const linksArt=linksPreview&&hasLinksRobotTrim(layout.courseId);
  // Keep each surveyed hole and its world-space orientation; lower only
  // the light angle, not the physical terrain or the game weather.
  const lighting=rawLight&&linksArt?{...rawLight,sun:norm([rawLight.sun[0],rawLight.sun[1]*.70,rawLight.sun[2]]),

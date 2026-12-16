@@ -228,6 +228,35 @@ try{
   await host.context.close();await guest.context.close();
   console.log('Local multiplayer: create, join, refresh/reclaim, both clients started and planning.');
  }
+ if(!only||only==='workshop'){
+ const {page,context}=await seeded('Workshop Fixture',{width:1110,height:840});
+ const portrait=page.locator('#portrait');
+ await page.locator('#menu-edit-golfer').click();
+ await page.waitForFunction(()=>{const d=document.querySelector('#portrait').dataset;return d.style==='anime'&&d.robotRenderer==='blender';});
+ await layout(page,'#portrait');
+ const before=await portrait.screenshot(out?{path:resolve(out,'workshop-robot.png')}:{});
+ await portrait.focus();await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowRight');
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.notDeepEqual(await portrait.screenshot(),before,'Keyboard rotation changes the workshop portrait');
+ await page.locator('#portrait-zoom').click();
+ assert.equal(await page.locator('#portrait-zoom').getAttribute('aria-pressed'),'true');
+ await portrait.screenshot(out?{path:resolve(out,'workshop-face.png')}:{});
+ await page.locator('#portrait-zoom').click();
+ const paintBefore=await portrait.screenshot();
+ await page.locator('#color-2').evaluate(input=>{input.value='#b84e49';input.dispatchEvent(new Event('input',{bubbles:true}));});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ const saved=await portrait.screenshot(out?{path:resolve(out,'workshop-painted-robot.png')}:{});
+ assert.notDeepEqual(saved,paintBefore,'Changing paint updates the native armor in the workshop');
+ assert.equal(await portrait.evaluate(c=>c.getContext('webgl2').getError()),0);
+ await page.locator('#start').click();await ready(page);await begin(page);
+ await page.waitForFunction(()=>{const d=document.querySelector('#scene').dataset;return d.style==='anime'&&d.robotRenderer==='blender';});
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('agm.player')).parts[2].color),'#b84e49');
+ assert.equal(await page.locator('#scene').evaluate(c=>c.getContext('webgl2').getError()),0);
+ await renderShotImage(page,'workshop-robot-on-course');
+ await context.close();
+ console.log('Workshop: same native anime armor in portrait and game; rotate, zoom, change paint, save and start round.');
+ }
+
  if(only==='native'||process.env.BROWSER_SMOKE_NATIVE==='1'){
   for(const [course,id] of [['Bethpage','12677394'],['St Andrews','links:1:5:6']]){
    const fixture=await seeded('Scenery Fixture',{width:1110,height:700});

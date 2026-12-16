@@ -1,5 +1,6 @@
 /** GPU-only rigid Blender shells; original robot3d owns all gameplay poses and contact geometry. */
 const MODEL=new URL('./golf-render-lab/assets/links-golfer.glb',import.meta.url);
+export const hasLinksRobotTrim=courseId=>['prestwick','royal-county-down','turnberry-ailsa','pebble-beach'].includes(courseId);
 const group={torso:2,pelvis:2,upper_arm:1,forearm:1,thigh:3,shin:3};
 const axes={up:[0,1,0],front:[0,0,1]};
 const minus=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,n)=>a.map(v=>v*n);
@@ -119,7 +120,7 @@ export async function makeBlenderArmor(gl,{scene,depth,stoneTexture}){
  if(!powderImage)throw new Error('Blender robot is missing its ceramic texture');
  const tex=textureFrom(gl,powderImage),vao=buffers(gl,entries);
  const sceneLoc=Object.fromEntries(['armorPass','armorModel','armorNormal','armorPigment','armorHasMap'].map(k=>[k,gl.getUniformLocation(scene,k)]));
- const depthLoc=Object.fromEntries(['armorPass','armorModel'].map(k=>[k,gl.getUniformLocation(depth,k)]));
+ const depthLoc=depth&&Object.fromEntries(['armorPass','armorModel'].map(k=>[k,gl.getUniformLocation(depth,k)]));
  let paints;
  function update(pose,colors){
   paints=colors;
@@ -160,7 +161,7 @@ export async function makeBlenderArmor(gl,{scene,depth,stoneTexture}){
    }
   }
   gl.uniform1i(loc.armorPass,0);
-  if(!shadow){gl.bindTexture(gl.TEXTURE_2D,stoneTexture);gl.activeTexture(gl.TEXTURE0);}
+  if(!shadow){gl.bindTexture(gl.TEXTURE_2D,stoneTexture??null);gl.activeTexture(gl.TEXTURE0);}
  }
  return {update,draw};
 }

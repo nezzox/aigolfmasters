@@ -1253,7 +1253,7 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
  let suppressMesh=false;
  // The artist-authored shell is visual only. Keep the original helmet, hand
  // pose, sole, club and bag outputs (including contact/selection callbacks).
- const nativeArmor=!mirror&&!state.studio&&typeof blenderArmor==='function';
+ const nativeArmor=!mirror&&typeof blenderArmor==='function';
  if(nativeArmor)blenderArmor(p,[hs.hue,as.hue,ts.hue,ls.hue]);
  const armor=state.armorPreview===true;
  if(armor&&soleContact)p.legs.forEach(({toe,heel},i)=>{

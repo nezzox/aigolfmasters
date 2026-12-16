@@ -6,7 +6,7 @@ import {height,selectHole,tee} from '../course.mjs';
 test('workshop framing and mesh stay fixed when the active tee changes elevation',()=>{
  const oldRaf=globalThis.requestAnimationFrame,oldRO=globalThis.ResizeObserver,oldWindow=globalThis.window;
  const frames=[],uploads=[],centers=[];
- const canvas={width:0,height:0,clientWidth:270,clientHeight:240,addEventListener(){}};
+ const canvas={width:0,height:0,clientWidth:270,clientHeight:240,dataset:{},addEventListener(){}};
  const noop=()=>{};
  const gl=new Proxy({
   getShaderParameter:()=>true,getProgramParameter:()=>true,
