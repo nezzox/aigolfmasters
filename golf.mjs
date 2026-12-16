@@ -112,7 +112,7 @@ function activeObstacleSweep(){
    const tree=makeTreeSweep(model(layout,height),PHYSICAL_BALL_RADIUS);
    const arid=typeof h.scenery==='function'&&h.theme!=='pacific-coast'&&landscapeProfile(h.courseId).code===1;
    const lieAt=arid?(x,z)=>decorationLie(surface(x,z),h.mappedAt(x,z),true):surface;
-   const stone=makeStoneSweep(lieAt,height,courseBotany(h.courseId).stone,PHYSICAL_BALL_RADIUS);
+   const stone=makeStoneSweep(lieAt,height,courseBotany(h.courseId).stone,PHYSICAL_BALL_RADIUS,true);
    index=(a,b,limit,passed)=>{
      const treeHit=tree?.(a,b,limit,passed);
      return stone(a,b,treeHit?.t??limit)??treeHit;

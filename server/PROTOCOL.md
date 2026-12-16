@@ -15,9 +15,9 @@ AGM_PORT=8793 AGM_HOST=127.0.0.1 AGM_ALLOWED_ORIGINS=http://127.0.0.1:8000 node 
 
 Use Node 22+ (tested with Node 24). Run from the desired checked-out release,
 including the root modules. Using the same commit for GitHub Pages and the API
-keeps deterministic playback compatible. The v16 route lifts baseline carry by 25% for lofted clubs without
-changing max Power or putting. The v15 route and v71 browser build keep
-their original carry and serve existing rooms without a restart.
+keeps deterministic playback compatible. The v17 route enables collision with the newly scattered small rough stones.
+The v16 service and v76 browser archive keep their original stone layout
+and serve existing rooms without a restart; v15 and earlier remain unchanged.
 Default bind is `127.0.0.1:8793`.
 The only default browser origin is `https://nezzox.github.io`; extra comma
 separated *exact origins*, not URLs with paths or wildcards, can be supplied via

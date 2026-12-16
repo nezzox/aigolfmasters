@@ -7,7 +7,7 @@ import {shortTurfTile} from './short-turf.mjs';
 // and seeding off the drawing thread; the renderer will apply its exact
 // mesh height to each returned root before uploading the instance buffer.
 let latest=-1,cached='';
-self.addEventListener('message',async ({data:{epoch,course,hole,x,z,density,arid,short,anime,heavyArt}})=>{
+self.addEventListener('message',async ({data:{epoch,course,hole,x,z,density,arid,short,anime,heavyArt,roughPreview}})=>{
  latest=Math.max(latest,epoch);
  try{
   await loadCourse(course,{allowDraft:true});
@@ -15,7 +15,7 @@ self.addEventListener('message',async ({data:{epoch,course,hole,x,z,density,arid
   const key=course+':'+hole;
   if(cached!==key){selectHole(hole,course);cached=key;}
   const classify=arid?(x,z)=>decorationLie(surface(x,z),currentHole.mappedAt(x,z),true):surface;
-  const data=short?shortTurfTile(x,z,classify,()=>0,anime):roughTile(x,z,classify,()=>0,density,courseBotany(course),4,heavyArt);
+  const data=short?shortTurfTile(x,z,classify,()=>0,anime,roughPreview):roughTile(x,z,classify,()=>0,density,courseBotany(course),4,heavyArt,roughPreview);
   self.postMessage({epoch,x,z,data},[data.buffer]);
  }catch{
   if(epoch===latest)self.postMessage({epoch,error:true});

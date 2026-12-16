@@ -1,4 +1,5 @@
-import {roughStones,STONE_TILE_SIZE} from './rough-stones.mjs';
+import {firstCutAt} from './rough-fringe.mjs';
+import {roughStones,smallRoughStones,STONE_TILE_SIZE} from './rough-stones.mjs';
 import {teeMarker,localCourseProps,roofFinish} from './course-scenics.mjs';
 import {crownUV,crownHabit,roundedTimber,grownCrown} from './vegetation.mjs';
 import {height,surface,burnZ,tee,pin,bounds,currentHole} from './course.mjs';
@@ -26,7 +27,7 @@ function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;retur
 // triangles in the course mesh. Each patch has a stable world-coordinate seed
 // so camera moves and repeated shots see the same blades.
 export const roughTileSize=STONE_TILE_SIZE;
-export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,botany=null,layers=1,heavyArt=false){
+export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,botany=null,layers=1,heavyArt=false,roughPreview=false){
   const cell=roughTileSize, seed=Math.imul(col+137,79811)+Math.imul(row+431,13873)+192517;
   const rootX=col*cell,rootZ=row*cell,instances=[],span=density;
   for(let layer=0;layer<layers;layer++){
@@ -38,6 +39,7 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
      const lie=lieAt(x,z);
      const desert=lie==='desert',tallArt=heavyArt&&lie==='heavy';
      if(lie!=='rough'&&lie!=='heavy'&&(!desert||layer>0))continue;
+     if(roughPreview&&!desert&&firstCutAt(lieAt,x,z,lie))continue;
      const clear=(q,v)=>{const l=lieAt(q,v);return desert?l==='desert':l==='rough'||l==='heavy';};
      if(!clear(x-.24,z)||!clear(x+.24,z)||!clear(x,z-.24)||!clear(x,z+.24))continue;
      const closeRough=heavyArt&&lie==='rough'&&[[-.32,0],[.32,0],[0,-.32],[0,.32]].every(([dx,dz])=>lieAt(x+dx,z+dz)==='rough');
@@ -100,6 +102,7 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
        const skirt=interior(1.7)?1:interior(.75)?.63:.30;
        const accent=species>=1;
        size=(.31+.39*seedValue+.29*row+.22*size)*(.49+.51*skirt)*(accent?.69:1);
+       if(roughPreview&&tallArt)size*=.76+.47*seedValue;
        if(closeRough)size*=.65;
        species=(tallArt?7:8)+.69*skirt+.30*(species%1);
      }
@@ -108,6 +111,8 @@ export function roughTile(col,row,lieAt=surface,groundHeight=height,density=30,b
   }
   if(botany)for(const {x,z,size,spin} of roughStones(col,row,lieAt,botany.stone))
    instances.push(x,groundHeight(x,z)-.009,z,size,spin,3+.16+.65*spin);
+  if(roughPreview)for(const {x,z,size,spin} of smallRoughStones(col,row,lieAt,botany?.stone))
+   instances.push(x,groundHeight(x,z)-.009,z,size,1+spin,3.18+.63*spin);
   return new Float32Array(instances);
 }
 

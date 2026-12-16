@@ -1,5 +1,6 @@
 // Fixed world positions shared by the GPU cover worker and shot simulation.
-// Only prominent stones are solid. Tiny grit in the cover is cosmetic.
+// Authored rocks are solid. Procedural grit in the grass is still cosmetic.
+import {firstCutAt} from './rough-fringe.mjs';
 export const STONE_TILE_SIZE=12;
 export const SOLID_STONE_MIN=.25;
 const TAU=2*Math.PI;
@@ -23,6 +24,24 @@ export function roughStones(col,row,lieAt,prevalence){
  return stones;
 }
 
+// These added rocks share their seeds between the visual and physics paths.
+export function smallRoughStones(col,row,lieAt,prevalence){
+ const rootX=col*STONE_TILE_SIZE,rootZ=row*STONE_TILE_SIZE;
+ const seed=Math.imul(col+137,79811)+Math.imul(row+431,13873)+192517;
+ const rng=randFrom(seed^0x430ed91),stones=[];
+ const existing=prevalence==null?[]:roughStones(col,row,lieAt,prevalence);
+ for(let i=0;i<5;i++){
+  const x=f(rootX+.65+rng()*(STONE_TILE_SIZE-1.3)),z=f(rootZ+.65+rng()*(STONE_TILE_SIZE-1.3));
+  const size=f(.065+rng()*.095),spin=f(1+Math.min(rng(),1-2**-22))-1,chance=rng();
+  const lie=lieAt(x,z);
+  if(chance>.58||(lie!=='rough'&&lie!=='heavy')||firstCutAt(lieAt,x,z,lie))continue;
+  if(![[.42,0],[-.42,0],[0,.42],[0,-.42]].every(([dx,dz])=>lieAt(x+dx,z+dz)===lie))continue;
+  if([...existing,...stones].some(stone=>Math.hypot(stone.x-x,stone.z-z)<stone.size+size+.08))continue;
+  stones.push({id:col+':'+row+':small-'+i,x,z,size,spin});
+ }
+ return stones;
+}
+
 // The shader uses these same axes. An inset fits inside the octagonal
 // render shell, so brushes at the very edge don't hit empty space.
 function stoneVolume(stone,height,radius){
@@ -32,13 +51,15 @@ function stoneVolume(stone,height,radius){
   ry:size*(.47+.16*fract(spin*17))*.91+radius,
   rz:size*(.68+.21*fract(spin*21))*.91+radius};
 }
-export function makeStoneSweep(lieAt,height,prevalence,ballRadius){
+export function makeStoneSweep(lieAt,height,prevalence,ballRadius,withSmall=false){
  const tiles=new Map();
  function get(col,row){
   const key=col+':'+row;
   let found=tiles.get(key);
   if(found){tiles.delete(key);tiles.set(key,found);return found;}
-  found=roughStones(col,row,lieAt,prevalence).map(stone=>stoneVolume(stone,height,ballRadius));
+  const stones=roughStones(col,row,lieAt,prevalence);
+  if(withSmall)stones.push(...smallRoughStones(col,row,lieAt,prevalence));
+  found=stones.map(stone=>stoneVolume(stone,height,ballRadius));
   tiles.set(key,found);
   if(tiles.size>256)tiles.delete(tiles.keys().next().value);
   return found;

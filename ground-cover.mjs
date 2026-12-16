@@ -35,7 +35,7 @@ uniform mat4 vp;
 uniform vec3 eye,nearBall;
 uniform vec2 plantWind;
 uniform vec4 plantPhase;
-uniform float growth,detailFade;
+uniform float growth,detailFade,roughPreview;
 uniform int bladeSteps;
 out vec3 vPos,stoneNormal;
 out float bladeT,species,fade,seed,bendLight,bladeSide;
@@ -67,7 +67,7 @@ void main(){
  int kind=int(shape.z);botanyKind=kind;
  float distanceToEye=distance(eye,root);
  species=fract(shape.z);stoneNormal=vec3(0.,1.,0.);bladeSide=0.;
- if(kind>=7){
+ if(kind>=7&&kind!=9){
    bool ordinary=kind==8;
    int i=gl_VertexID%bladeSteps,stem=gl_VertexID/bladeSteps;
    float k=float(stem), r=fract(placementSeed*38.157+k*.379);
@@ -79,7 +79,7 @@ void main(){
    bladeSide=tip?(j==1?0.:j==2?1.:-1.):(j==1||j==4||j==5?1.:-1.);
    float wind=length(plantWind);
    vec2 gust=plantWind/(wind+2.6),prevailing=normalize(vec2(.85,.51)+gust*.69);
-   float fan=(r-.5)*2.18+(r>.95?1.12:0.);
+   float fan=roughPreview>.5&&!ordinary?(r-.5)*1.03:(r-.5)*2.18+(r>.95?1.12:0.);
    vec2 across0=vec2(-prevailing.y,prevailing.x);
    vec2 facing=normalize(prevailing*cos(fan)+across0*sin(fan));
    vec2 across=vec2(-facing.y,facing.x);
@@ -100,6 +100,10 @@ void main(){
    float outer=smoothstep(.71,.99,r);
    float curved=t*(.065+.075*r)+t*t*(.14+.15*r+.36*outer)-t*t*t*(.085+.08*r);
    float width=(.009+.022*r)*(1.-pow(t,1.37))*(.81+.22*sin(t*3.14159265))*sqrt(fade)*mix(.66,1.,smoothstep(.25,.68,species));
+   if(roughPreview>.5&&!ordinary){
+     curved=mix(curved,.13*t+(.24+.27*r)*t*t-.11*t*t*t,.83);
+     width*=mix(.53,.87,smoothstep(.03,.40,t));
+   }
    float crown=t*(1.-(.055+.083*r+.10*outer)*t*t);
    if(reed){h*=1.33;curved*=.42;crown=t*(1.-.049*t*t);width*=.29;}
    vec2 offset=across0*((r-.5)*.24)+prevailing*((fract(r*13.9)-.5)*.16);
@@ -123,7 +127,7 @@ void main(){
    float f=float(stem),t=levels[id],a=placementSeed*TAU+2.094395*f;
    vec2 axis=vec2(cos(a),sin(a)),side=vec2(-axis.y,axis.x);
    float r=fract(placementSeed*29.31+f*.251);
-   vec2 anchor=axis*(.007+.024*r)*(kind==6?1.32:1.);
+   vec2 anchor=axis*(.007+.024*r)*(kind==6?1.32:kind==9?1.13:1.);
    float near=nearBall.z*(1.-smoothstep(.064,.16,length(root.xz+anchor-nearBall.xy)));
    float wind=length(plantWind);
    vec2 breeze=plantWind/(wind+4.);
@@ -146,7 +150,7 @@ void main(){
    float a=placementSeed*TAU+float((segment+ringSector[corner])%8)*.7853981634;
    vec3 stone=stonePoint(a,ringLevel[corner],placementSeed,stoneNormal);
    fade=(1.-smoothstep(24.,38.,distanceToEye))*growth;
-   if(shape.x>=${SOLID_STONE_MIN}){
+   if(shape.x>=${SOLID_STONE_MIN}||shape.y>=1.){
      // The physics uses the same dimensions and yaw. Fade opacity/LOD,
      // not the solid shape, so the stone never shrinks under the ball.
      float theta=float((segment+ringSector[corner])%8)*.7853981634;

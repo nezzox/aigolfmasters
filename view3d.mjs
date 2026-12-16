@@ -23,6 +23,7 @@ import {pacificTerrain} from './pebble-world.mjs';
 import {landscapeProfile,makeWaterTable} from './course-landscape.mjs';
 import {createGrassMotion,coverDetail,coverAltitude,coverBirth} from './grass-motion.mjs';
 
+import {paintFirstCut} from './rough-fringe.mjs';
 import {turfAtlasLayout,turfPaintColor,sampleTurfClasses,markGreenCollar,heavyRoughPaintColor,sampleHeavyRoughMask} from './course-turf.mjs';
 import {SURFACE_ORDER} from './courses/source-terrain.mjs';
 import {packCover,coverVertex,coverDepth,CLOSE_STEM,SIMPLE_STEM,STONE_VERTEX_COUNT,COVER_SHADOW_SIZE,COVER_SHADOW_RANGE} from './ground-cover.mjs';
@@ -124,7 +125,7 @@ in vec2 nativeUV;
 uniform highp sampler2DArray nativeArtwork;
 uniform vec3 nativeSward;
 uniform vec3 eye, rightDir, upDir, forwardDir, sun;
-uniform float monterey,refLighting,linksArt,celArt,vegetationPreview,augustaArt,augustaReference,animeArt;
+uniform float monterey,refLighting,linksArt,celArt,vegetationPreview,augustaArt,augustaReference,animeArt,farTurfPreview;
 uniform vec3 refSky,refBounce,refDirect,finishWater,finishEdge;
 uniform vec3 courseArt;
 uniform vec4 golfBall;
@@ -333,7 +334,7 @@ void main(){
    float sandCandidate=trueGround?smoothstep(1.01,2.51,groundData.w):0.;
    float irregular=trueGround?clamp(groundData.w,0.,.98):.92;
    float green=trueGround?smoothstep(.25,.87,-groundData.w):0.;
-   float exactSand=-1.,cut=0.,collar=0.,dampShore=0.,bankShore=0.;
+   float exactSand=-1.,cut=0.,firstCut=0.,heavyBed=0.,collar=0.,dampShore=0.,bankShore=0.;
    if(trueGround){
      vec2 uv=(p-paintBounds.xy)/paintBounds.zw;
      if(all(greaterThanEqual(uv,vec2(0.)))&&all(lessThanEqual(uv,vec2(1.)))){
@@ -342,6 +343,10 @@ void main(){
        green=turfEdge(max(0.,masks.r-waterMark),footprint);
        cut=turfEdge(max(0.,masks.b-waterMark),footprint);
        collar=max(0.,turfEdge(masks.a,footprint)-green);
+       vec2 roughMasks=texture(heavyRoughPaint,uv).rg;
+       float clearRough=1.-max(max(green,cut),max(waterMark,masks.g));
+       firstCut=roughMasks.g*clearRough;
+       heavyBed=roughMasks.r*clearRough;
        // Rounded vertex colour and normals still provide the shape of the
        // ground. Short turf wins decisively on the correct side of its edge.
        base=mix(base,linearColor(shortTurf),cut*.93);
@@ -389,10 +394,35 @@ void main(){
                      length(vec2(8.7*(local.x-.33*local.y-.085),2.4*local.y)));
        float stroke=(1.-smoothstep(.32,.68,fan))*(1.-smoothstep(.026,.11,footprint));
        float fine=stroke*(.25+.75*noise(floor(grid)*1.71));
+       if(farTurfPreview>.5&&trueGround){
+         // Match the near ruff's green roots and lit tips without extending
+         // the instance radius. World-space pigment is filtered by pixel
+         // footprint so the middle distance doesn't resolve as a dot grid.
+         vec2 axis=vec2(dot(p,vec2(.855,.519)),dot(p,vec2(-.519,.855)));
+         float warp=noise(axis*vec2(.19,.28))-.5;
+         float masses=noise(axis*vec2(.155,.41)+vec2(warp*.48,0.));
+         float islands=smoothstep(.22,.78,masses);
+         float blades=noise(axis*vec2(1.05,3.8)+vec2(warp*1.3,warp*.49))-.5;
+         float grain=blades*(1.-smoothstep(.085,.45,footprint));
+         float groundOnly=max(smoothstep(8.,31.,dist),smoothstep(.055,.20,footprint));
+         float farWash=smoothstep(72.,178.,dist);
+         vec3 ruffPaint=mix(vec3(.128,.376,.201),vec3(.277,.554,.262),islands);
+         vec3 heavyPaint=mix(vec3(.095,.331,.174),vec3(.300,.548,.230),islands);
+         ruffPaint=mix(ruffPaint,heavyPaint,smoothstep(.27,.75,heavyBed));
+         ruffPaint+=vec3(.133,.161,.060)*grain;
+         ruffPaint=mix(ruffPaint,vec3(.209,.459,.225),.24*farWash);
+         under=mix(under,ruffPaint,groundOnly*.93);
+         float mowingTone=mix(stripe,.5,.44*farWash);
+         vec3 cutDistance=mix(vec3(.384,.609,.230),vec3(.480,.695,.263),mowingTone);
+         cutDistance+=vec3(.067,.080,.029)*grain;
+         cutPaint=mix(cutPaint,cutDistance,smoothstep(8.,29.,dist)*.82);
+         fine*=1.-groundOnly*.92;
+       }
        under+=vec3(.092,.10,.043)*fine;
        cutPaint+=vec3(.082,.091,.040)*fine;
        greenPaint+=vec3(.041,.062,.032)*fine;
        celGround=mix(under,cutPaint,cut);
+       celGround=mix(celGround,mix(under,cutPaint,.69)*vec3(1.09,1.,.98),firstCut*.98);
        celGround=mix(celGround,vec3(.36,.66,.23),collar*.72);
        celGround=mix(celGround,greenPaint,green);
        sand=mix(vec3(.88,.688,.425),vec3(1.,.876,.63),scallop*.48+.45);
@@ -1467,6 +1497,9 @@ void main(){
    shade=nativeStone*(.57+.48*Sun+.13*softened.y+mineral)*(.85+.27*seed);
    shade*=.87+.13*smoothstep(-.08,.40,softened.y);
  }
+ if(botanyKind==9){
+   shade=mix(vec3(.10,.30,.15),vec3(.42,.63,.24),smoothstep(.10,.84,bladeT))*mix(.89,1.14,seed);
+ }
  if(botanyKind>=4&&botanyKind<=6){
    vec3 tint=botanyKind==5?nativeTurf+vec3(.039,.065,.028):nativeTurf+vec3(.014,.029,.010);
    if(botanyKind==6)tint=mix(nativeTurf*.84,nativeHerb,species*.40)+vec3(.023,.026,-.008);
@@ -1476,7 +1509,7 @@ void main(){
  shade+=vec3(.135,.118,.053)*smoothstep(.47,.80,bladeT)*smoothstep(.66,1.,seed)*light*(botanyKind>=4?.25:.45);
  float dew=smoothstep(.65,1.,bladeT)*smoothstep(.86,1.,seed)*wet;
  shade+=vec3(.11,.12,.11)*dew*(botanyKind==3?.12:1.);
- if(botanyKind>=7){
+ if(botanyKind==7||botanyKind==8){
    // Deep green between roots, lime backlighting along the curved outer
    // faces, and occasional thin highlights near the tapered tips.
    vec3 rootTone=mix(vec3(.035,.18,.112),vec3(.11,.35,.152),species*.77);
@@ -1508,7 +1541,7 @@ void main(){
      shade=mix(shade,painted,.83);
    }
  }
- if(animeCover>.5&&(botanyKind==0||botanyKind>=4)){
+ if(animeCover>.5&&(botanyKind==0||(botanyKind>=4&&botanyKind<=8))){
    float plane=smoothstep(-.10,.14,bladeSide+.20*(bendLight-.70));
    float sunBand=smoothstep(.46,.59,bladeT+.23*bendLight);
    float exposure=smoothstep(.44,.66,light);
@@ -1628,6 +1661,7 @@ function addImage(gl,src,unit,fallback,clampVertical=false,onReady=null,preload=
  return tex;
 }
 export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
+ const roughPreview=celPreview,farTurfPreview=celPreview;
  let shotProjection=null;
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
  if(!gl)throw Error('The 3D view requires WebGL 2.');
@@ -1640,14 +1674,14 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
  gl.activeTexture(gl.TEXTURE0);
  let nativeMap={texture:emptyTexture,layers:new Map(),swardLayers:[0,0,0]};
- const coverUniforms=['vp','eye','nearBall','plantWind','plantPhase','growth','detailFade','bladeSteps'];
+ const coverUniforms=['vp','eye','nearBall','plantWind','plantPhase','growth','detailFade','bladeSteps','roughPreview'];
  const depthCoverLoc=Object.fromEntries(coverUniforms.map(k=>[k,gl.getUniformLocation(coverDepthProgram,k)]));
  const coverLoc=Object.fromEntries([...coverUniforms,'wet','rain','teeLight','teeShade','teeShadow','staticLight','robotLight','staticShadow','robotShadow','robotShadowOn','aa','nativeHerb','nativeSeed','nativeStone','nativeTurf','cupCentre','coverSun','greenLight','greenShadow','refLighting','animeCover'].map(k=>[k,gl.getUniformLocation(cover,k)]));
  gl.useProgram(cover);gl.uniform1i(coverLoc.staticShadow,4);gl.uniform1i(coverLoc.robotShadow,5);gl.uniform1i(coverLoc.teeShadow,11);gl.uniform1i(coverLoc.greenShadow,12);
  const nativeSamples=gl.getParameter(gl.SAMPLES),plantAA=nativeSamples>1;
  const resolveEdges=createAntialias(gl,makeProgram,nativeSamples),drawRain=createRainOverlay(gl,makeProgram);
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','celArt','augustaArt','augustaReference','animeArt','courseArt','finishWater','finishEdge','vegetationPreview','heavyRoughPaint','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksTurfMap','linksSkyMap','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn','nativeArtwork','nativeSward'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','celArt','farTurfPreview','augustaArt','augustaReference','animeArt','courseArt','finishWater','finishEdge','vegetationPreview','heavyRoughPaint','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksTurfMap','linksSkyMap','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn','nativeArtwork','nativeSward'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024),small=makeDepthTarget(gl,512),fine=makeDepthTarget(gl,1536),plantDepth=makeDepthTarget(gl,COVER_SHADOW_SIZE);
@@ -1725,7 +1759,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  function draw(obj){gl.bindVertexArray(obj.vao);gl.drawArrays(gl.TRIANGLES,0,obj.count);}
  function paintTurf(layout){
    const atlas=turfAtlasLayout(bounds),{width,height,bounds:[x0,z0,dx,dz]}=atlas;
-   let data,heavyMask=null;
+   let data,heavyMask=null,firstCutMask=null;
    if(typeof layout.scenery==='function'){
      const canvas=document.createElement('canvas');
      canvas.width=width;canvas.height=height;
@@ -1751,6 +1785,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
        return p.getImageData(0,0,width,height).data;
      };
      data=drawAtlas(turfPaintColor);
+     if(roughPreview)firstCutMask=paintFirstCut(drawAtlas(k=>k==='fairway'?'#fff':'#000'),atlas,surface);
      if(celPreview&&scenery.some(poly=>heavyRoughPaintColor(poly.kind)==='#fff')){
        const rgba=drawAtlas(heavyRoughPaintColor);
        heavyMask=new Uint8Array(width*height);
@@ -1769,9 +1804,22 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
      }
    }else{
      data=sampleTurfClasses(atlas,surface);
+     if(roughPreview){
+       const fair=new Uint8Array(data.length);
+       for(let i=0;i<width*height;i++){
+         const x=x0+(i%width+.5)*dx/width,z=z0+(Math.floor(i/width)+.5)*dz/height;
+         if(data[4*i+2]===255&&surface(x,z)==='fairway')fair[4*i]=255;
+       }
+       firstCutMask=paintFirstCut(fair,atlas,surface);
+     }
      if(celPreview)heavyMask=sampleHeavyRoughMask(atlas,surface);
    }
-   return {...atlas,data:markGreenCollar(data,atlas),heavyMask};
+   let coverMask=null;
+   if(heavyMask||firstCutMask){
+     coverMask=new Uint8Array(width*height*2);
+     for(let i=0;i<width*height;i++){coverMask[2*i]=heavyMask?.[i]??0;coverMask[2*i+1]=firstCutMask?.[i]??0;}
+   }
+   return {...atlas,data:markGreenCollar(data,atlas),coverMask};
  }
  const sourcePaint=gl.createTexture(),heavyRoughPaint=gl.createTexture();
  function uploadSurvey(paint){
@@ -1788,11 +1836,11 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,paint?.heavyMask?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,paint?.coverMask?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
    gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,paint?.heavyMask?paint.width:1,paint?.heavyMask?paint.height:1,0,gl.RED,gl.UNSIGNED_BYTE,paint?.heavyMask??new Uint8Array([0]));
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,paint?.coverMask?paint.width:1,paint?.coverMask?paint.height:1,0,gl.RG,gl.UNSIGNED_BYTE,paint?.coverMask??new Uint8Array([0,0]));
    gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
-   if(paint?.heavyMask)gl.generateMipmap(gl.TEXTURE_2D);
+   if(paint?.coverMask)gl.generateMipmap(gl.TEXTURE_2D);
    gl.activeTexture(gl.TEXTURE0);
  }
  function filteredByRanges(values,omissions,stride=7){
@@ -2278,20 +2326,20 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
     const survey=typeof currentHole.scenery==='function',arid=hole.env?.code===1;
     const classify=arid?(x,z)=>decorationLie(surface(x,z),currentHole.mappedAt(x,z),true):surface;
     // Keep abandoned worker environments responsive on the drawing thread.
-    return roughTile(x,z,classify,hole.renderedGround,survey?(arid?22:25):30,hole.botany,4,celPreview);
+    return roughTile(x,z,classify,hole.renderedGround,survey?(arid?22:25):30,hole.botany,4,celPreview,roughPreview);
    },(globalThis.navigator?.hardwareConcurrency??2)>=8?2:1
  );
  const shortQueue=makeRoughTileQueue(
    ()=>new Worker(new URL('./rough-tile-worker.mjs',import.meta.url),{type:'module'}),
    (x,z)=>{
     const classify=hole.env?.code===1?(px,pz)=>decorationLie(surface(px,pz),currentHole.mappedAt(px,pz),true):surface;
-    return shortTurfTile(x,z,classify,hole.renderedGround,hole.animeArt);
+    return shortTurfTile(x,z,classify,hole.renderedGround,hole.animeArt,roughPreview);
    },1
  );
  function resetRoughQueue(){
   const survey=typeof currentHole.scenery==='function',arid=hole.env?.code===1;
-  roughQueue.setHole({course:currentHole.courseId,hole:currentHole.number,density:survey?(arid?22:25):30,arid,heavyArt:celPreview},hole.renderedGround);
-  shortQueue.setHole({course:currentHole.courseId,hole:currentHole.number,short:true,anime:hole.animeArt,rootSink:SHORT_SINK},hole.renderedGround);
+  roughQueue.setHole({course:currentHole.courseId,hole:currentHole.number,density:survey?(arid?22:25):30,arid,heavyArt:celPreview,roughPreview},hole.renderedGround);
+  shortQueue.setHole({course:currentHole.courseId,hole:currentHole.number,short:true,anime:hole.animeArt,roughPreview,rootSink:SHORT_SINK},hole.renderedGround);
  }
  resetRoughQueue();
  function releaseCover(tile){
@@ -2334,7 +2382,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
        budget--;
        // Solid rocks use the physics surface in both online and offline
        // play; decorative plants still follow the rendered terrain mesh.
-       for(let i=(plants+heavy)*6;i<data.length;i+=6)if(data[i+3]>=SOLID_STONE_MIN)
+       for(let i=(plants+heavy)*6;i<data.length;i+=6)if(data[i+3]>=SOLID_STONE_MIN||data[i+4]>=1)
          data[i+1]=height(data[i],data[i+2])-.009;
        let vao,extraVao,heavyVao,stoneVao,buffer;
        if(count){
@@ -2416,6 +2464,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  }
  function coverGeometry(drawables,uniforms,{vp,eye,near,motion},depthOnly=false){
    gl.uniformMatrix4fv(uniforms.vp,false,vp);
+   gl.uniform1f(uniforms.roughPreview,Number(roughPreview));
    gl.uniform3fv(uniforms.eye,eye);gl.uniform3fv(uniforms.nearBall,near);
    gl.uniform2f(uniforms.plantWind,motion.windX,motion.windZ);
    gl.uniform4fv(uniforms.plantPhase,motion.phase);
@@ -2523,6 +2572,8 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  }
  function publishSceneryStats(){
    const stats=hole.nativeStats;
+   canvas.dataset.roughPreview=String(roughPreview);
+   canvas.dataset.farTurf=String(farTurfPreview);
    canvas.dataset.style=hole.animeArt?'anime':hole.celArt?'cel':'native';
    canvas.dataset.celTufts=String(geometry.celTufts.count/3);
    canvas.dataset.sceneryMode=stats.triangles?'blender':'native-fallback';
@@ -2632,6 +2683,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    gl.uniform1f(loc.linksArt,Number(hole.linksArt));
    gl.uniform1f(loc.celArt,Number(hole.celArt));
    gl.uniform1f(loc.vegetationPreview,Number(celPreview));
+   gl.uniform1f(loc.farTurfPreview,Number(farTurfPreview));
    gl.uniform1f(loc.augustaArt,Number(hole.augustaArt));
    gl.uniform1f(loc.augustaReference,Number(hole.augustaReference));
    gl.uniform1f(loc.animeArt,Number(hole.animeArt));

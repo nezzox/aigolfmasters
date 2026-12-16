@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {roughStones,makeStoneSweep,reboundFromStone,SOLID_STONE_MIN} from '../rough-stones.mjs';
+import {roughStones,smallRoughStones,makeStoneSweep,reboundFromStone,SOLID_STONE_MIN} from '../rough-stones.mjs';
 import {roughTile} from '../world-art.mjs';
 import {courseBotany} from '../course-botany.mjs';
 import {height,selectHole,surface} from '../course.mjs';
@@ -49,3 +49,17 @@ function endOfBounce(result,start){
  const rest=result.frames.findIndex((f,i)=>i>start&&f.phase==='rest');
  return rest===-1?undefined:rest;
 }
+
+test('a normal shot hits a new small rock and bounces on the actual St Andrews terrain',()=>{
+ selectHole(1);
+ const rock=smallRoughStones(-6,0,surface,courseBotany('st-andrews-old').stone).find(s=>s.id==='-6:0:small-3');
+ assert(rock);
+ const {x,z,id}=rock;
+ const shot={from:[x-1.6,z],target:[x+3,z],club:clubs[4],curve:0,spin:0,weather:{},
+   skills:{power:13,control:13,curve:12,spin:12}};
+ const result=simulate(shot);
+ const event=result.events.find(e=>e.stoneId===id);
+ assert(event);
+ assert.equal(result.frames[event.frame].phase,'bounce');
+ assert.deepEqual(result,simulate(shot));
+});
