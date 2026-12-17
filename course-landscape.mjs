@@ -20,7 +20,7 @@ import {TURNBERRY_LIGHT_GRID} from './course-registry.mjs';
 import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,grownCrown} from './vegetation.mjs';
 
 const ids={
- [SAKURA_ID]:'sakura','granvik-golf-club':'nordic',
+ [SAKURA_ID]:'sakura','granvik-golf-club':'nordic','ullna-golf-cc':'nordic',
  'abu-dhabi-national':'desert','emirates-majlis':'desert','royal-melbourne-west':'sandbelt',
  'tpc-sawgrass-stadium':'wetland','augusta-national':'georgia','bethpage-black':'northeast',
  'pine-valley':'sandhills','pinehurst-no-2':'sandhills','oakmont':'open-park','ulriksdals-gk':'open-park',

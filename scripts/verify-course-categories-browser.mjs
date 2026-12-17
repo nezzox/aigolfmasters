@@ -21,7 +21,7 @@ try {
    const creative=page.getByRole('region',{name:'Creative Courses'});
    const real=page.getByRole('region',{name:'True Courses'});
    assert.deepEqual(await creative.locator('button strong').allTextContents(),['Sakura Valley','Granvik Golf Club']);
-   assert.equal(await real.locator('button strong').count(),21);
+   assert.equal(await real.locator('button strong').count(),22);
    assert.equal(await real.getByRole('button',{name:/Sakura Valley|Granvik Golf Club/}).count(),0);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   }
@@ -38,7 +38,7 @@ try {
   assert.ok(await page.locator('#menu-panel-multiplayer').isVisible());
   assert.match(await page.locator('#mp-course-status').textContent(),/Granvik Golf Club/i);
   assert.deepEqual(errors,[]);
-  console.log(w+' px: 21 True / 2 Creative, verified solo Sakura and multiplayer Granvik selection');
+  console.log(w+' px: 22 True / 2 Creative, verified solo Sakura and multiplayer Granvik selection');
   await ctx.close();
  }
 }finally{await browser.close();}

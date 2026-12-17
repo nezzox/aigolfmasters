@@ -4,10 +4,10 @@ import {readFile,readdir} from 'node:fs/promises';
 import {combineCourseSources} from '../courses/source-terrain.mjs';
 
 const root=new URL('../courses/',import.meta.url);
-const expected=['abu-dhabi','augusta','bethpage','cape-kidnappers','carnoustie','emirates','oakmont','pebble','pine-valley','pinehurst','prestwick','royal-county-down','royal-melbourne','sawgrass','shinnecock','torrey-pines','turnberry','valderrama','wentworth'];
+const expected=['abu-dhabi','augusta','bethpage','cape-kidnappers','carnoustie','emirates','oakmont','pebble','pine-valley','pinehurst','prestwick','royal-county-down','royal-melbourne','sawgrass','shinnecock','torrey-pines','turnberry','ullna','valderrama','wentworth'];
 const parse=async name=>JSON.parse(await readFile(new URL(name,root),'utf8'));
 
-test('the 19 expansion sources each contain the intended 18 unique routing features',async()=>{
+test('the 20 expansion sources each contain the intended 18 unique routing features',async()=>{
  const entries=await readdir(root);
  const geo=entries.filter(name=>name.endsWith('.geo.json')).map(n=>n.slice(0,-9)).sort();
  assert.deepEqual(geo,[...expected,'ulriksdal'].sort());
@@ -38,7 +38,7 @@ test('the 19 expansion sources each contain the intended 18 unique routing featu
   }
   if(d)assert.ok(Math.max(...endpointHeights)-Math.min(...endpointHeights)>1,`${id} must not silently use a constant raster`);
  }
- assert.equal(globalRoutes.size,342);
+ assert.equal(globalRoutes.size,expected.length*18);
 });
 
 test('Bethpage Black 16 retains the surveyed route and a distinct, documented game pin',async()=>{

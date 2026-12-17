@@ -1,4 +1,5 @@
-export const SESSION_KEY='agm.multiplayer.v20';
+export const SESSION_KEY='agm.multiplayer.v21';
+export const V20_SESSION_KEY='agm.multiplayer.v20';
 export const V19_SESSION_KEY='agm.multiplayer.v19';
 export const V18_SESSION_KEY='agm.multiplayer.v18';
 export const V17_SESSION_KEY='agm.multiplayer.v17';
@@ -32,7 +33,8 @@ const V14_API='https://85.121.124.60/ai-golf-v14';
 const V15_API='https://85.121.124.60/ai-golf-v15';
 const V16_API='https://85.121.124.60/ai-golf-v16';
 const V17_API='https://85.121.124.60/ai-golf-v17';
-export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v20';
+export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v21';
+const V20_API='https://85.121.124.60/ai-golf-v20';
 const V19_API='https://85.121.124.60/ai-golf-v19';
 const V18_API='https://85.121.124.60/ai-golf-v18';
 const protocol='2';
@@ -87,6 +89,7 @@ export function hasGolfSeat(storage,key){
 
 export const hasPreviousGolfSeat=storage=>hasGolfSeat(storage,PREVIOUS_SESSION_KEY);
 export function previousGolfPage(storage){
+ if(hasGolfSeat(storage,V20_SESSION_KEY))return './compat-v20.html';
  if(hasGolfSeat(storage,V19_SESSION_KEY))return './compat-v19.html';
  if(hasGolfSeat(storage,V18_SESSION_KEY))return './compat-v18.html';
  if(hasGolfSeat(storage,V17_SESSION_KEY))return './compat-v17.html';
@@ -111,7 +114,7 @@ export function previousGolfPage(storage){
 // the accepted old seat to the archived client instead of replaying it here.
 export async function joinPreviousGolfRoom(code,player,storage,fetcher=globalThis.fetch){
  if(!storage)return false;
- for(const [base,legacy,key] of [[V19_API,false,V19_SESSION_KEY],[V18_API,false,V18_SESSION_KEY],[V17_API,false,V17_SESSION_KEY],[V16_API,false,V16_SESSION_KEY],[V15_API,false,V15_SESSION_KEY],[V14_API,false,V14_SESSION_KEY],[V13_API,false,V13_SESSION_KEY],[V12_API,false,V12_SESSION_KEY],[V11_API,false,V11_SESSION_KEY],[V10_API,false,V10_SESSION_KEY],[V9_API,false,V9_SESSION_KEY],[V8_API,false,V8_SESSION_KEY],[V7_API,false,V7_SESSION_KEY],[V6_API,false,V6_SESSION_KEY],[V5_API,false,V5_SESSION_KEY],[V4_API,false,V4_SESSION_KEY],[PREVIOUS_API,false,PREVIOUS_SESSION_KEY],[LEGACY_API,true,PREVIOUS_SESSION_KEY]]){
+ for(const [base,legacy,key] of [[V20_API,false,V20_SESSION_KEY],[V19_API,false,V19_SESSION_KEY],[V18_API,false,V18_SESSION_KEY],[V17_API,false,V17_SESSION_KEY],[V16_API,false,V16_SESSION_KEY],[V15_API,false,V15_SESSION_KEY],[V14_API,false,V14_SESSION_KEY],[V13_API,false,V13_SESSION_KEY],[V12_API,false,V12_SESSION_KEY],[V11_API,false,V11_SESSION_KEY],[V10_API,false,V10_SESSION_KEY],[V9_API,false,V9_SESSION_KEY],[V8_API,false,V8_SESSION_KEY],[V7_API,false,V7_SESSION_KEY],[V6_API,false,V6_SESSION_KEY],[V5_API,false,V5_SESSION_KEY],[V4_API,false,V4_SESSION_KEY],[PREVIOUS_API,false,PREVIOUS_SESSION_KEY],[LEGACY_API,true,PREVIOUS_SESSION_KEY]]){
   const res=await fetcher(base+'/api/join',{
    method:'POST',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(6500),
    headers:{'Content-Type':'application/json'},body:JSON.stringify({code,player,supportsCourses:true})

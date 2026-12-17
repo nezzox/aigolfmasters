@@ -78,3 +78,16 @@ test('Ulriksdal follows nine unique mapped routes and records the official yello
  assert.match(course.credits.join(' '),/OpenStreetMap/);
  assert.equal(course.holes.filter(h=>h.modeledTee).length,9);
 });
+
+test('Ullna has all 18 mapped greens, includes real lake carries, and preserves the official par and white scorecard',async()=>{
+ const course=await loadCourse('ullna-golf-cc',{fetchFile});
+ assert.equal(course.holes.length,18);
+ assert.equal(course.holes.reduce((n,h)=>n+h.par,0),72);
+ assert.equal(course.holes.reduce((n,h)=>n+h.scorecardMeters,0),6236);
+ assert.equal(course.holes.filter(h=>Math.abs(h.length-h.scorecardMeters)<=10).length,16);
+ for(const n of [4,5,6,16,17]){
+   const h=course.holes[n-1];
+   assert.ok(h.scenery().polygons.some(p=>p.kind==='water'&&p.id===4662283),'mapped Ullnasjön on hole '+n);
+   assert.ok(Array.from({length:99},(_,i)=>(i+1)/100).some(t=>h.surface(h.tee[0]+(h.pin[0]-h.tee[0])*t,h.tee[1]+(h.pin[1]-h.tee[1])*t)==='water'),'water along direct line hole '+n);
+ }
+});

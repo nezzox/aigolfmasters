@@ -25,6 +25,8 @@ Career saves are local: this validates the shape and bounds, not how the player
 earned the points. v18 rooms retain their original profiles and browser build.
 The v20 route adds Ulriksdal as a nine-hole course with 6- and 9-hole rounds.
 The v19 service and archived browser remain unchanged for retained rooms.
+The v21 route adds the 18-hole Ullna Golf & Country Club. Existing v20 rooms
+retain their renderer and course catalog on the archived v78.5 client.
 Default bind is `127.0.0.1:8793`.
 The only default browser origin is `https://nezzox.github.io`; extra comma
 separated *exact origins*, not URLs with paths or wildcards, can be supplied via

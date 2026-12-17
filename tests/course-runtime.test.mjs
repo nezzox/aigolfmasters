@@ -14,10 +14,10 @@ const fetchFile=async url=>{
  return {ok:true,json:async()=>JSON.parse(await readFile(url,'utf8'))};
 };
 test('catalog preserves the real layouts and lists two original courses',async()=>{
- assert.equal(COURSE_CATALOG.filter(c=>!c.creative).length,21);
+ assert.equal(COURSE_CATALOG.filter(c=>!c.creative).length,22);
  assert.deepEqual(COURSE_CATALOG.filter(c=>c.creative).map(c=>c.id),['sakura-valley','granvik-golf-club']);
- assert.equal(new Set(COURSE_CATALOG.map(c=>c.id)).size,23);
- assert.deepEqual(COURSE_CATALOG.filter(c=>c.status==='published').map(c=>c.id),TRUE_COURSES_RELEASED?COURSE_CATALOG.map(c=>c.id):[OLD_COURSE_ID,'ulriksdals-gk','sakura-valley','granvik-golf-club']);
+ assert.equal(new Set(COURSE_CATALOG.map(c=>c.id)).size,24);
+ assert.deepEqual(COURSE_CATALOG.filter(c=>c.status==='published').map(c=>c.id),TRUE_COURSES_RELEASED?COURSE_CATALOG.map(c=>c.id):[OLD_COURSE_ID,'ullna-golf-cc','ulriksdals-gk','sakura-valley','granvik-golf-club']);
  assert.equal(getCourse().holes,holes);
  assert.equal(getCourse('pebble-beach'),null);
  if(!TRUE_COURSES_RELEASED)await assert.rejects(loadCourse('augusta-national',{fetchFile}),/No playable survey/);

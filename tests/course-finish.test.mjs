@@ -5,7 +5,7 @@ import {courseFinish,shoreWaterline} from '../course-finish.mjs';
 
 test('every course has a named finish and both approved looks are protected',()=>{
  const palette=COURSE_CATALOG.map(({id})=>courseFinish(id,1));
- assert.equal(palette.length,23);
+ assert.equal(palette.length,24);
  assert.equal(courseFinish('sakura-valley',1).family,'sakura');
  assert.ok(new Set(palette.map(x=>x.family)).size>=5);
  assert.equal(courseFinish('augusta-national',12).reference,true);

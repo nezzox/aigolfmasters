@@ -10,7 +10,10 @@ from math import floor, ceil
 from pathlib import Path
 
 from pyproj import CRS, Transformer
+import numpy as np
 import rasterio
+from rasterio.transform import from_origin
+from rasterio.warp import reproject
 from rasterio.enums import Resampling
 from rasterio.merge import merge
 
@@ -49,12 +52,39 @@ def crop(geometry, sources, output, pixel):
               resampling=Resampling.bilinear, dst_path=output)
     print("Cropped elevation",layer["id"],bounds,dst_crs,pixel,"m from",len(selected),"tiles")
 
+def resample_metric(geometry, sources, output, pixel):
+    """Project a single geographic DEM; sampling more densely creates no new detail."""
+    if len(sources) != 1:
+        raise ValueError("Provide one source for metric reprojection")
+    layer = json.loads(geometry.read_text())
+    west, south, east, north = layer["bounds"]
+    e, n = layer["origin"]
+    pad = 25
+    west = floor((west+e-pad)/pixel)*pixel
+    south = floor((south+n-pad)/pixel)*pixel
+    east = ceil((east+e+pad)/pixel)*pixel
+    north = ceil((north+n+pad)/pixel)*pixel
+    width, height = round((east-west)/pixel), round((north-south)/pixel)
+    transform = from_origin(west, north, pixel, pixel)
+    dst = np.full((height,width), -9999, dtype='float32')
+    with rasterio.open(sources[0]) as src:
+        reproject(rasterio.band(src,1), dst, src_transform=src.transform,
+                  src_crs=src.crs, src_nodata=src.nodata, dst_transform=transform,
+                  dst_crs=layer["crs"], dst_nodata=-9999, resampling=Resampling.bilinear)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with rasterio.open(output,'w',driver='GTiff',width=width,height=height,
+                           count=1,dtype='float32',crs=layer["crs"],
+                           transform=transform,nodata=-9999) as target:
+            target.write(dst,1)
+    print("Reprojected regional elevation", width, height, layer["crs"], pixel)
+
 if __name__=="__main__":
     p=ArgumentParser(description=__doc__)
     p.add_argument("geometry",type=Path)
     p.add_argument("output",type=Path)
     p.add_argument("sources",nargs="+")
     p.add_argument("--pixel",type=float,default=2.5)
+    p.add_argument("--reproject", action="store_true", help="Reproject one geographic DEM to the course CRS")
     a=p.parse_args()
     if not 1<=a.pixel<=10:p.error("pixel interval must be between 1 and 10 metres")
-    crop(a.geometry,a.sources,a.output,a.pixel)
+    (resample_metric if a.reproject else crop)(a.geometry,a.sources,a.output,a.pixel)

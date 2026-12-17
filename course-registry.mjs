@@ -28,6 +28,7 @@ export const COURSE_CATALOG=Object.freeze([
  ['turnberry-ailsa','Turnberry Ailsa','Scotland'],
  ['valderrama','Real Club Valderrama','Spain'],
  ['wentworth-west','Wentworth West','England'],
+ ['ullna-golf-cc','Ullna Golf & Country Club','Åkersberga, Sweden','published'],
  ['ulriksdals-gk','Ulriksdals Golfklubb','Solna, Sweden','published',9],
  [SAKURA_ID,'Sakura Valley','Japan · Creative','published'],
  [GRANVIK_ID,'Granvik Golf Club','Sweden · Creative','published']
@@ -253,6 +254,7 @@ const terrainById=new Map([
  ['valderrama',['valderrama','mediterranean',null,'Spain IGN elevation · 5 m grid']],
  ['wentworth-west',['wentworth','wooded-park',null,'Environment Agency LiDAR · 5 m grid']],
  ['ulriksdals-gk',['ulriksdal','open-park']],
+ ['ullna-golf-cc',['ullna','lakeside',null,'Copernicus WorldDEM-30 · modeled course detail']],
 ]);
 
 /** Draft courses remain hidden in production. The development entry point
@@ -272,7 +274,7 @@ export async function fetchSurveyCourse(id,options={}){
  };
  const [survey,profile]=await Promise.all([loadCourseSources(sourceId,{...options,terrain:!modeled}),relief()]);
  if(survey.id!==sourceId||(!modeled&&!survey.dem)||survey.count!==meta.holeCount)throw new TypeError('Course routing and terrain do not match the catalog');
- const bunkerRelief=['abu-dhabi-national','ulriksdals-gk'].includes(id)?makeModeledBunkerRelief(survey.geometry.polygons):null;
+ const bunkerRelief=['abu-dhabi-national','ulriksdals-gk','ullna-golf-cc'].includes(id)?makeModeledBunkerRelief(survey.geometry.polygons):null;
  const holes=Object.freeze(Array.from({length:survey.count},(_,i)=>makeSourcedHole(survey,i+1,{theme,seaHeight,profile:profile?.holes[i],bunkerRelief})));
  const modeledCredit=profile?.holes.some(h=>h.greenRelief)
    ?'Modeled terrain · estimated green contours and bunker depths':'Modeled elevation · course guide references';
