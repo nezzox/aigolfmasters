@@ -88,7 +88,7 @@ test('native geometry emitted deterministically around all playable holes withou
   }
   assert.equal(covered,c.holes.length,id+' intentional sparse throws');
  }
- assert.equal(n,COURSE_CATALOG.length*18);
+ assert.equal(n,COURSE_CATALOG.reduce((sum,c)=>sum+c.holeCount,0));
  assert.deepEqual(globalKinds,new Set(Object.keys(COURSE_PROP_FOOTPRINTS)));
  assert.equal(styles.size,3);
  t.diagnostic(JSON.stringify({n,all,maxTri,empty,missing}));

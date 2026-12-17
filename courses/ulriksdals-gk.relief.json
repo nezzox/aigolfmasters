@@ -1,0 +1,19 @@
+{
+  "id": "ulriksdals-gk",
+  "status": "modeled",
+  "sources": [
+    {"url": "https://www.ulriksdalsgk.se/spela", "title": "Official scorecard and description of the flat Ulriksdalsfältet course"},
+    {"url": "https://www.openstreetmap.org/relation/17895552", "title": "OpenStreetMap Ulriksdals Golf, ODbL 1.0"}
+  ],
+  "holes": [
+    {"number":1,"grade":[{"t":0,"y":0},{"t":1,"y":0}],"greenRelief":["roll",8,0.013,-0.009,0.09,3],"confidence":"low","notes":"Flat parkland estimate; route begins at mapped position, not a reconstruction of today's tee.","evidence":[]},
+    {"number":2,"grade":[{"t":0,"y":0},{"t":1,"y":0}],"greenRelief":["roll",-9,-0.011,0.007,0.08,2],"confidence":"low","notes":"Green perimeter modeled around the mapped cup.","evidence":[]},
+    {"number":3,"grade":[{"t":0,"y":0},{"t":1,"y":0}],"greenRelief":["roll",14,0.015,-0.008,0.10,3],"confidence":"low","notes":"Contour modeled, not surveyed.","evidence":[]},
+    {"number":4,"grade":[{"t":0,"y":0},{"t":1,"y":0}],"greenRelief":["roll",-16,-0.014,-0.008,0.11,4],"confidence":"low","notes":"Contour modeled, not surveyed.","evidence":[]},
+    {"number":5,"grade":[{"t":0,"y":0},{"t":1,"y":0}],"greenRelief":["roll",4,0.009,0.010,0.07,2],"confidence":"low","notes":"Contour modeled, not surveyed.","evidence":[]},
+    {"number":6,"grade":[{"t":0,"y":0},{"t":1,"y":0}],"greenRelief":["roll",-10,-0.012,0.012,0.11,4],"confidence":"low","notes":"Contour modeled, not surveyed.","evidence":[]},
+    {"number":7,"grade":[{"t":0,"y":0},{"t":1,"y":0}],"greenRelief":["roll",11,0.010,-0.008,0.06,2],"confidence":"low","notes":"Green perimeter modeled around the mapped cup.","evidence":[]},
+    {"number":8,"grade":[{"t":0,"y":0},{"t":1,"y":0}],"greenRelief":["roll",12,0.013,0.009,0.09,3],"confidence":"low","notes":"Contour modeled, not surveyed.","evidence":[]},
+    {"number":9,"grade":[{"t":0,"y":0},{"t":1,"y":0}],"greenRelief":["roll",-2,-0.011,0.010,0.09,3],"confidence":"low","notes":"Contour modeled, not surveyed.","evidence":[]}
+  ]
+}

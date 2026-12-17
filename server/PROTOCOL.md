@@ -23,6 +23,8 @@ Curve and Spin bonuses from 0 to 200. It validates the 50 base points separately
 caps each effective skill at 200, and freezes those values when the player joins.
 Career saves are local: this validates the shape and bounds, not how the player
 earned the points. v18 rooms retain their original profiles and browser build.
+The v20 route adds Ulriksdal as a nine-hole course with 6- and 9-hole rounds.
+The v19 service and archived browser remain unchanged for retained rooms.
 Default bind is `127.0.0.1:8793`.
 The only default browser origin is `https://nezzox.github.io`; extra comma
 separated *exact origins*, not URLs with paths or wildcards, can be supplied via

@@ -191,6 +191,6 @@ test('all playable holes share identical tree placement IDs for their draw and c
     scanned++;
    }
   }
-  assert.equal(scanned,COURSE_CATALOG.length*18);assert(artTrees>1000&&modeledTrees>1000);
+  assert.equal(scanned,COURSE_CATALOG.reduce((sum,c)=>sum+c.holeCount,0));assert(artTrees>1000&&modeledTrees>1000);
  }finally{selectHole(1);}
 });

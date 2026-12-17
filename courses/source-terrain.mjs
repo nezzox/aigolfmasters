@@ -85,7 +85,7 @@ function boxDistance2(box,x,y){
  return (x<box.w?box.w-x:x>box.e?x-box.e:0)**2 + (y<box.s?box.s-y:y>box.n?y-box.n:0)**2;
 }
 function worldGeometry(data){
- if(data.format!==1 || data.license!=='ODbL-1.0' || !finitePoint(data.origin) || data.holeRoutes?.length!==18)
+ if(data.format!==1 || data.license!=='ODbL-1.0' || !finitePoint(data.origin) || data.holeRoutes?.length!==(data.id==='ulriksdal'?9:18))
   throw new TypeError('Not a complete course routing source');
  const order=new Map(SURFACE_ORDER.map((t,i)=>[t,i]));
  const bins=new Map(), byId=new Map(), coast=[];
@@ -141,6 +141,23 @@ function worldGeometry(data){
 
 /** Combine layers without inventing features absent from the source. */
 export function combineCourseSources(geometry,elevation=null){
+ // In this extract the cups are mapped, but two greens have no mapped outline.
+ // Add only game surfaces to the in-memory copy; do not alter the ODbL import.
+ if(geometry.id==='ulriksdal'){
+  const polygons=[...geometry.polygons];
+  const holeRoutes=geometry.holeRoutes.map(hole=>{
+   if(hole.greenId!==null||![2,7].includes(hole.number))return hole;
+   const greenId=-2000000000-hole.number,[x,z]=hole.line.at(-1),[tx,tz]=hole.line.at(-2);
+   const yaw=Math.atan2(z-tz,x-tx),c=Math.cos(yaw),s=Math.sin(yaw),a=hole.number===2?10:9,b=hole.number===2?8:7;
+   const ring=Array.from({length:32},(_,i)=>{
+    const t=i*Math.PI/16,r=1+.065*Math.sin(t*3+hole.number),u=a*r*Math.cos(t),v=b*r*Math.sin(t);
+    return [x+c*u-s*v,z+s*u+c*v];
+   });
+   polygons.push(['green',greenId,ring,[]]);
+   return {...hole,greenId};
+  });
+  geometry={...geometry,polygons,holeRoutes};
+ }
  const {id,bounds,holeRoutes}=geometry;
  if(elevation&&(elevation.id!==id||elevation.crs!==geometry.crs))throw new TypeError('Course source projection mismatch');
  const land=worldGeometry(geometry),dem=elevation?decodeElevation(elevation):null;

@@ -41,11 +41,11 @@ function targetFor(hole,p,turn){
  return {turn,club,target,curve:0,spin:0,pace:club===4?1.16:1};
 }
 async function auditCourse(entry){
- const {id}=entry;
+ const {id,holeCount}=entry;
  now+=60_000; // test clock, only for the existing per-IP minute bucket
- const a=await http('/api/create',{body:{courseId:id,length:18,player:profile('Round Host',driver[0])}},201);
+ const a=await http('/api/create',{body:{courseId:id,length:holeCount,player:profile('Round Host',driver[0])}},201);
  assert.equal(a.state.courseId,id);
- assert.equal(a.state.length,18);
+ assert.equal(a.state.length,holeCount);
  assert.equal(a.state.canStart,false);
  const firstGuest=await join(a.code.toLowerCase(),'Round Guest',driver[1]);
  assert.equal(firstGuest.state.canStart,true);
@@ -59,7 +59,7 @@ async function auditCourse(entry){
  assert.deepEqual(b.state.players.map(p=>p.bag[0]),driver);
  assert.equal((await command(b,'start',{},403)).errorCode,'host_only');
  const course=getCourse(id);
- assert.equal(course.holes.length,18);
+ assert.equal(course.holes.length,holeCount);
  let {state:s}=await command(a,'start');
  const scores=[[],[]],seat=[a,b];
  let turns=0,plays=0,firsts=0,penalties=0,holesHoled=0,capped=0,replayBarriers=0;
@@ -134,7 +134,7 @@ async function auditCourse(entry){
    if(s.hole!==n||s.phase==='finished'){
     assert(replay.players.every(p=>p.done));
     replay.players.forEach((p,i)=>scores[i].push(p.strokes));
-    if(n===18){assert.equal(s.phase,'finished');assert.equal(s.turn,turn);}
+    if(n===holeCount){assert.equal(s.phase,'finished');assert.equal(s.turn,turn);}
     else {assert.equal(s.hole,n+1);assert.equal(s.turn,turn+1);}
    }else assert.equal(s.turn,turn+1);
   }
@@ -152,7 +152,7 @@ try{
  for(const entry of COURSE_CATALOG.filter(c=>!ids.size||ids.has(c.id))){
   try{
    const row=await auditCourse(entry);audit.push(row);
-   console.log(row.id+': '+row.holes+'/18 holes, '+row.plays+' deterministic shots, '+row.replayBarriers+' replay barriers; '+row.holesHoled+' holed, '+row.capped+' capped');
+   console.log(row.id+': '+row.holes+'/'+entry.holeCount+' holes, '+row.plays+' deterministic shots, '+row.replayBarriers+' replay barriers; '+row.holesHoled+' holed, '+row.capped+' capped');
   }catch(error){
    audit.push({id:entry.id,status:'fail',error:error.message});process.exitCode=1;console.error(entry.id+': '+error.stack);
   }

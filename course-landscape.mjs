@@ -23,7 +23,7 @@ const ids={
  [SAKURA_ID]:'sakura','granvik-golf-club':'nordic',
  'abu-dhabi-national':'desert','emirates-majlis':'desert','royal-melbourne-west':'sandbelt',
  'tpc-sawgrass-stadium':'wetland','augusta-national':'georgia','bethpage-black':'northeast',
- 'pine-valley':'sandhills','pinehurst-no-2':'sandhills','oakmont':'open-park',
+ 'pine-valley':'sandhills','pinehurst-no-2':'sandhills','oakmont':'open-park','ulriksdals-gk':'open-park',
  'shinnecock-hills':'links','carnoustie-championship':'links','prestwick':'links',
  'royal-county-down':'links','turnberry-ailsa':'links','cape-kidnappers':'cliffs',
  'torrey-pines-south':'cliffs','valderrama':'iberian','wentworth-west':'northeast'

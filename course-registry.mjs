@@ -28,9 +28,10 @@ export const COURSE_CATALOG=Object.freeze([
  ['turnberry-ailsa','Turnberry Ailsa','Scotland'],
  ['valderrama','Real Club Valderrama','Spain'],
  ['wentworth-west','Wentworth West','England'],
+ ['ulriksdals-gk','Ulriksdals Golfklubb','Solna, Sweden','published',9],
  [SAKURA_ID,'Sakura Valley','Japan · Creative','published'],
  [GRANVIK_ID,'Granvik Golf Club','Sweden · Creative','published']
-].map(([id,name,location,status='research'])=>Object.freeze({id,name,location,status:TRUE_COURSES_RELEASED?'published':status,...([SAKURA_ID,GRANVIK_ID].includes(id)?{creative:true}:{})})));
+].map(([id,name,location,status='research',holeCount=18])=>Object.freeze({id,name,location,holeCount,status:TRUE_COURSES_RELEASED?'published':status,...([SAKURA_ID,GRANVIK_ID].includes(id)?{creative:true}:{})})));
 const entries=new Map(COURSE_CATALOG.map(course=>[course.id,course]));
 export const courseEntry=id=>entries.get(id)??null;
 
@@ -225,7 +226,7 @@ function makeSourcedHole(survey,no,{seaHeight=null,theme='survey',profile=null,b
   return z<h.tee[1]?h.tee[0]:h.pin[0];
  }
  return Object.freeze({number:no,name:h.name||'Hole '+no,par:h.par,length:Math.round(h.distance),
-  bearing:h.bearing,bounds,tee:Object.freeze(h.tee),pin:Object.freeze(h.pin),hasBurn:false,
+  scorecardMeters:h.scorecardMeters,bearing:h.bearing,bounds,tee:Object.freeze(h.tee),pin:Object.freeze(h.pin),hasBurn:false,
   theme,route,teeElevation,modeledTee,seaLevel:seaHeight===null?null:seaHeight-teeElevation,surveyResolution:survey.dem?.step??null,terrainMode:modeled?'modeled':'measured',
   fairway,height,surface,worldAt,mappedAt,coastDistance,surveyHeight,sceneryHeight,mapBounds,stream,
   flightLandmark:survey.id==='turnberry'&&no===9?Object.freeze(h.fromWorld(...TURNBERRY_LIGHT_GRID)):null,
@@ -251,6 +252,7 @@ const terrainById=new Map([
  ['turnberry-ailsa',['turnberry','links',0,'Scottish LiDAR terrain · 5 m grid']],
  ['valderrama',['valderrama','mediterranean',null,'Spain IGN elevation · 5 m grid']],
  ['wentworth-west',['wentworth','wooded-park',null,'Environment Agency LiDAR · 5 m grid']],
+ ['ulriksdals-gk',['ulriksdal','open-park']],
 ]);
 
 /** Draft courses remain hidden in production. The development entry point
@@ -266,11 +268,11 @@ export async function fetchSurveyCourse(id,options={}){
   if(!modeled)return null;
   const response=await (options.fetchFile??fetch)(new URL('./courses/'+id+'.relief.json',import.meta.url));
   if(!response.ok)throw new Error('Missing reference terrain for '+id);
-  return verifyReliefProfile(await response.json(),id);
+  return verifyReliefProfile(await response.json(),id,meta.holeCount);
  };
  const [survey,profile]=await Promise.all([loadCourseSources(sourceId,{...options,terrain:!modeled}),relief()]);
- if(survey.id!==sourceId||(!modeled&&!survey.dem)||survey.count!==18)throw new TypeError('Course requires terrain and 18 holes');
- const bunkerRelief=id==='abu-dhabi-national'?makeModeledBunkerRelief(survey.geometry.polygons):null;
+ if(survey.id!==sourceId||(!modeled&&!survey.dem)||survey.count!==meta.holeCount)throw new TypeError('Course routing and terrain do not match the catalog');
+ const bunkerRelief=['abu-dhabi-national','ulriksdals-gk'].includes(id)?makeModeledBunkerRelief(survey.geometry.polygons):null;
  const holes=Object.freeze(Array.from({length:survey.count},(_,i)=>makeSourcedHole(survey,i+1,{theme,seaHeight,profile:profile?.holes[i],bunkerRelief})));
  const modeledCredit=profile?.holes.some(h=>h.greenRelief)
    ?'Modeled terrain · estimated green contours and bunker depths':'Modeled elevation · course guide references';

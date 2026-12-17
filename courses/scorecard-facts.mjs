@@ -5,6 +5,7 @@ const royalMelbourne='https://www.royalmelbourne.com.au/courses/the-west-course/
 const ailsa='https://www.turnberry.co.uk/ailsa-golf-course-scotland';
 
 export function scorecardFacts(id,{number,name}){
+ if(id==='ulriksdal')return {scorecardMeters:[235,110,254,296,105,135,75,150,125][number-1]};
  if(id==='shinnecock'&&number===12)return {par:4,parSource:shinnecock};
  if(id==='royal-melbourne'&&(number===4||number===12))return {par:5,parSource:royalMelbourne};
  if(id==='turnberry'){

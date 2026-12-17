@@ -20,7 +20,7 @@ test('each complete real-course draft feeds the actual shot simulator at every r
    if(entry.id===OLD_COURSE_ID)continue;
    const course=await loadCourse(entry.id,{allowDraft:true,fetchFile});
    assert.equal(course.status==='published',TRUE_COURSES_RELEASED);
-   assert.equal(course.holes.length,18);
+   assert.equal(course.holes.length,entry.holeCount);
    assert(['measured','modeled'].includes(course.terrainMode));
    for(const h of course.holes){
     selectHole(h.number,course.id);
@@ -34,7 +34,7 @@ test('each complete real-course draft feeds the actual shot simulator at every r
     checked++;
    }
   }
-  assert.equal(checked,(COURSE_CATALOG.length-1)*18);
+  assert.equal(checked,COURSE_CATALOG.filter(c=>c.id!==OLD_COURSE_ID).reduce((n,c)=>n+c.holeCount,0));
  } finally {selectHole(1,OLD_COURSE_ID);}
 });
 
@@ -54,7 +54,7 @@ test('every True Course has a reachable cup from a short putt around its mapped 
     checked++;
    }
   }
-  assert.equal(checked,COURSE_CATALOG.length*18);
+  assert.equal(checked,COURSE_CATALOG.reduce((n,c)=>n+c.holeCount,0));
  }finally{selectHole(1,OLD_COURSE_ID);}
 });
 
@@ -66,4 +66,15 @@ test('Valderrama 13 keeps its source pin but does not inherit the severe near-cu
  // Earlier raw input was +0.250 m on the left and flat on the other side.
  assert(Math.abs(h.height(x-2,z)-h.height(x,z))<.095);
  selectHole(1,OLD_COURSE_ID);
+});
+
+test('Ulriksdal follows nine unique mapped routes and records the official yellow scorecard separately',async()=>{
+ const course=await loadCourse('ulriksdals-gk',{fetchFile});
+ assert.equal(course.holes.length,9);
+ assert.equal(course.terrainMode,'modeled');
+ assert.equal(course.holes.reduce((n,h)=>n+h.par,0),30);
+ assert.deepEqual(course.holes.map(h=>h.scorecardMeters),[235,110,254,296,105,135,75,150,125]);
+ assert.equal(new Set(course.holes.map(h=>h.worldAt(...h.pin).join(','))).size,9);
+ assert.match(course.credits.join(' '),/OpenStreetMap/);
+ assert.equal(course.holes.filter(h=>h.modeledTee).length,9);
 });

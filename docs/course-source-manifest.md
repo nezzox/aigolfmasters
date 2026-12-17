@@ -108,3 +108,8 @@ by the rendered surface and ball physics. Where the source maps a tee start
 but no tee polygon, the local tee pad is modeled at that mapped coordinate.
 Neither adjustment changes the original mapped hole, pin, terrain-grid file,
 or the measured-versus-modeled source attribution.
+
+### Ulriksdals Golfklubb (Solna, nine holes)
+- [Club scorecard](https://www.ulriksdalsgk.se/spela): par 30, published 1,485 m from yellow tees. The course itself notes a provisional first tee. The game plays the georeferenced mapped tee-to-pin layout and therefore uses the mapped in-game lengths, which can differ from the published scorecard. No tee was moved to force agreement.
+- [OpenStreetMap course relation](https://www.openstreetmap.org/relation/17895552), [ODbL credits](https://www.openstreetmap.org/copyright). Source extract: `https://api.openstreetmap.org/api/0.6/map?bbox=17.989,59.382,18.007,59.393`. The build tool records the source digest and keeps the original routing, fairways, mapped green outlines, hazards, paths and buildings separate from relief. Nine distinct tee/cup locations are mapped.
+- In-game parkland elevations and green contours are modeled, not a local elevation survey. Holes 2 and 7 lack sourced putting-surface outlines; their greens are modeled around mapped cup positions. No invented tenth to eighteenth holes; choose six or the complete nine. Other layouts keep their original counts.

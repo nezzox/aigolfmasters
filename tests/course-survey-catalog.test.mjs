@@ -10,7 +10,7 @@ const parse=async name=>JSON.parse(await readFile(new URL(name,root),'utf8'));
 test('the 19 expansion sources each contain the intended 18 unique routing features',async()=>{
  const entries=await readdir(root);
  const geo=entries.filter(name=>name.endsWith('.geo.json')).map(n=>n.slice(0,-9)).sort();
- assert.deepEqual(geo,expected);
+ assert.deepEqual(geo,[...expected,'ulriksdal'].sort());
  const globalRoutes=new Set();
  for(const id of expected){
   const g=await parse(id+'.geo.json');

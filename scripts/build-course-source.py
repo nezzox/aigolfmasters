@@ -23,6 +23,7 @@ APP_ROOT = Path(__file__).resolve().parents[1]
 # Explicit OSM route way IDs, ordered by playing hole, are required when
 # an extract includes more than one layout (or alternate practice routes).
 SELECTION = {
+    "ulriksdal":[1527897797,1527897798,1527897796,1527897795,1527897799,1527897800,1527897801,1527897802,1527897803],
     "augusta":[854913181,854915607,854940639,854940645,854940652,854940657,854949697,855188617,854913182,855188624,855657864,855657869,855657881,855658985,856563246,856563253,856563261,856563268],
     "pebble":[671717506,697017037,697018630,697017030,697017031,697017032,697017033,697017034,697017035,671717503,671717505,697017025,697017026,697017027,697017028,697017029,697848719,671717507],
     "pine-valley":[700010878,700082380,699786050,699787932,699788840,699789048,699789408,699789661,699789763,699789848,699790983,699791819,699792680,700222989,699793294,699793295,699793373,699793448],
@@ -130,16 +131,17 @@ def compile_map(identifier, paths, dem_path, step, dest):
             continue
         if all(n in nodes for n in way_refs[wid]):
             routes[int(match.group(1))].append(wid)
+    count=9 if identifier=="ulriksdal" else 18
     explicit=SELECTION.get(identifier)
     if explicit:
         route_ids=[str(w) for w in explicit]
-        if len(route_ids)!=18 or len(set(route_ids))!=18 or any(w not in routes[i] for i,w in enumerate(route_ids,1)):
-            raise ValueError(f"{identifier} approved 18-route selection absent from source")
+        if len(route_ids)!=count or len(set(route_ids))!=count or any(w not in routes[i] for i,w in enumerate(route_ids,1)):
+            raise ValueError(f"{identifier} approved {count}-route selection absent from source")
     else:
-        invalid={i:routes[i] for i in range(1,19) if len(routes[i])!=1}
+        invalid={i:routes[i] for i in range(1,count+1) if len(routes[i])!=1}
         if invalid:
             raise ValueError(f"{identifier} incomplete or ambiguous routes: {invalid}")
-        route_ids=[routes[i][0] for i in range(1,19)]
+        route_ids=[routes[i][0] for i in range(1,count+1)]
     if not all(re.fullmatch(r"[3456]",way_tags[w].get("par","")) for w in route_ids):
         raise ValueError(f"{identifier} missing or invalid mapped par")
     # Use the raster's own metric reference frame. On geometry-only imports,

@@ -7,10 +7,10 @@ const greenShapes=new Set(['roll','backstop','tier','bowl']);
 const validGreen=p=>Array.isArray(p)&&p.length===6&&greenShapes.has(p[0])&&p.slice(1).every(Number.isFinite)&&
  Math.abs(p[1])<=180&&Math.hypot(p[2],p[3])<=.045&&p[4]>=0&&p[4]<=.35&&Math.abs(p[5])<=12;
 const validUrl=s=>typeof s==='string'&&/^https:\/\//.test(s);
-export function verifyReliefProfile(profile,id){
+export function verifyReliefProfile(profile,id,holeCount=18){
  if(profile?.id!==id||profile.status!=='modeled'||!Array.isArray(profile.sources)||!profile.sources.length||
     !profile.sources.every(s=>validUrl(s?.url)&&typeof s.title==='string'&&s.title.trim())||
-    !Array.isArray(profile.holes)||profile.holes.length!==18)throw new TypeError('Invalid modeled course relief');
+    !Array.isArray(profile.holes)||profile.holes.length!==holeCount)throw new TypeError('Invalid modeled course relief');
  const sources=new Set(profile.sources.map(s=>s.url));
  for(const [i,h] of profile.holes.entries()){
   const grades=h?.grade;

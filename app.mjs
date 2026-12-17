@@ -774,12 +774,20 @@ function resetCareer(){
  progressSave=fresh;introPlayed=false;checkpoint=null;soloBag=equippedClubs();plannerClubs();
  roundStarted=false;results=[];
  const count=Number($('round-length').value);
- roundLength=ROUND_OPTIONS.includes(count)?count:18;
+ roundLength=ROUND_OPTIONS.includes(count)&&count<=soloCourse.holes.length?count:soloCourse.holes.length;
  selectHole(1,soloCourseId);render?.setCourse();
  from=[...tee];target=[...tee];strokes=0;activeSwing=null;shot=null;snapshot=null;
  $('shop-status').textContent='';
  enter('setup');drawHoleCard();drawRoundScore();
  ui['main-menu'].close();showBuild('menu',true);
+}
+function courseLengthOptions(id,total){
+ const select=$(id),key=String(total);
+ if(select.dataset.total===key)return;
+ const previous=Number(select.value),available=ROUND_OPTIONS.filter(n=>n<=total);
+ select.replaceChildren(...available.map(n=>new Option(n+' holes',String(n))));
+ select.value=String(total<18?total:available.includes(previous)?previous:total);
+ select.dataset.total=key;
 }
 const menuSections=['home','panel-courses','panel-multiplayer','panel-shop','panel-bag','panel-skills'];
 let menuReturn='single',coursePickerOrigin='home',multiplayerCourseChoice=null;
@@ -805,6 +813,7 @@ function showMenu(panel=mp.connected||mpState?'panel-multiplayer':'home'){
  $('round-course-name').textContent=soloCourse.name;
  ui['menu-single'].querySelector('small')?.replaceChildren(roundStarted||checkpoint?'Resume hole '+(roundStarted?currentHole.number:checkpoint.number)+' of '+(roundStarted?roundLength:checkpoint.length):'Play '+soloCourse.name);
  $('menu-courses').disabled=mp.connected||['swing','flight'].includes(phase);
+ courseLengthOptions('round-length',soloCourse.holes.length);
  $('round-length').disabled=roundStarted||Boolean(checkpoint);
  $('new-round').hidden=!checkpoint;
  $('career-status').textContent='';
@@ -920,10 +929,10 @@ const measureMatchHUD=new ResizeObserver(()=>{
 for(const node of [matchHeader,matchFacts,matchShell])measureMatchHUD.observe(node);
 let mpSectionChoice='front';
 const holeRange=(first,last)=>'holes '+first+'–'+last;
-function drawMultiplayerSections(length){
- const section=$('mp-section'),choices=multiplayerSections(length);
- if(section.dataset.length!==String(length)){
-  section.dataset.length=length;
+function drawMultiplayerSections(length,total){
+ const section=$('mp-section'),choices=multiplayerSections(length,total),key=length+'/'+total;
+ if(section.dataset.length!==key){
+  section.dataset.length=key;
   section.replaceChildren(...choices.map(({id,label,first,last})=>new Option(label+' · '+holeRange(first,last),id)));
   section.value=choices.some(item=>item.id===mpSectionChoice)?mpSectionChoice:(choices[0]?.id??'');
  }
@@ -934,8 +943,10 @@ function drawMultiplayer(){
  const details=selectedCourse??getCourse(OLD_COURSE_ID);
  $('mp-course-status').textContent=(details.name+' · '+details.location).toUpperCase();
  $('mp-course-name').textContent=details.name;
+ const total=details.holes?.length??details.holeCount??18;
+ courseLengthOptions('mp-length',total);
  const length=Number($('mp-length').value);
- drawMultiplayerSections(length);
+ drawMultiplayerSections(length,total);
  $('mp-lobby-holes').textContent=mpState?details.name+' · '+mpState.length+' holes ('+holeRange(mpState.firstHole??1,mpState.lastHole??mpState.length)+')':'';
  $('mp-prize-info').textContent=money(multiplayerPrizePool(length,1))+' per player in the prize pool. No entry fee.';
  $('mp-lobby-prize').textContent=mpState?.prize?.pool?'Prize pool: '+money(mpState.prize.pool)+' · No entry fee.':'';
@@ -1701,7 +1712,7 @@ ui['menu-single'].onclick=()=>{
  ui['main-menu'].close();
  if(roundStarted)return;
  if(checkpoint){void resumeRound();return;}
- const count=Number($('round-length').value);roundLength=ROUND_OPTIONS.includes(count)?count:18;
+ const count=Number($('round-length').value);roundLength=ROUND_OPTIONS.includes(count)&&count<=soloCourse.holes.length?count:soloCourse.holes.length;
  if(careerNeedsBuild())showBuild('menu',true);else void startSoloRound();
 };
 $('new-round').onclick=()=>{
@@ -1804,7 +1815,7 @@ function openCoursePicker(origin){
  for(const c of pickableCourses().filter(c=>origin==='home'||c.status==='published'||draftMulti)){
   const card=document.createElement('button'),description=document.createElement('span'),bits=document.createElement('small'),title=document.createElement('strong'),label=document.createElement('span');
   card.className='course-tile course-option';card.type='button';
-  bits.textContent=c.location.toUpperCase()+' · 18 HOLES'+(c.status==='published'?'':' · DEVELOPMENT PREVIEW');
+  bits.textContent=c.location.toUpperCase()+' · '+c.holeCount+' HOLES'+(c.status==='published'?'':' · DEVELOPMENT PREVIEW');
   title.textContent=c.name;label.textContent=c.id===chosen?'Selected':'↗';
   if(c.id===chosen)card.setAttribute('aria-current','true');
   card.onclick=()=>void chooseCourse(c.id);
