@@ -1977,6 +1977,17 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
      const p=points[j][i],w=points[j][Math.max(0,i-1)],e=points[j][Math.min(xs.length-1,i+1)];
      const s=points[Math.max(0,j-1)][i],n=points[Math.min(zs.length-1,j+1)][i];
      p.normal=norm([(w.geo-e.geo)/(e.x-w.x),1,(s.geo-n.geo)/(n.z-s.z)]);
+     if(layout.theme==='elderwild'&&['heavy','out','gravel'].includes(p.kind)){
+       // Expose slate in uneven bands across steep slopes. Colour only:
+       // the authored height, lie and texture-unit budget are unchanged.
+       const [x,y,z]=[p.x,p.geo,p.z];
+       const breaks=.50+.24*Math.sin(x*.117+z*.089)+.18*Math.cos(z*.132-x*.047);
+       const seam=.55+.23*Math.sin(y*.81+.84*Math.sin(z*.084)+x*.19);
+       const steep=clamp((.88-p.normal[1])/.27);
+       const mineral=Math.min(.91,steep*(breaks*.72+seam*.51)+(p.kind==='gravel'?.30:0));
+       const slate=[.421,.441,.437].map(t=>t*(.86+.25*seam));
+       p.clr=p.clr.map((v,k)=>v*(1-mineral)+slate[k]*mineral);
+     }
      const raw=lies[p.kind]??lies.out;
      // Keep the measured outline of tiny coastal bunkers and thin collars,
      // with coverage only at the mesh border rather than force-drawing ellipses.

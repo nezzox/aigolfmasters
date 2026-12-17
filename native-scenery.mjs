@@ -264,7 +264,7 @@ export function nativeSceneryFor(kit,textureMap,hole,ground,lie){
     buildings.dispose();
    }
   }
-  if(kit.vegetation&&!['sakura-garden','swedish-woodland'].includes(hole.theme)){
+  if(kit.vegetation&&!['sakura-garden','swedish-woodland','elderwild'].includes(hole.theme)){
    // Older handmade holes also use the active native lie function, not an
    // unversioned lab module's default hole.
    const inView={...hole,mappedAt:hole.mappedAt??((x,z)=>lie(x,z))};

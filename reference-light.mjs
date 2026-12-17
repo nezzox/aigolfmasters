@@ -7,6 +7,7 @@ const southeast={bearing:12,sun:[.58,.65,-.48],sky:[.294,.405,.51],bounce:[.242,
 const northeast={bearing:8,sun:[.59,.57,-.56],sky:[.279,.393,.51],bounce:[.223,.188,.139],direct:[2.20,1.99,1.63],radius:64};
 const southern={bearing:9,sun:[-.52,.57,.63],sky:[.29,.414,.55],bounce:[.247,.206,.149],direct:[2.38,2.04,1.52],radius:68};
 const profiles=Object.freeze({
+ 'elderwild-highlands':{bearing:34,sun:[-.63,.44,.64],sky:[.29,.424,.548],bounce:[.203,.206,.15],direct:[2.47,2.16,1.65],radius:64},
  'ulriksdals-gk':{bearing:211,sun:[-.55,.53,.645],sky:[.32,.42,.54],bounce:[.226,.202,.16],direct:[2.34,2.13,1.72],radius:64},
  'ullna-golf-cc':{bearing:126,sun:[-.57,.54,.615],sky:[.316,.432,.55],bounce:[.220,.207,.169],direct:[2.31,2.13,1.76],radius:64},
  'granvik-golf-club':{bearing:34,sun:[-.55,.53,.645],sky:[.32,.42,.54],bounce:[.226,.202,.16],direct:[2.34,2.13,1.72],radius:64},

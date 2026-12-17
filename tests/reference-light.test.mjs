@@ -5,7 +5,7 @@ import {referenceLight} from '../reference-light.mjs';
 
 test('every one of the published courses has a bounded lighting profile',()=>{
  const courses=COURSE_CATALOG.filter(c=>c.status==='published');
- assert.equal(courses.length,24);
+ assert.equal(courses.length,25);
  for(const {id:courseId,holeCount} of courses)for(let number=1;number<=holeCount;number++){
   const p=referenceLight({courseId,number,bearing:number*19.5});
   const altitude=p.sun[1]/Math.hypot(...p.sun);
