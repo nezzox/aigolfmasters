@@ -812,7 +812,7 @@ function showMenu(panel=mp.connected||mpState?'panel-multiplayer':'home'){
  syncPlanner();
 }
 function namedPlayer(){
- return {name:playerName.getName(),parts:normalizeRobotParts(profile.parts),skills:profile.skills,bag:soloBag.map(c=>c.id)};
+ return {name:playerName.getName(),parts:normalizeRobotParts(profile.parts),skills:profile.skills,training:trainedSkills(),bag:soloBag.map(c=>c.id)};
 }
 function withRobot(action){
  if(!playerName.requireName()||mpBusy||mpJoining||mp.connected)return;

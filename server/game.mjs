@@ -1,7 +1,7 @@
 import {randomBytes,randomInt} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {OLD_COURSE_ID,courseEntry,currentCourse,currentHole,getCourse,loadCourse,selectHole} from '../course.mjs';
-import {limitTarget,maxCarry,simulate,validBuild} from '../golf.mjs';
+import {limitTarget,maxCarry,simulate,skillNames,validBuild} from '../golf.mjs';
 import {clubById,starterClubs} from '../equipment.mjs';
 import {ROUND_OPTIONS,multiplayerSections} from '../round.mjs';
 import {multiplayerPrizeAwards,multiplayerPrizePool} from '../multiplayer-prizes.mjs';
@@ -74,7 +74,12 @@ function cleanPlayer(value){
     invalid('Invalid robot parts.');
  const s=value.skills;
  if(!s||typeof s!=='object'||!validBuild(s))invalid('Allocate all 50 starting skill points.');
- return {name,bag:cleanBag(value.bag),parts:value.parts.map(({model,color})=>({model,color:color.toLowerCase()})),skills:{power:s.power,control:s.control,curve:s.curve,spin:s.spin}};
+ const training=value.training;
+ if(training!==undefined&&(!training||typeof training!=='object'||Array.isArray(training)||
+    Object.keys(training).length!==skillNames.length||!skillNames.every(k=>Object.hasOwn(training,k)&&Number.isInteger(training[k])&&training[k]>=0&&training[k]<=200)))
+   invalid('Invalid career training points.');
+ const skills=Object.fromEntries(skillNames.map(k=>[k,Math.min(200,s[k]+(training?.[k]??0))]));
+ return {name,bag:cleanBag(value.bag),parts:value.parts.map(({model,color})=>({model,color:color.toLowerCase()})),skills};
 }
 function cleanCode(value){
  if(typeof value!=='string')invalid('Enter a valid lobby code.');

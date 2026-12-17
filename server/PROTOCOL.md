@@ -18,6 +18,11 @@ including the root modules. Using the same commit for GitHub Pages and the API
 keeps deterministic playback compatible. The v18 route uses the new course catalog and less frequent rain.
 The v17 service and archived v77 browser keep their original catalog and weather,
 so active rooms continue without a restart. Earlier services remain unchanged.
+The v19 route accepts an optional `player.training` with integer Power, Control,
+Curve and Spin bonuses from 0 to 200. It validates the 50 base points separately,
+caps each effective skill at 200, and freezes those values when the player joins.
+Career saves are local: this validates the shape and bounds, not how the player
+earned the points. v18 rooms retain their original profiles and browser build.
 Default bind is `127.0.0.1:8793`.
 The only default browser origin is `https://nezzox.github.io`; extra comma
 separated *exact origins*, not URLs with paths or wildcards, can be supplied via

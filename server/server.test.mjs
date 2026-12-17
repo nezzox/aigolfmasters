@@ -510,3 +510,24 @@ test('back six plays holes 13 through 18, then scores and awards exactly six hol
  assert(s.players.every(p=>p.score.length===6));
  assert.equal(s.prize.pool,2000);
 });
+
+test('career training affects multiplayer shots without changing a legacy player or accepting out-of-range points',async t=>{
+ const h=await harness(t),career={...player('Trained'),training:{power:35,control:7,curve:11,spin:200}};
+ const a=await h.create('Trained',6,{player:career}),b=await h.join(a.code,'Base');
+ const expected={power:48,control:20,curve:23,spin:200};
+ assert.deepEqual(b.state.players.map(p=>p.skills),[expected,skills]);
+ assert.deepEqual((await h.read(a)).state.players[0].skills,expected);
+ assert.equal((await h.request('/api/join',{body:{code:a.code,player:{...career,training:{...career.training,power:201}}}})).status,400);
+ const {state:s}=await h.command(a,'start');
+ const target=[s.players[0].ball[0],s.players[0].ball[1]+480];
+ const intent={turn:s.turn,club:0,target,curve:0,spin:0,pace:1};
+ await h.command(a,'shot',intent);
+ const {state:replay}=await h.command(b,'shot',intent);
+ const [trained,base]=replay.shots;
+ assert(trained.target[1]>base.target[1]);
+ for(const event of replay.shots){
+  selectHole(replay.hole);
+  const result=simulate({...event,club:clubById(event.clubId),skills:replay.players.find(p=>p.id===event.playerId).skills});
+  assert.equal(event.frameCount,result.frames.length);
+ }
+});
