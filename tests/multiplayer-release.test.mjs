@@ -278,6 +278,6 @@ test('v17 lobby stays on the v77 weather, course and equipment snapshot during t
  const compat=await readFile(new URL('../compat-v17.html',import.meta.url),'utf8');
  assert.match(compat,/<meta name="agm-build" content="true-courses-77">/);
  assert.match(compat,/<meta name="agm-compatibility" content="v17">/);
- assert.match(compat,/<script type="module" src="\.\/releases\/true-courses-77\/app\.mjs"/);
+ assert.match(compat,/<script type="module" src="\.\/releases\/true-courses-77\/app\.mjs\?v=budget16"/);
  assert.match(compat,/<script type="module" src="\.\/compat-v17\.mjs"/);
 });

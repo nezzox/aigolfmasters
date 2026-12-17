@@ -147,7 +147,9 @@ uniform float coverShadowOn;
 uniform sampler2D turfMap, roughMap, stoneMap, skyMap, leafMap, reedMap, treeMap;
 uniform highp sampler2DShadow staticShadow, robotShadow, teeShadow, greenShadow, coverShadow;
 uniform vec3 teeShade;
-uniform sampler2D sourcePaint, heavyRoughPaint, linksTurfMap, linksSkyMap;
+// The links turf and rough mask are both bound to unit 14. They must
+// share one sampler uniform so WebGL's 16-sampler implementations can link.
+uniform sampler2D sourcePaint, detailTurfMap, linksSkyMap;
 uniform vec4 paintBounds;
 uniform int landscapeCode;
 uniform vec3 surveyedSand,shortTurf,roughEarth;
@@ -343,7 +345,7 @@ void main(){
        green=turfEdge(max(0.,masks.r-waterMark),footprint);
        cut=turfEdge(max(0.,masks.b-waterMark),footprint);
        collar=max(0.,turfEdge(masks.a,footprint)-green);
-       vec2 roughMasks=texture(heavyRoughPaint,uv).rg;
+       vec2 roughMasks=texture(detailTurfMap,uv).rg;
        float clearRough=1.-max(max(green,cut),max(waterMark,masks.g));
        firstCut=roughMasks.g*clearRough;
        heavyBed=roughMasks.r*clearRough;
@@ -596,7 +598,7 @@ void main(){
    if(linksArt>.5&&trueGround&&fineLod>.001){
      // A single mipmapped photographic leaf tile gives the existing
      // grass colors real fine detail. No extra blades or draw pass.
-     vec3 tile=texture(linksTurfMap,p*mix(2.35,5.25,green)).rgb;
+     vec3 tile=texture(detailTurfMap,p*mix(2.35,5.25,green)).rgb;
      float grain=dot(tile,vec3(.29,.64,.07))-.33;
      base*=mix(vec3(1.),vec3(1.+grain*1.72,1.+grain*1.83,1.+grain*1.40),fineLod*.82);
    }
@@ -1291,11 +1293,11 @@ void main(){
      if(all(greaterThanEqual(hp,vec2(0.)))&&all(lessThanEqual(hp,vec2(1.)))){
        // Paint the coherent dark turf through the same lie outline as the
        // tall blades. Blend inward at the edge; leave ordinary lies alone.
-       float mask=smoothstep(.48,.91,texture(heavyRoughPaint,hp).r);
+       float mask=smoothstep(.48,.91,texture(detailTurfMap,hp).r);
        if(mask>.001){
          vec2 edge=.86/paintBounds.zw;
-         float inset=min(min(texture(heavyRoughPaint,hp+vec2(edge.x,0.)).r,texture(heavyRoughPaint,hp-vec2(edge.x,0.)).r),
-           min(texture(heavyRoughPaint,hp+vec2(0.,edge.y)).r,texture(heavyRoughPaint,hp-vec2(0.,edge.y)).r));
+         float inset=min(min(texture(detailTurfMap,hp+vec2(edge.x,0.)).r,texture(detailTurfMap,hp-vec2(edge.x,0.)).r),
+           min(texture(detailTurfMap,hp+vec2(0.,edge.y)).r,texture(detailTurfMap,hp-vec2(0.,edge.y)).r));
          mask*=.61+.39*inset;
          float drape=smoothstep(-.63,.69,sin(.53*pos.x-.28*pos.z+.94*sin(pos.z*.19)));
          float detail=smoothstep(.19,.86,noise(pos.xz*1.65));
@@ -1681,7 +1683,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const nativeSamples=gl.getParameter(gl.SAMPLES),plantAA=nativeSamples>1;
  const resolveEdges=createAntialias(gl,makeProgram,nativeSamples),drawRain=createRainOverlay(gl,makeProgram);
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','celArt','farTurfPreview','augustaArt','augustaReference','animeArt','courseArt','finishWater','finishEdge','vegetationPreview','heavyRoughPaint','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksTurfMap','linksSkyMap','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn','nativeArtwork','nativeSward'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','celArt','farTurfPreview','augustaArt','augustaReference','animeArt','courseArt','finishWater','finishEdge','vegetationPreview','detailTurfMap','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksSkyMap','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn','nativeArtwork','nativeSward'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024),small=makeDepthTarget(gl,512),fine=makeDepthTarget(gl,1536),plantDepth=makeDepthTarget(gl,COVER_SHADOW_SIZE);
@@ -2293,8 +2295,8 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  for(const [unit,t] of [[4,stat],[5,dyn],[11,small],[12,fine],[13,plantDepth]]){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t.tex);}
  gl.useProgram(scene);
  ['turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap'].forEach((k,i)=>gl.uniform1i(loc[k],i));
- gl.uniform1i(loc.coverShadow,13);gl.uniform1i(loc.teeShadow,11);gl.uniform1i(loc.greenShadow,12);gl.uniform1i(loc.treeMap,9);gl.uniform1i(loc.sourcePaint,10);gl.uniform1i(loc.heavyRoughPaint,14);uploadSurvey(hole.paint);
- gl.uniform1i(loc.linksTurfMap,14);gl.uniform1i(loc.linksSkyMap,15);
+ gl.uniform1i(loc.coverShadow,13);gl.uniform1i(loc.teeShadow,11);gl.uniform1i(loc.greenShadow,12);gl.uniform1i(loc.treeMap,9);gl.uniform1i(loc.sourcePaint,10);gl.uniform1i(loc.detailTurfMap,14);uploadSurvey(hole.paint);
+ gl.uniform1i(loc.linksSkyMap,15);
  gl.uniform1i(loc.reedMap,8);
  gl.uniform1i(loc.nativeArtwork,7);gl.uniform3fv(loc.nativeSward,nativeMap.swardLayers); // The edge resolver uses only TEXTURE_2D on this unit.
  gl.uniform3fv(loc.sun,sun);

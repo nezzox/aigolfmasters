@@ -12,7 +12,7 @@ import {makePresentationPacer,startGameLoop} from './game-loop.mjs';
 import {flagApproachTime,flagLiftProgress} from './flag-cloth.mjs';
 import {greenPaletteRamp} from './green-relief.mjs';
 import {skillNames,validBuild,maxCarry,clubLieProfile,limitTarget,pathPoint,simulate,shotTimelineIndex,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
-import {view3d} from './view3d.mjs?v=bag2';
+import {view3d} from './view3d.mjs?v=budget16';
 import {starterClubs,starterBag,clubBrands,shopClubs,clubById,starterClubIndex,normalizeBag,clubSummary,golfBagOptions} from './equipment.mjs';
 import {forecastShot} from './shot-forecast.mjs';
 import {robotStudio} from './robot-studio.mjs';
