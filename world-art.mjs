@@ -9,7 +9,7 @@ import {buildSurveyWorld} from './course-landscape.mjs';
 import {flightTreeEnvelope} from './course-flight.mjs';
 import {oldCourseTrees,oldTreeRig,oldTreeGround} from './old-course-trees.mjs';
 
-export const MAT={ground:1,rough:2,water:3,foliage:4,stone:5,roof:6,glass:7,paint:8,metal:9,flag:10,ball:11,leafCard:13,grassBlade:14,treeLeaves:16,grassCard:17,asphalt:18,pine:25,bark:26,fescue:27,heather:28,gorse:29,coastalRock:30,pacificOcean:31,pond:32,robotMatte:34};
+export const MAT={ground:1,rough:2,water:3,foliage:4,stone:5,roof:6,glass:7,paint:8,metal:9,flag:10,ball:11,leafCard:13,grassBlade:14,treeLeaves:16,grassCard:17,asphalt:18,pine:25,bark:26,fescue:27,heather:28,gorse:29,coastalRock:30,pacificOcean:31,pond:32,robotMatte:34,sakuraBlossom:40};
 // Two continuous habitat fields, also used by the ground shader. Their long
 // axes and smaller pockets make the rough follow wind and drainage, not rows.
 export function roughPattern(x,z){

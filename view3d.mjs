@@ -82,7 +82,7 @@ void main(){
   vec2 heading=plantWind/(1.+length(plantWind));
   pos.xz+=heading*h*h*blenderUv.y*(.48+.38*sin(phase+plantPhase.x)+.14*sin(phase*1.78+plantPhase.y));
  }
- if(terrainNormal.w>${(TREE_FLEX_TAG-.5).toFixed(1)}&&(material==4||material==16||material==25||material==26)){
+ if(terrainNormal.w>${(TREE_FLEX_TAG-.5).toFixed(1)}&&(material==4||material==16||material==25||material==26||material==${MAT.sakuraBlossom})){
   float tip=material==16||material==25 ? 1.-col.y : 0.;
   pos=bendTree(p,terrainNormal,plantWind,plantPhase,eye,tip);
  }else if(material==13 || material==14 || material==16 || material==17 || material==25 || material==27 || material==28 || material==29){
@@ -959,7 +959,7 @@ void main(){
    float pressure=c.r*attenuation*grain*mix(.31,.43,c.g)*(1.-wet*.23);
    outColor=vec4(vec3(1.)-pressure*vec3(.90,1.,1.16),1.);
    return;
- }else if(material==4){
+ }else if(material==4||material==${MAT.sakuraBlossom}){
    float spot=noise(pos.xz*15.+pos.y*7.2)*.44+noise(pos.xz*3.+pos.y*2.7)*.56;
    base*=.69+.66*spot;
    foliage=1.;rough=.91;
@@ -1376,6 +1376,13 @@ void main(){
      float contour=1.-smoothstep(.065,.195,NoV);
      srgb=mix(armored,vec3(.075,.118,.218),contour*.72);
      if(material==35)srgb+=vec3(.085,.29,.45)*smoothstep(.60,.68,NoH)*(1.-contour);
+   }else if(material==${MAT.sakuraBlossom}){
+     // Cherry blossoms keep their pink pigment in the anime pass rather
+     // than taking the standard tree-green shade ramp.
+     vec3 pigment=toDisplay(base);
+     vec3 blossomInk=mix(vec3(.71,.55,.72),vec3(.99,.88,.95),mid);
+     blossomInk=mix(blossomInk,vec3(1.11,1.05,1.04),bright);
+     srgb=clamp(pigment*blossomInk+vec3(.045,.018,.024),0.,1.);
    }else if(foliage>.1||material==37){
      vec3 pigment=toDisplay(base);
      float variegation=clamp(dot(pigment,vec3(.21,.72,.07))*.8,0.,.65);

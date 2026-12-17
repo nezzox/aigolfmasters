@@ -13,8 +13,9 @@ import {flagApproachTime,flagLiftProgress} from './flag-cloth.mjs';
 import {greenPaletteRamp} from './green-relief.mjs';
 import {skillNames,validBuild,maxCarry,clubLieProfile,limitTarget,pathPoint,simulate,shotTimelineIndex,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
 import {view3d} from './view3d.mjs?v=bag2';
-import {starterClubs,starterBag,clubBrands,shopClubs,clubById,starterClubIndex,normalizeBag,clubSummary,golfBagOptions} from './equipment.mjs';
+import {starterClubs,starterBag,clubBrands,shopClubs,clubById,starterClubIndex,normalizeBag,golfBagOptions} from './equipment.mjs';
 import {forecastShot} from './shot-forecast.mjs';
+import {clubComparison} from './club-comparison.mjs';
 import {robotStudio} from './robot-studio.mjs';
 import {hasLinksRobotTrim} from './native-blender-robot.mjs';
 import {planner,cupMarkerPosition,panMapCentre,zoomMapCentre} from './planner.mjs?v=mapzoom1';
@@ -168,6 +169,8 @@ function drawHoleCard(){
  ui['hole-length'].replaceChildren(currentHole.length+' ',Object.assign(document.createElement('small'),{textContent:'m'}));
  ui['hole-icon'].textContent=numberLabel();
  $('terrain-source').textContent=currentCourse.id===OLD_COURSE_ID&&currentHole.number===2?'Modelled links terrain':currentCourse.credits[0];
+ const terrainCredit=$('terrain-source').parentElement;
+ for(const el of terrainCredit.querySelectorAll('a,.terrain-separator'))el.hidden=Boolean(currentCourse.creative);
  if(currentCourse.id!==OLD_COURSE_ID)$('course-title').textContent=currentCourse.name;
  else if(!$('course-title').querySelector('em')){
   const place=document.createElement('em');place.textContent='St Andrews';
@@ -235,25 +238,57 @@ function plannerClubs(){
  ui.club.replaceChildren(...entries.filter(i=>i>=0).map(i=>new Option(list[i].label??list[i].name,i)));
  ui.club.value=list[Number(current)]?current||'0':'0';
 }
+const referenceSkills={power:13,control:13,curve:12,spin:12};
+function drawClubComparison(node,candidate,equipped,s) {
+ const result=clubComparison(candidate,equipped,s??referenceSkills);
+ if(!result){node.replaceChildren();return;}
+ const {same,previous,baseline,distanceLabel,distance,distanceDelta,distanceSign,ring,ringDelta,ringSign,traits}=result;
+ const context=document.createElement('span'),metrics=document.createElement('span'),assumptions=document.createElement('span');
+ context.className='club-compare-context';context.textContent=same?'Currently equipped':'Compared with '+previous;
+ metrics.className='club-compare-metrics';
+ for(const [label,value,delta,sign] of [
+  [distanceLabel,distance,distanceDelta,distanceSign],
+  ['Aim ring radius',ring,ringDelta,-ringSign],
+ ]){
+  const cell=document.createElement('span'),name=document.createElement('span'),measure=document.createElement('strong');
+  name.textContent=label;measure.textContent=value;
+  if(label==='Aim ring radius')cell.title='Estimated strike spread at full reach. The in-round ring also accounts for the lie, weather and terrain.';
+  cell.append(name,measure);
+  if(!same){
+   const diff=document.createElement('span');diff.className='club-compare-delta';
+   if(sign)diff.dataset.direction=sign>0?'gain':'tradeoff';
+   diff.textContent=delta;cell.append(diff);
+  }
+  metrics.append(cell);
+ }
+ assumptions.className='club-compare-note';
+ assumptions.textContent=baseline+' · estimated aim ring'+(s?'':' · starter skill reference');
+ node.replaceChildren(context,metrics,assumptions);
+ if(traits.length){
+  const note=document.createElement('span');note.className='club-compare-note';
+  note.textContent=traits.join(' · ');node.append(note);
+ }
+}
 function renderShop(){
  const brand=$('shop-brand'),slot=$('shop-slot'),list=$('shop-list');
  if(!brand.options.length){
   brand.replaceChildren(...clubBrands.map(b=>new Option(b.name,b.id)));
   slot.replaceChildren(new Option('All types',''),...starterBag.map(id=>new Option(clubById(id).name,clubById(id).slot)));
  }
- const owned=ownedClubs(),equipped=new Set(soloBag.map(c=>c.id)),bank=cash();
+ const owned=ownedClubs(),equipped=new Map(soloBag.map(c=>[c.slot,c])),bank=cash(),comparisonSkills=careerSkills();
  $('menu-balance').value=money(bank);
  const products=shopClubs.filter(c=>(!slot.value||c.slot===slot.value)&&c.brandId===brand.value);
  const selectedBrand=clubBrands.find(b=>b.id===brand.value);
  const intro=document.createElement('p');intro.textContent=selectedBrand?.description??'';
  list.replaceChildren(intro,...products.map(c=>{
-  const card=document.createElement('section'),info=document.createElement('div'),name=document.createElement('strong'),stats=document.createElement('p'),button=document.createElement('button');
-  card.className='shop-club-card';name.textContent=c.label;
-  stats.textContent=clubSummary(c).join(' · ');
+  const card=document.createElement('section'),info=document.createElement('div'),name=document.createElement('strong'),stats=document.createElement('div'),button=document.createElement('button');
+  card.className='shop-club-card shop-club-comparison';name.textContent=c.label;
+  stats.className='club-compare';drawClubComparison(stats,c,equipped.get(c.slot),comparisonSkills);
   button.type='button';button.className='mp-secondary';
   const has=owned.has(c.id);
-  button.textContent=equipped.has(c.id)?'Equipped':has?'Equip':'Buy · '+money(c.price);
-  button.disabled=equipped.has(c.id)||!has&&bank<c.price;
+  const current=equipped.get(c.slot)?.id===c.id;
+  button.textContent=current?'Equipped':has?'Equip':'Buy · '+money(c.price);
+  button.disabled=current||!has&&bank<c.price;
   button.onclick=()=>equipClub(c.id);
   info.append(name,stats);card.append(info,button);return card;
  }));
@@ -265,25 +300,41 @@ function renderShop(){
  }
 }
 function renderGolfBag(){
- const list=$('bag-list'),locked=mp.connected||Boolean(mpState);
+ const list=$('bag-list'),locked=mp.connected||Boolean(mpState),comparisonSkills=careerSkills();
  list.replaceChildren(...golfBagOptions(ownedClubs()).map(choices=>{
-  const [base]=choices,selected=soloBag.find(c=>c.slot===base.slot)??base;
-  const row=document.createElement('label'),name=document.createElement('strong'),pick=document.createElement('select');
+  const [base]=choices;
+  const row=document.createElement('section'),name=document.createElement('label'),pick=document.createElement('select');
+  const controls=document.createElement('div'),preview=document.createElement('div'),equip=document.createElement('button');
   row.className='bag-slot';
-  name.textContent=base.name;
+  name.htmlFor=pick.id='bag-club-'+base.slot;name.textContent=base.name;
+  preview.id='bag-compare-'+base.slot;preview.className='club-compare';
+  preview.setAttribute('aria-live','polite');pick.setAttribute('aria-describedby',preview.id);
+  controls.className='bag-club-controls';
+  equip.className='mp-secondary';equip.textContent='Equip';equip.type='button';
+  equip.setAttribute('aria-label','Equip selected '+base.name.toLowerCase());
   pick.replaceChildren(...choices.map(c=>new Option(c.price?c.label:'Original '+c.name,c.id)));
-  pick.value=selected.id;pick.disabled=locked||choices.length<2;
-  pick.onchange=()=>{
+  const current=()=>soloBag.find(c=>c.slot===base.slot)??base;
+  pick.value=current().id;pick.disabled=locked||choices.length<2;
+  const show=()=>{
+   const old=current(),candidate=clubById(pick.value)??old;
+   equip.hidden=candidate.id===old.id;
+   equip.disabled=locked;
+   drawClubComparison(preview,candidate,old,comparisonSkills);
+  };
+  pick.onchange=show;
+  equip.onclick=()=>{
    const owned=ownedClubs(),c=clubById(pick.value);
-   if(mp.connected||mpState||!c||c.slot!==base.slot||c.price&&!owned.has(c.id)){pick.value=selected.id;return;}
+   if(mp.connected||mpState||!c||c.slot!==base.slot||c.price&&!owned.has(c.id)){pick.value=current().id;show();return;}
+   if(c.id===current().id)return;
    saveCareer(checkpoint,cash(),{owned:[...owned],bag:soloBag.map(x=>x.slot===c.slot?c.id:x.id)});
    soloBag=equippedClubs();plannerClubs();
    if(phase==='plan'){snapshot=null;dispersion=null;}
    $('bag-status').textContent=(c.price?c.label:'Original '+c.name)+' equipped.';
+   show();pick.focus();
   };
-  row.append(name,pick);return row;
+  controls.append(pick,equip);row.append(name,controls,preview);show();return row;
  }));
- $('bag-status').textContent=locked?'Leave the current lobby to change your bag.':'';
+ $('bag-status').textContent=locked?'Leave the current lobby to change your bag.':'Select a club to compare, then choose Equip to save the change.';
 }
 function equipClub(id){
  const c=clubById(id),owned=ownedClubs(),bank=cash();

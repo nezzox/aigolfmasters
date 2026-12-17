@@ -7,6 +7,8 @@ const southeast={bearing:12,sun:[.58,.65,-.48],sky:[.294,.405,.51],bounce:[.242,
 const northeast={bearing:8,sun:[.59,.57,-.56],sky:[.279,.393,.51],bounce:[.223,.188,.139],direct:[2.20,1.99,1.63],radius:64};
 const southern={bearing:9,sun:[-.52,.57,.63],sky:[.29,.414,.55],bounce:[.247,.206,.149],direct:[2.38,2.04,1.52],radius:68};
 const profiles=Object.freeze({
+ 'granvik-golf-club':{bearing:34,sun:[-.55,.53,.645],sky:[.32,.42,.54],bounce:[.226,.202,.16],direct:[2.34,2.13,1.72],radius:64},
+ 'sakura-valley':{bearing:32,sun:[-.55,.66,.51],sky:[.37,.46,.54],bounce:[.28,.234,.205],direct:[2.24,2.01,1.83],radius:64},
  'pebble-beach':coastal,
  'torrey-pines-south':{...coastal,radius:66},
  'st-andrews-old':{...atlantic,bearing:274.2,sun:[-.61,.52,.59],sky:[.288,.422,.54],bounce:[.206,.189,.146],direct:[2.24,2.01,1.59],radius:60},

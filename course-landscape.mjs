@@ -1,3 +1,6 @@
+import {drawGranvikScenery} from './granvik-art.mjs';
+import {drawSakuraTree,drawSakuraProps} from './sakura-art.mjs';
+import {SAKURA_ID} from './courses/sakura-valley.mjs';
 import {augustaCreekLevel,subdivideWater} from './augusta-12-art.mjs';
 import {terrainPath,teeMarker,localCourseProps,footprintRoof} from './course-scenics.mjs';
 import {architectureFacade,architecturePalette,footprintArea} from './course-architecture.mjs';
@@ -17,6 +20,7 @@ import {TURNBERRY_LIGHT_GRID} from './course-registry.mjs';
 import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,grownCrown} from './vegetation.mjs';
 
 const ids={
+ [SAKURA_ID]:'sakura','granvik-golf-club':'nordic',
  'abu-dhabi-national':'desert','emirates-majlis':'desert','royal-melbourne-west':'sandbelt',
  'tpc-sawgrass-stadium':'wetland','augusta-national':'georgia','bethpage-black':'northeast',
  'pine-valley':'sandhills','pinehurst-no-2':'sandhills','oakmont':'open-park',
@@ -25,6 +29,8 @@ const ids={
  'torrey-pines-south':'cliffs','valderrama':'iberian','wentworth-west':'northeast'
 };
 const profiles=Object.freeze({
+ nordic:{code:13,rough:[.344,.425,.255],heavy:[.255,.345,.216],sand:[.86,.80,.66],grass:[.330,.455,.241],wild:'pine',bed:'wood',treeCap:106},
+ sakura:{code:12,rough:[.332,.435,.249],heavy:[.255,.373,.205],sand:[.934,.864,.716],grass:[.305,.472,.218],wild:'sakura',bed:'wood',treeCap:100},
  desert:{code:1,rough:[.646,.572,.431],heavy:[.612,.554,.408],sand:[.863,.766,.608],grass:[.322,.428,.221],wild:'palm',bed:'arid',treeCap:146},
  sandbelt:{code:2,rough:[.460,.430,.315],heavy:[.368,.403,.305],sand:[.850,.798,.692],grass:[.326,.404,.205],wild:'gum',bed:'heath',treeCap:150},
  wetland:{code:3,rough:[.325,.418,.213],heavy:[.300,.384,.215],sand:[.848,.807,.720],grass:[.301,.427,.207],wild:'live-oak',bed:'wet',treeCap:150},
@@ -167,6 +173,8 @@ function species(env,tag,seed){
  const r=random(seed),wild=env.wild;
  if(/palm|phoenix/i.test(tag??''))return 'palm';
  if(/pine|pinus/i.test(tag??''))return 'pine';
+ if(/birch|betula/i.test(tag??''))return 'birch';
+ if(wild==='sakura')return 'sakura';
  if(/eucalypt/i.test(tag??''))return 'gum';
  if(wild==='pine'&&r()<.23)return 'oak';
  if(wild==='live-oak'&&r()<.45)return 'pine';
@@ -175,7 +183,7 @@ function species(env,tag,seed){
 }
 function tall(kind,seed){
  const r=random(seed^38125);
- return kind==='palm'?5.0+7.6*r():kind==='pine'?12.4+9.6*r():kind==='gum'?7.9+10.6*r():kind==='hawthorn'?2.9+3.3*r():kind==='cork-oak'?5.9+6.6*r():kind==='cypress'?6.9+6.1*r():6.7+8.8*r();
+ return kind==='birch'?8.1+7.0*r():kind==='sakura'?5.5+5.0*r():kind==='palm'?5.0+7.6*r():kind==='pine'?12.4+9.6*r():kind==='gum'?7.9+10.6*r():kind==='hawthorn'?2.9+3.3*r():kind==='cork-oak'?5.9+6.6*r():kind==='cypress'?6.9+6.1*r():6.7+8.8*r();
 }
 function distanceToRoute(h,x,z){
  const line=h.route??[h.tee,h.pin];
@@ -228,6 +236,8 @@ export function surveyTrees(h,env=landscapeProfile(h.courseId)){
  const local=(e,n)=>[(e-base[0])*ux[0]+(n-base[1])*ux[1],(e-base[0])*uz[0]+(n-base[1])*uz[1]];
  const [xEmin,xEmax,xNmin,xNmax]=extents([[x0-39,z0-37],[x1+39,z0-37],[x0-39,z1+46],[x1+39,z1+46]].map(p=>space(...p)));
  const mapped=sourceTrees(h,env),trees=[];
+ // The creative course has intentionally positioned cherry groves.
+ if(h.courseId===SAKURA_ID||h.theme==='swedish-woodland')return mapped;
  const nearRoute=(x,z)=>distanceToRoute(h,x,z);
  const poles=new Map(),poleSize=5;
  for(const {x,z} of mapped)poles.set(Math.floor(x/poleSize)+':'+Math.floor(z/poleSize),true);
@@ -588,6 +598,7 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
    const detail=distance<mediumRange,close=distance<nearRange;
    if(species==='palm'){palm(x,z,seed,H,distance);return;}
    const {at:track,R}=treeRig(x,z,groundHeight(x,z),H,species,seed);
+   if(species==='sakura'){drawSakuraTree({tri,quad,foliage,MAT,track,H,R,seed,detail:close?2:detail?1:0});return;}
    const mat=species==='pine'||species==='cypress'?MAT.pine:MAT.treeLeaves;
    grownCrown(foliage,MAT.bark,mat,track,H,R,species,seed,close?2:detail?1:0);
  }
@@ -667,6 +678,24 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
    }
   }
  }
+ if(h.courseId===SAKURA_ID){
+  drawSakuraProps({tri,quad,box,bar,built,MAT,groundHeight,points:shape.points});
+  // A sparse carpet of fallen petals stays under the cherry crowns. It
+  // is rendered geometry only, not a change to the physical lie.
+  for(const {x,z,tree,dist,id} of placements){
+   if(tree!=='sakura'||dist>31)continue;
+   const r=random(id^872617),colors=[[.94,.61,.77],[.99,.79,.85],[.82,.38,.59]];
+   for(let j=0;j<39;j++){
+    const a=r()*TAU,d=4*Math.sqrt(r()),px=x+Math.cos(a)*d,pz=z+Math.sin(a)*d;
+    if(inset.has(h.mappedAt(px,pz)))continue;
+    const w=.026+r()*.053,v=.03+r()*.058;
+    const p0=at(px-w,pz,.021),p1=at(px,pz-v,.026),p2=at(px+w,pz,.023),p3=at(px,pz+v,.026);
+    quad(foliage,colors[j%3],MAT.sakuraBlossom,p0,p1,p2,p3);
+   }
+  }
+ }
+ if(h.theme==='swedish-woodland')drawGranvikScenery({tri,quad,bar,built,MAT,groundHeight,points:shape.points,
+  waterAt:(x,z)=>{const pond=lakes.lakeAt(x,z);return pond?(waterlines?.get(pond)?.(x,z)??pond.level):null;}});
  const habitatLie=new Set(['rough','heavy','scrub','heath','wood','grassland','bare_rock','rock']);
  localCourseProps({out:foliage,tri,quad,MAT,code:env.code,number:h.number,route:h.route??[h.tee,h.pin],
   ground:groundHeight,allowed:(x,z,pad)=>{

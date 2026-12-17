@@ -18,6 +18,8 @@ const region=Object.freeze({
  8:habitat(.21,.25,.07,[.45,.41,.33],[.38,.42,.24],[.67,.53,.30]), // Scottish/Irish links
  9:habitat(.22,.22,.11,[.48,.43,.33],[.34,.46,.25],[.67,.54,.34]), // Windy cliffs
  10:habitat(.21,.26,.13,[.44,.36,.24],[.35,.44,.24],[.63,.48,.26]), // Iberian heath
+ 13:habitat(.22,.19,.085,[.42,.42,.40],[.33,.44,.28],[.62,.49,.59]), // Nordic pine and heather
+ 12:habitat(.20,.15,.046,[.45,.42,.40],[.30,.50,.30],[.79,.54,.67]), // Sakura spring understory
  11:habitat(.22,.27,.11,[.48,.43,.36],[.36,.44,.30],[.66,.52,.33]), // Monterey coastal scrub
 });
 export function courseBotany(id){

@@ -15,9 +15,9 @@ AGM_PORT=8793 AGM_HOST=127.0.0.1 AGM_ALLOWED_ORIGINS=http://127.0.0.1:8000 node 
 
 Use Node 22+ (tested with Node 24). Run from the desired checked-out release,
 including the root modules. Using the same commit for GitHub Pages and the API
-keeps deterministic playback compatible. The v17 route enables collision with the newly scattered small rough stones.
-The v16 service and v76 browser archive keep their original stone layout
-and serve existing rooms without a restart; v15 and earlier remain unchanged.
+keeps deterministic playback compatible. The v18 route uses the new course catalog and less frequent rain.
+The v17 service and archived v77 browser keep their original catalog and weather,
+so active rooms continue without a restart. Earlier services remain unchanged.
 Default bind is `127.0.0.1:8793`.
 The only default browser origin is `https://nezzox.github.io`; extra comma
 separated *exact origins*, not URLs with paths or wildcards, can be supplied via

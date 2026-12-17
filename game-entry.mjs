@@ -1,4 +1,4 @@
-import {previousGolfPage} from './multiplayer-client.mjs?bridge=14';
+import {previousGolfPage} from './multiplayer-client.mjs?bridge=15';
 
 let storage;
 try{storage=sessionStorage;}catch{}

@@ -6,6 +6,7 @@ const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 // rains during every cycle. Sampling is stateless: polling frequency and
 // replays do not change the weather a given round clock will see.
 const WEATHER_WINDOW=255;
+const SHOWER_CHANCE=.40;
 function weatherRoll(seed,window,salt){
  let n=(seed|0)^Math.imul(window+1,0x9e3779b1)^Math.imul(salt+1,0x85ebca6b);
  n=Math.imul(n^(n>>>16),0x7feb352d);
@@ -16,7 +17,7 @@ function precipitation(seed,t){
  const slot=Math.floor(t/WEATHER_WINDOW);
  let rain=0,wet=0;
  for(let i=Math.max(0,slot-1);i<=slot;i++){
-  if(weatherRoll(seed,i,0)>.54)continue;
+  if(weatherRoll(seed,i,0)>SHOWER_CHANCE)continue;
   const age=t-i*WEATHER_WINDOW;
   const starts=28+weatherRoll(seed,i,1)*121;
   const duration=58+weatherRoll(seed,i,2)*41;

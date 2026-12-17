@@ -1,6 +1,8 @@
 import {landscapeProfile} from './course-landscape.mjs';
 
 const settings={
+ nordic:{family:'nordic',sky:2,mow:.087,water:[.10,.33,.52],edge:[.395,.372,.30]},
+ sakura:{family:'sakura',sky:1,mow:.114,water:[.075,.405,.49],edge:[.35,.355,.27]},
  arid:{family:'arid',sky:3,mow:.067,water:[.16,.49,.59],edge:[.48,.39,.255]},
  sandbelt:{family:'sandbelt',sky:3,mow:.075,water:[.115,.43,.50],edge:[.46,.375,.235]},
  wet:{family:'wetland',sky:1,mow:.102,water:[.08,.41,.49],edge:[.29,.274,.177]},
@@ -11,7 +13,7 @@ const settings={
 };
 export function courseFinish(id,hole){
  const code=landscapeProfile(id).code;
- const key=id==='pebble-beach'||code===9?'coast':id==='st-andrews-old'||code===8?'links':
+ const key=code===13?'nordic':code===12?'sakura':id==='pebble-beach'||code===9?'coast':id==='st-andrews-old'||code===8?'links':
    code===1?'arid':code===2||code===6?'sandbelt':code===3?'wet':code===10?'mediterranean':'park';
  const skyOffset=Array.from(id).reduce((sum,c)=>(sum*31+c.charCodeAt(0))%997,0)/997;
  return {...settings[key],skyOffset,reference:id==='augusta-national'&&hole===12||id==='pebble-beach'&&hole===7};

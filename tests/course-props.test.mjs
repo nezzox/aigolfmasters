@@ -57,7 +57,7 @@ test('all authored prototypes load as real meshes and have physically bounded me
  assert.ok(vertices<36_000);
 });
 
-test('native geometry emitted deterministically around all 360 holes without entering play, water or mapped structures',async t=>{
+test('native geometry emitted deterministically around all playable holes without entering play, water or mapped structures',async t=>{
  let n=0,all=0,maxTri=0,empty=0;const globalKinds=new Set(),styles=new Set(),missing=[];
  for(const {id} of COURSE_CATALOG){
   const c=getCourse(id)??await loadCourse(id,{fetchFile:async u=>new Response(await readFile(u))});
@@ -88,7 +88,7 @@ test('native geometry emitted deterministically around all 360 holes without ent
   }
   assert.equal(covered,c.holes.length,id+' intentional sparse throws');
  }
- assert.equal(n,360);
+ assert.equal(n,COURSE_CATALOG.length*18);
  assert.deepEqual(globalKinds,new Set(Object.keys(COURSE_PROP_FOOTPRINTS)));
  assert.equal(styles.size,3);
  t.diagnostic(JSON.stringify({n,all,maxTri,empty,missing}));

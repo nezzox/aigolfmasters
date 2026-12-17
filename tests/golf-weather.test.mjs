@@ -28,6 +28,19 @@ test('same round produces repeatable, gradual and changing coastal weather',()=>
  assert.equal(windRead({side:0,tail:-5}).arrow,'↓');
 });
 
+test('fewer showers leave remaining rain and its wind and wetness unchanged',()=>{
+ // This v77 shower stays; the one at seed 1 in the same window is skipped.
+ const retained=weatherAt(13854,160);
+ for(const [key,value] of Object.entries({
+  side:3.426201425712604,tail:6.619715355381384,gust:-.23268168796370414,
+  rain:.9184102313779294,wet:.9184102313779294,
+ }))assert(Math.abs(retained[key]-value)<1e-10,key);
+ const skipped=weatherAt(1,135);
+ assert.equal(skipped.rain,0);
+ assert.equal(skipped.wet,0);
+ assert(Math.abs(skipped.gust-.29766550281530024)<1e-10);
+});
+
 test('dry play dominates a representative tournament while some rounds still get a shower',()=>{
  let total=0,rain=0,dry=0;
  for(let i=1;i<=128;i++){
@@ -42,8 +55,8 @@ test('dry play dominates a representative tournament while some rounds still get
     previous=w;
   }
  }
- assert(rain/total>.09&&rain/total<.21);
- assert(dry/total>.72);
+ assert(rain/total>.09&&rain/total<.13,'rain is rarer but remains part of play');
+ assert(dry/total>.82);
  const dryRound=Array.from({length:361},(_,i)=>weatherAt(9821,i));
  assert(dryRound.every(w=>w.rain===0),'some casual rounds stay dry throughout');
 });
@@ -114,7 +127,7 @@ test('a resumed hole reconstructs its exact snapshot rather than sampling resume
 test('seeded opening holes are usually dry but can start with active rain and wet turf',()=>{
  const starts=Array.from({length:512},(_,seed)=>weatherForHole(seed,0,274.2));
  const rain=starts.filter(w=>w.rain>.12).length/starts.length;
- assert(rain>.07&&rain<.27);
+ assert(rain>.07&&rain<.13);
  assert(starts.some(w=>w.rain<.05&&w.wet>.35));
  assert.deepEqual(starts[37],weatherForHole(37,0,274.2));
  assert.notDeepEqual(weatherForHole(37,0,274.2),weatherForHole(37,25_000,274.2));

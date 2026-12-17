@@ -568,3 +568,31 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
   height:calc(100% - var(--portrait-scene) - var(--bottom) - 8px);
  }
 }
+
+/* Fitting reference: comparison remains readable in the compact menu. */
+.bag-slot{align-items:center;gap:6px 10px}
+.bag-slot>label{font-weight:700}
+.bag-club-controls{display:flex;gap:6px;min-width:0}
+.bag-club-controls select{flex:1}
+.bag-club-controls button{flex:none;padding-inline:8px}
+.bag-slot>.club-compare{grid-column:1/-1}
+.club-compare{display:grid;gap:4px;margin-top:3px;min-width:0;font-size:.73rem;line-height:1.28}
+.club-compare-context,.club-compare-note{color:var(--menu-muted);overflow-wrap:anywhere}
+.club-compare-context{font-weight:700}
+.club-compare-note{font-size:.68rem}
+.club-compare-metrics{display:flex;gap:6px;flex-wrap:wrap}
+.club-compare-metrics>span{display:flex;align-items:baseline;gap:3px 6px;flex-wrap:wrap;min-width:0;padding:4px 6px;border-radius:4px;background:#08182375}
+.club-compare-metrics strong{color:var(--menu-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.club-compare-delta{font-weight:700;white-space:nowrap}
+.club-compare-delta[data-direction="gain"]{color:#bef3b1}
+.club-compare-delta[data-direction="tradeoff"]{color:#ffd4a7}
+.shop-club-comparison{align-items:flex-start}
+.shop-club-comparison>div{min-width:0}
+@media(max-width:480px){
+ .shop-club-comparison{display:grid;grid-template-columns:1fr}
+ .shop-club-comparison>button{justify-self:end}
+}
+/* Anime Edition has a light menu, unlike the dark original. */
+.anime-edition .club-compare-metrics>span{background:#d6e9e9}
+.anime-edition .club-compare-delta[data-direction="gain"]{color:#1e632f}
+.anime-edition .club-compare-delta[data-direction="tradeoff"]{color:#875021}

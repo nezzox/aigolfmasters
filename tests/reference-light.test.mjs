@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {COURSE_CATALOG} from '../course.mjs';
 import {referenceLight} from '../reference-light.mjs';
 
-test('every one of the 20 live courses has a bounded lighting profile',()=>{
+test('every one of the published courses has a bounded lighting profile',()=>{
  const courses=COURSE_CATALOG.filter(c=>c.status==='published');
- assert.equal(courses.length,20);
+ assert.equal(courses.length,22);
  for(const {id:courseId} of courses)for(let number=1;number<=18;number++){
   const p=referenceLight({courseId,number,bearing:number*19.5});
   const altitude=p.sun[1]/Math.hypot(...p.sun);

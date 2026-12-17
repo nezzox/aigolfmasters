@@ -94,10 +94,17 @@ async function auditCourse(entry){
    assert.equal(replay.phase,'replay');
    assert.equal(replay.turn,turn);
    assert.equal(replay.courseId,id);
-   assert.deepEqual(replay.shots.map(p=>p.playerId),playing.map(p=>p.playerId));
+   // Plans are submitted independently of replay order: worst overall
+   // score goes first from the tee, otherwise farthest from the pin.
+   const order=playing.map(who=>seatPlayer(s,who));
+   if(order.every(p=>p.strokes===0)){
+    const total=p=>p.score.reduce((sum,n)=>sum+(n??0),0);
+    order.sort((a,b)=>total(b)-total(a));
+   }else order.sort((a,b)=>near(b.ball,hole.pin)-near(a.ball,hole.pin));
+   assert.deepEqual(replay.shots.map(p=>p.playerId),order.map(p=>p.id));
    if(localTurn===1){
     assert.deepEqual((await read(b)).state,replay);
-    assert.deepEqual(replay.shots.map(x=>x.clubId),driver);
+    assert.deepEqual(seat.map(p=>replay.shots.find(x=>x.playerId===p.playerId)?.clubId),driver);
     firsts+=2;
    }
    selectHole(n,id);

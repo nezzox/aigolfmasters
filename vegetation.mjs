@@ -71,7 +71,7 @@ export function crownHabit(kind,seed){
  // Similar overall envelopes, with very different split silhouettes.
  const width=kind==='cypress' ? 1.07+.22*a:kind==='pine' ? .86+.28*a:kind==='gum' ? .90+.22*a:1+.18*a;
  const tall=kind==='gum'?.96+.26*b:kind==='cypress'?.71+.22*b:kind==='pine'?.91+.26*b:.77+.34*b;
- const palette=kind==='gum'?[.59,.57,.46]:kind==='pine'?[.37,.28,.21]:kind==='cypress'?[.34,.30,.24]:
+ const palette=kind==='birch'?[.77,.76,.696]:kind==='gum'?[.59,.57,.46]:kind==='pine'?[.37,.28,.21]:kind==='cypress'?[.34,.30,.24]:
    kind==='palm'?[.45,.36,.25]:kind==='sycamore'?[.43,.414,.36]:kind==='cork-oak'?[.312,.259,.196]:[.36,.326,.248];
  return {width,tall,bias:(c-.5)*.34,turn:d*TAU,fork:e<.48?1:-1,bark:palette.map((v,i)=>v*(.90+.19*a)+.014*(c-.5)*(i===0?1:-1))};
 }

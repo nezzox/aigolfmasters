@@ -1,0 +1,86 @@
+/* Preview-only visual language. Existing controls, dimensions, and focus logic stay intact. */
+.anime-edition{--cream:#fffaf0;--paper:#f0f8e6;--ink:#143746;--sage:#486268;--line:#c5dddd;--lime:#ffdc75;--cel-navy:#133e58;--cel-teal:#006d71;--cel-blue:#def4fa;--cel-shadow:#54838940;--font:ui-rounded,'Trebuchet MS',system-ui,sans-serif}
+.anime-edition #air-trail{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+.anime-edition #scene{background:#72d1ef}
+.anime-edition .scene-vignette{background:linear-gradient(180deg,#0b3e5863 0,transparent 23%,transparent 80%,#10435150 100%)}
+.anime-edition :is(h1,h2,.facts dd,.scene-bottom strong){font-family:var(--font);font-weight:850;letter-spacing:-.03em}
+.anime-edition :is(.glass,.facts,.scene-bottom,.weather-bar,.view-actions>span,.mp-player-list,.hole-goal-reminder){background:#123b51ed;border-color:#95dbeaa8;border-radius:12px;color:#fff9dd}
+.anime-edition .scene-icon{border-color:#9bdfec90;border-radius:7px}
+.anime-edition .glass:hover:not(:disabled){background:#21647f}
+.anime-edition .primary,.anime-edition #swing{background:#ffdf80;color:#302314;border:1px solid #fff4cb;border-radius:11px;box-shadow:0 3px #a6701d56}
+.anime-edition .primary:hover:not(:disabled),.anime-edition #swing:hover:not(:disabled){background:#fff0aa}
+.anime-edition :is(.icon-btn,.text-btn){border-radius:8px}
+.anime-edition .planner{--panel:#153b56;--panel-ink:#f4faf4;--panel-muted:#dbebf2;--panel-line:#95dbea6e;--panel-cyan:#9bf0f2;--panel-gold:#ffdf80;background:linear-gradient(160deg,#255f79,#153b56 56%);border:1px solid #b6e4ea;border-radius:16px;box-shadow:0 5px #0e435285,0 12px 30px #102d416c}
+.anime-edition .planner :is(.paper-map,.plan-controls,.map-wind,.shot-forecast){border-radius:9px}
+.anime-edition .planner .shot-footer{background:transparent}
+.anime-edition .planner-scroll{scrollbar-color:#68adc6 #1d4764}
+.anime-edition dialog{border:2px solid #cceaf0;border-radius:21px;background:var(--cream);color:var(--ink);box-shadow:0 5px #2872808a,0 22px 65px #07335d78}
+.anime-edition dialog::backdrop{background:#155679a8}
+.anime-edition #main-menu{--menu-ink:#143746;--menu-muted:#425d66;--menu-line:#b8dadd;background:#fffaf0;border:2px solid #daf5fa;border-radius:24px;color:var(--menu-ink);box-shadow:0 7px #28728094,0 22px 72px #133e5977}
+.anime-edition #main-menu::backdrop{background:radial-gradient(ellipse at 82% 24%,#b1eaf2,#79bcd4 55%,#397e95)}
+.anime-edition #main-menu :focus-visible{outline:2px solid #006c84;outline-offset:3px}
+.anime-edition :is(.menu-header,.menu-footer){background:#e5f6ef;color:#185263}
+.anime-edition :is(.menu-wordmark,.menu-status,.menu-back,.menu-balance,.menu-balance output,.menu-player-edit,.menu-update-status,.menu-detail .mp-status){color:#185263}
+.anime-edition .menu-wordmark span{color:#009186}
+.anime-edition .menu-hero{background:linear-gradient(105deg,#2886ac,#60c9e6 87%);color:white}
+.anime-edition .menu-topography{display:none}
+.anime-edition .menu-course-art{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mask-image:linear-gradient(to right,transparent 36%,#000 82%)}
+.anime-edition .menu-hero h2{text-shadow:0 2px #236987;font-weight:900;letter-spacing:-.07em}
+.anime-edition .menu-hero h2 em{font-weight:900;color:#ffed9d}
+.anime-edition :is(.menu-hero-copy>p:first-child,.menu-tagline){color:#fff;font-weight:700;text-shadow:0 1px 3px #124b63}
+.anime-edition :is(.menu-choice strong,.menu-detail h3,.menu-courses strong,.mp-entry-card h4,.mp-lobby h4,.course-tile h4,.build-wrap h3,.purse){font-family:var(--font);font-weight:800}
+.anime-edition :is(.menu-choice,.menu-player-name,.menu-courses,.round-setup,.course-tile,.mp-entry-card,.mp-lobby-code-card,.shop-club-card,.menu-preview button,.mp-secondary,.menu-home-tools button){background:#e8f6ec;border-color:#bbdbd1;border-radius:12px;color:#153746}
+.anime-edition :is(.menu-choice,.course-option,.mp-secondary):hover:not(:disabled){background:#d7f0eb;border-color:#69b3ac}
+.anime-edition .menu-choice-primary{background:#ffdf80;border-color:#e7ad53;box-shadow:0 2px #bd78244d}
+.anime-edition .menu-choice-primary:hover:not(:disabled){background:#ffebaa;border-color:#d9943a}
+.anime-edition .cel-practice{margin-bottom:10px;background:#d9f4fd;border-color:#89cddd;box-shadow:0 2px #2983ab30}
+.anime-edition :is(.menu-choice-icon,.menu-arrow,.menu-player-name strong,.mp-entry-card label,.mp-entry-card h4,.mp-lobby h4,.mp-lobby-code-card small,.course-tile small,.course-tile strong,.round-setup small,.course-list h4){color:#1b5770}
+.anime-edition .menu-choice-icon{background:#fffaff73;border-color:#8ebfc9}
+.anime-edition .course-option[aria-current="true"]{border-color:#148382}
+.anime-edition :is(.round-setup select,#mp-length,#mp-section,#mp-code-input,.shop-filters select){background:#fffdf6;color:#173b48;border-color:#90baba;border-radius:8px}
+.anime-edition #mp-code-input::placeholder{color:#48636a}
+.anime-edition :is(.hole-goal-card .eyebrow,.hole-goal-reward){color:#735100}
+.anime-edition .portrait{background:radial-gradient(ellipse at center,#87c9dd,#286e89);border-radius:13px}
+.anime-edition .course-loading footer,.anime-edition .career-intro footer{background:#d4eef0;color:#153746}
+.anime-edition .impact-cue,.anime-edition .carry-cue{position:absolute;pointer-events:none;z-index:4;font-variant-numeric:tabular-nums}
+.anime-edition .impact-cue{bottom:clamp(124px,20dvh,175px);left:var(--left);display:grid;grid-template-columns:26px auto;align-items:center;gap:0 8px;padding:8px 13px 8px 8px;color:#183748;background:#f2fbffd9;border:1px solid #cbeaf2;border-radius:11px;box-shadow:0 3px #0d4b6269;text-align:left}
+.anime-edition .impact-cue>span{display:grid;place-items:center;grid-row:span 2;background:#a6e2dd;border-radius:7px;height:26px;font-weight:900;color:#104b60}
+.anime-edition .impact-cue strong{font-size:.92rem;line-height:1.04}
+.anime-edition .impact-cue small{font-size:.61rem;font-weight:650;color:#335e70}
+.anime-edition .carry-cue{top:clamp(104px,19dvh,155px);left:50%;translate:-50% 0;padding:7px 17px;border-radius:24px;border:2px solid #fff7dd;background:#ffdd7d;color:#292212;font-size:clamp(1rem,3vw,1.35rem);font-weight:900;box-shadow:0 4px #a66c22,0 8px 20px #133e5955}
+@media (prefers-reduced-motion:no-preference){
+ .anime-edition .menu-choice:not(:disabled){transition:background .16s ease,box-shadow .16s ease}
+ .anime-edition .carry-cue:not([hidden]){animation:carry-pop .28s ease-out both}
+ @keyframes carry-pop{0%{opacity:0;transform:translateY(7px) scale(.89)}70%{transform:translateY(-2px) scale(1.03)}100%{opacity:1;transform:none}}
+}
+@media(max-width:500px){.anime-edition .menu-course-art{mask-image:linear-gradient(to right,transparent 27%,#000 90%)}.anime-edition .impact-cue{bottom:112px}}
+.anime-edition #menu-single{background:#ffdf80;border-color:#e7ad53}
+.anime-edition #menu-single:hover:not(:disabled){background:#ffebaa}
+.anime-edition #menu-multiplayer{background:#dff0ff;border-color:#bfd9eb}
+.anime-edition #menu-shop{background:#ffeade;border-color:#ecd0be}
+.anime-edition #menu-bag{background:#dff4e3;border-color:#bedfc5}
+.anime-edition #menu-skills{background:#eeebff;border-color:#d6cee9}
+.anime-edition #course-loading progress{accent-color:#00878a}
+@media(max-width:500px){
+ .anime-edition .course-head h1{font-size:clamp(.91rem,4.7vw,1.35rem);line-height:1.04}
+ .anime-edition .course-head .facts{gap:4px;padding-inline:5px}
+ .anime-edition .course-head .facts dt{font-size:.46rem;letter-spacing:.045em}
+ .anime-edition .course-head .facts div{min-width:23px}
+}
+
+/* Commentary stays beside sound without widening the course toolbar. */
+.anime-edition #commentator-toggle{white-space:nowrap}
+@media(max-width:510px){
+ .anime-edition #commentator-toggle{font-size:0;min-width:32px}
+ .anime-edition #commentator-toggle::before{content:"🎙";font-size:.875rem;line-height:1}
+ .anime-edition #commentator-toggle[aria-pressed="true"]{border-color:#bde998;background:#315d42}
+}
+@media(max-width:360px){
+ .anime-edition .masthead .brand{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .anime-edition .masthead>button{flex-shrink:0}
+}
+
+/* The anime course is a sunny illustration, not a dimmed photo plate. */
+.anime-edition:has(#scene[data-style="anime"]) .scene-vignette{
+ background:linear-gradient(180deg,#19607a41,transparent 23%,transparent 84%,#124c3b38)
+}

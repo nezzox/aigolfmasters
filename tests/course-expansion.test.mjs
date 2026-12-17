@@ -54,7 +54,7 @@ test('every True Course has a reachable cup from a short putt around its mapped 
     checked++;
    }
   }
-  assert.equal(checked,360);
+  assert.equal(checked,COURSE_CATALOG.length*18);
  }finally{selectHole(1,OLD_COURSE_ID);}
 });
 

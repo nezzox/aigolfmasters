@@ -173,7 +173,7 @@ test('St Andrews edge trees are no longer explicitly ghosted out of flight',()=>
  assert.equal(simulate(shot).events.find(e=>e.treeId===id)?.contact,'crown');
 });
 
-test('all 360 holes share identical tree placement IDs for their draw and collision paths',async()=>{
+test('all playable holes share identical tree placement IDs for their draw and collision paths',async()=>{
  let scanned=0,modeledTrees=0,artTrees=0;
  try{
   for(const {id} of COURSE_CATALOG){
@@ -191,6 +191,6 @@ test('all 360 holes share identical tree placement IDs for their draw and collis
     scanned++;
    }
   }
-  assert.equal(scanned,360);assert(artTrees>1000&&modeledTrees>1000);
+  assert.equal(scanned,COURSE_CATALOG.length*18);assert(artTrees>1000&&modeledTrees>1000);
  }finally{selectHole(1);}
 });

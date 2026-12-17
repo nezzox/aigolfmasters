@@ -1,6 +1,6 @@
 import {makeStoneSweep,reboundFromStone} from './rough-stones.mjs';
 import {courseBotany,decorationLie} from './course-botany.mjs';
-import {shotNoiseSeed} from './shot-outcomes.mjs';
+import {shotNoiseSeed,SHOT_OUTCOME_COUNT} from './shot-outcomes.mjs';
 import {surface,height,pin,tee,bounds,currentHole,currentCourse,OLD_COURSE_ID} from './course.mjs';
 import {landscapeProfile,surveyTreeCollision} from './course-landscape.mjs';
 import {pacificTreeCollision} from './pebble-world.mjs';
@@ -154,31 +154,59 @@ function clearCupTap(from,target,club){
  }
  return true;
 }
+function strikeDispersion(club,skills,dist,range,lieSpread){
+ const air=club.loft>0;
+ const mastery=clamp(skills.control/200,0,1);
+ const scatter=(1-mastery)**1.55;
+ const longFactor=club.carry>170?1:club.carry>80?.87:.66;
+ const shortPutt=clamp((dist-.42)/.55,0,1);
+ // Skill reduces execution error, not the distance the planner lets you aim.
+ const lateral=air?Math.min(26,dist*(.012+.103*scatter)*longFactor*lieSpread):dist*(.0012+.017*scatter)*shortPutt;
+ const length=air?Math.min(16,dist*(.010+.057*scatter)*longFactor*lieSpread):dist*(.006+.056*scatter)*shortPutt;
+ // A shot at maximum reach adds effort scatter. The reference comparison
+ // uses the same full-effort rule as the in-round forecast.
+ const effort=clamp(dist/range,0,1);
+ const effortSpread=air?.84+.16*effort+.42*clamp((effort-.8)/.2,0,1)**2:1;
+ const spread=(club.forgiveness??1)*effortSpread;
+ return {lateral,length,spread,effort};
+}
+function strikeRandom(noise,n){
+ const f=Math.sin((noise+n)*12.9898)*43758.5453;
+ return (f-Math.floor(f))*2-1;
+}
+const rangeDraws=Array.from({length:SHOT_OUTCOME_COUNT},(_,i)=>{
+ const noise=shotNoiseSeed(0,i);
+ return [strikeRandom(noise,1),strikeRandom(noise,2)];
+});
+
+/** Full reach and idealized outer aim ring on flat ground: dry, calm,
+ * straight and neutral spin/pace. No hazards, roll after landing or slope.
+ * On a flat green, neutral-pace maximum putt is the planned roll distance. */
+export function clubRangeReference(club,skills){
+ const lie=!club.loft?'green':club.kind==='driver'?'tee':'fairway';
+ const profile=clubLieProfile(club,lie);
+ const distance=carryFor(club,skills,0,profile.carry,lie);
+ const {lateral,length,spread}=strikeDispersion(club,skills,distance,distance,profile.spread);
+ let radius=0;
+ for(const [side,forward] of rangeDraws){
+  radius=Math.max(radius,Math.hypot(side*lateral*spread,forward*length*spread));
+ }
+ return {distance,radius,lie};
+}
 export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outcomeIndex,pace=1,rimCapture=true,liePenalty=true}){
  const frames=[],events=[],obstacleSweep=clearCupTap(from,target,club)?null:activeObstacleSweep(),crownContacts=new Set();
  const noise=shotNoiseSeed(seed,outcomeIndex);
- const rand=n=>{const f=Math.sin((noise+n)*12.9898)*43758.5453;return (f-Math.floor(f))*2-1;};
+ const rand=n=>strikeRandom(noise,n);
  const air=club.loft>0, wet=clamp(weather.wet??0,0,1);
  const startLie=surface(...from),strike=clubLieProfile(club,startLie,liePenalty);
  const range=carryFor(club,skills,curve,strike.carry,startLie);
  const aimed=limitTarget(from,target,range);
  const dist=Math.hypot(aimed[0]-from[0],aimed[1]-from[1]);
- const mastery=clamp(skills.control/200,0,1);
- const scatter=(1-mastery)**1.55;
  const ux=dist?(aimed[0]-from[0])/dist:0,uz=dist?(aimed[1]-from[1])/dist:0;
  const loftClub=club.carry>170?'long':club.carry>80?'mid':'short';
- const longFactor={long:1,mid:.87,short:.66}[loftClub];
- const shortPutt=clamp((dist-.42)/.55,0,1);
  const greenPutt=!air&&startLie==='green';
  const cupSpeedLimit=greenPutt?1.64:CUP_SPEED_LIMIT;
- // Skill reduces execution error, not the distance the planner lets you aim.
- const lateral=air?Math.min(26,dist*(.012+.103*scatter)*longFactor*strike.spread):dist*(.0012+.017*scatter)*shortPutt;
- const length=air?Math.min(16,dist*(.010+.057*scatter)*longFactor*strike.spread):dist*(.006+.056*scatter)*shortPutt;
- // Compare the effort against this club’s actual reach from this lie.
- // Pushing a lofted shot to the limit costs more accuracy than clubbing up.
- const effort=clamp(dist/range,0,1);
- const effortSpread=air?.84+.16*effort+.42*clamp((effort-.8)/.2,0,1)**2:1;
- const spread=(club.forgiveness??1)*effortSpread;
+ const {lateral,length,spread,effort}=strikeDispersion(club,skills,dist,range,strike.spread);
  const missSide=noise?rand(1)*lateral*spread:0,missLength=noise?rand(2)*length*spread:0;
  const actual=[aimed[0]+missSide*uz+missLength*ux,
                aimed[1]-missSide*ux+missLength*uz];

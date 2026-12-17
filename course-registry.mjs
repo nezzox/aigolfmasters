@@ -1,3 +1,5 @@
+import {GRANVIK_ID,createGranvikCourse} from './courses/granviksbanan.mjs';
+import {SAKURA_ID,createSakuraCourse} from './courses/sakura-valley.mjs';
 import {makeBarryBurn} from './course-streams.mjs';
 import {makeReferenceHeight,makeModeledGreenRelief,makeModeledBunkerRelief,verifyReliefProfile} from './course-relief.mjs';
 
@@ -25,8 +27,10 @@ export const COURSE_CATALOG=Object.freeze([
  ['tpc-sawgrass-stadium','TPC Sawgrass Stadium','Florida, USA'],
  ['turnberry-ailsa','Turnberry Ailsa','Scotland'],
  ['valderrama','Real Club Valderrama','Spain'],
- ['wentworth-west','Wentworth West','England']
-].map(([id,name,location,status='research'])=>Object.freeze({id,name,location,status:TRUE_COURSES_RELEASED?'published':status})));
+ ['wentworth-west','Wentworth West','England'],
+ [SAKURA_ID,'Sakura Valley','Japan · Creative','published'],
+ [GRANVIK_ID,'Granvik Golf Club','Sweden · Creative','published']
+].map(([id,name,location,status='research'])=>Object.freeze({id,name,location,status:TRUE_COURSES_RELEASED?'published':status,...([SAKURA_ID,GRANVIK_ID].includes(id)?{creative:true}:{})})));
 const entries=new Map(COURSE_CATALOG.map(course=>[course.id,course]));
 export const courseEntry=id=>entries.get(id)??null;
 
@@ -252,6 +256,8 @@ const terrainById=new Map([
 /** Draft courses remain hidden in production. The development entry point
  * must opt in explicitly to unpublished elevation and reference profiles. */
 export async function fetchSurveyCourse(id,options={}){
+ if(id===SAKURA_ID)return createSakuraCourse(courseEntry(id));
+ if(id===GRANVIK_ID)return createGranvikCourse(courseEntry(id));
  const meta=courseEntry(id),settings=terrainById.get(id);
  if(!settings||(!['survey','published'].includes(meta?.status)&&!options.allowDraft))throw new RangeError('No playable survey for course: '+id);
  const [sourceId,theme,seaHeight=null,terrainCredit]=settings,modeled=!terrainCredit;
