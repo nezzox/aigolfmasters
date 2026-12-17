@@ -8,7 +8,8 @@ export function drawGranvikScenery({tri,quad,bar,built,MAT,groundHeight,points,w
  for(const {kind,location:[x,z],tag} of points){
   if(!types.has(kind))continue;
   const yaw=Number.isFinite(tag?.yaw)?tag.yaw:0,u=Math.cos(yaw),v=Math.sin(yaw);
-  const y=groundHeight(x,z),at=(a,b,c)=>[x+u*a-v*c,y+b,z+v*a+u*c];
+  let y=groundHeight(x,z);
+  const at=(a,b,c)=>[x+u*a-v*c,y+b,z+v*a+u*c];
   const panel=(a,b,c,d,col,mat=MAT.paint)=>quad(built,col,mat,at(...a),at(...b),at(...c),at(...d));
   const beam=(a,b,width,col,mat)=>bar(built,at(...a),at(...b),width,col,mat);
   const cuboid=(a,b,c,d,e,f,col,mat=MAT.paint)=>{
@@ -47,7 +48,18 @@ export function drawGranvikScenery({tri,quad,bar,built,MAT,groundHeight,points,w
    continue;
   }
   const boat=kind==='swedish-boathouse',W=boat?3.5:5.8,D=boat?5.8:5.0,H=boat?2.36:2.66;
-  const w=W/2,d=D/2,peak=H+(boat?.93:1.55),base=-.76;
+  const w=W/2,d=D/2,peak=H+(boat?.93:1.55);
+  // Fit a level sill to the actual rendered terrain, not just the centre.
+  // Include the eaves and front step. The stone skirt reaches downhill so
+  // the building neither clips through an uphill bank nor floats below it.
+  let low=Infinity,high=-Infinity;
+  for(let i=0;i<=12;i++)for(let j=0;j<=12;j++){
+   const [px,,pz]=at((w+.32)*(i/6-1),0,-d-.65+(D+.99)*j/12);
+   const h=groundHeight(px,pz);
+   low=Math.min(low,h);high=Math.max(high,h);
+  }
+  y=high+.13;
+  const base=low-y-.17;
   // Stone sill, red vertical boards, and white-painted corner trim.
   cuboid(-w-.10,base,-d-.09,w+.10,.19,d+.09,stone,MAT.stone);
   cuboid(-w,.18,-d,w,H,d,red,MAT.paint);
