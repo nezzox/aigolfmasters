@@ -1799,17 +1799,20 @@ function openCoursePicker(origin){
  coursePickerOrigin=origin;
  ui['menu-panel-courses'].querySelector('[data-menu-back]').textContent=origin==='home'?'← Main menu':'← Multiplayer';
  const chosen=origin==='home'?soloCourseId:selectedMultiplayerCourse();
- const cards=$('true-course-cards');
+ const creative=[],real=[];
  $('course-list-status').textContent='';
- cards.replaceChildren(...pickableCourses().filter(c=>origin==='home'||c.status==='published'||draftMulti).map(c=>{
+ for(const c of pickableCourses().filter(c=>origin==='home'||c.status==='published'||draftMulti)){
   const card=document.createElement('button'),description=document.createElement('span'),bits=document.createElement('small'),title=document.createElement('strong'),label=document.createElement('span');
   card.className='course-tile course-option';card.type='button';
   bits.textContent=c.location.toUpperCase()+' · 18 HOLES'+(c.status==='published'?'':' · DEVELOPMENT PREVIEW');
   title.textContent=c.name;label.textContent=c.id===chosen?'Selected':'↗';
   if(c.id===chosen)card.setAttribute('aria-current','true');
   card.onclick=()=>void chooseCourse(c.id);
-  description.append(bits,title);card.append(description,label);return card;
- }));
+  description.append(bits,title);card.append(description,label);
+  (c.creative?creative:real).push(card);
+ }
+ $('creative-course-cards').replaceChildren(...creative);
+ $('true-course-cards').replaceChildren(...real);
  menuReturn='courses';menuPanel('panel-courses');
 }
 $('menu-courses').onclick=()=>openCoursePicker('home');

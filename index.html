@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-78.1">
+  <meta name="agm-build" content="true-courses-78.2">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · Anime Edition</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-78.1">
-  <link rel="stylesheet" href="./cel-preview.css?v=true-courses-78.1">
+  <link rel="stylesheet" href="./style.css?v=true-courses-78.2">
+  <link rel="stylesheet" href="./cel-preview.css?v=true-courses-78.2">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <script type="importmap" data-native-3d>{"imports":{"three":"./golf-render-lab/vendor/three/build/three.module.js","three/addons/":"./golf-render-lab/vendor/three/addons/"}}</script>
-  <script type="module" src="./game-entry.mjs?v=true-courses-78.1"></script>
+  <script type="module" src="./game-entry.mjs?v=true-courses-78.2"></script>
 </head>
 <body class="anime-edition">
   <main class="game-shell" aria-label="Game view">
@@ -195,16 +195,17 @@
         <button class="menu-back" type="button" data-menu-back>← Main menu</button>
         <p class="menu-status">ANIME EDITION</p>
         <h3 id="course-library-title">Courses</h3>
-        <div class="course-list" aria-labelledby="course-true-heading">
+        <div id="course-list-status" class="course-list-status" role="status"></div>
+        <section class="course-list" aria-labelledby="course-creative-heading">
+          <h4 id="course-creative-heading">Creative Courses</h4>
+          <p>Original courses designed for AI Golf Masters.</p>
+          <div id="creative-course-cards" class="true-course-cards"></div>
+        </section>
+        <section class="course-list" aria-labelledby="course-true-heading">
           <h4 id="course-true-heading">True Courses</h4>
           <p>Real courses, recreated from maps, terrain and on-course references.</p>
-          <div id="course-list-status" class="course-list-status" role="status"></div>
           <div id="true-course-cards" class="true-course-cards"></div>
-        </div>
-        <div class="course-list" aria-labelledby="course-creative-heading">
-          <h4 id="course-creative-heading">Creative Courses</h4>
-          <p>Original courses are in development.</p>
-        </div>
+        </section>
       </section>
       <section id="menu-panel-multiplayer" class="menu-page menu-detail" aria-labelledby="menu-multiplayer-title" hidden>
         <button class="menu-back" type="button" id="mp-back">← Main menu</button>
