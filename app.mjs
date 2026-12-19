@@ -12,7 +12,6 @@ import {tee,pin,bounds,height,surface,currentHole,currentCourse,selectHole,holes
 import {addressCamera,planningCamera,cinematicFrameDelta,ballChasePose,smoothTrackingView} from './course-camera.mjs';
 import {makePresentationPacer,startGameLoop} from './game-loop.mjs';
 import {flagApproachTime,flagLiftProgress} from './flag-cloth.mjs';
-import {greenPaletteRamp} from './green-relief.mjs';
 import {skillNames,validBuild,maxCarry,clubLieProfile,limitTarget,pathPoint,simulate,shotTimelineIndex,MOTION_FPS,MOTION_BALL_RADIUS,PHYSICAL_BALL_RADIUS} from './golf.mjs?v=bag2';
 import {view3d} from './view3d.mjs?v=bag2';
 import {starterClubs,starterBag,clubBrands,shopClubs,clubById,starterClubIndex,normalizeBag,golfBagOptions} from './equipment.mjs';
@@ -560,14 +559,16 @@ async function estimateWorkerShot(spec,hole,signal,kind='forecast',course=curren
 }
 function queueForecast(edit=true){
  const out=$('shot-forecast'),can=!committingSolo&&phase==='plan'&&!ui['shot-planner'].hidden&&Boolean(mySkills())&&distance(from,target)>=minStroke();
- out.hidden=!can;
+ const showOdds=can&&!club().loft;
+ out.hidden=!showOdds;
+ if(!showOdds){out.value='';out.removeAttribute('title');}
  if(!edit&&can&&(out.getAttribute('aria-busy')==='true'||performance.now()-lastForecastAt<2800))return;
  clearTimeout(forecastTimer);forecastAbort?.abort();
  if(!can){out.setAttribute('aria-busy','false');out.value='';return;}
  const spec=plannedShotInputs();
  const hole=currentHole.number;
  const ctl=new AbortController();forecastAbort=ctl;
- if(!out.textContent)out.textContent='Estimating shot success…';
+ if(showOdds&&!out.value)out.value='Estimating…';
  out.setAttribute('aria-busy','true');
  forecastTimer=setTimeout(async()=>{
   try{
@@ -577,16 +578,16 @@ function queueForecast(edit=true){
     return forecastShot(spec,{hole,signal:ctl.signal});
    });
    if(ctl.signal.aborted)return;
-   const pct=v=>r.ring?.exact?v+'%':v===0?'≤1%':v===100?'≥99%':v+'%';
-   const tolerance=r.tolerance?.toLocaleString('en-GB',{maximumFractionDigits:r.tolerance>=1?1:2});
-   const label=r.kind==='landing'?'First bounce within '+tolerance+' m of aim':r.kind==='cup'?'Hole this putt':'Finish within '+tolerance+' m of aim';
    lastForecastAt=performance.now();
-   out.value=pct(r.chance)+' · '+label+(r.kind==='leave'?' · Cup '+pct(r.cupChance):'');
-   out.title=out.value+'. Estimate from simulated shots with the current club, skills, lie and weather. A controlled swing with a longer club can be more accurate than a full swing. It is not a guarantee.';
+   if(showOdds&&Number.isFinite(r.cupChance)){
+    const pct=r.ring?.exact?r.cupChance+'%':r.cupChance===0?'≤1%':r.cupChance===100?'≥99%':r.cupChance+'%';
+    out.value='Cup chance · '+pct;
+    out.title=out.value+'. Estimate from simulated putts with the current golfer, aim and conditions. It is not a guarantee.';
+   }
    out.setAttribute('aria-busy','false');
    dispersion=r.ring?.exact?r:null;
    rangeUpdate();updateMap();
-  }catch(error){if(!ctl.signal.aborted){out.value='Shot estimate unavailable';out.setAttribute('aria-busy','false');updateMap();}}
+  }catch(error){if(!ctl.signal.aborted){if(showOdds)out.value='Cup chance unavailable';out.setAttribute('aria-busy','false');updateMap();}}
  },140);
 }
 const max=()=>maxCarry(from,club(),mySkills()??{power:0},weather,curve(),newLieRules());
@@ -600,9 +601,8 @@ function showMapWind({speed,angle,direction}){
  mapWind.setAttribute('aria-label',label);
  mapWind.title=label;
 }
-const greenGradeKey=$('green-grade-key'),courseClubArt=$('course-club-art');
+const courseClubArt=$('course-club-art');
 let shownCourseClubId;
-greenGradeKey.style.setProperty('--green-ramp',greenPaletteRamp);
 function rangeUpdate(){
  const isPlan=phase==='plan',canSpin=Boolean(club().loft);
  const selectedClub=club();
@@ -624,10 +624,9 @@ function rangeUpdate(){
  ui['zoom-out'].disabled=zoomIndex===0;ui['zoom-fit'].disabled=zoomIndex===fitZoom&&!zoomCentre;
  ui['zoom-in'].disabled=zoomIndex>=zoomLimit();
  ui['zoom-value'].value=zoomLevels[zoomIndex]+'×';
- greenGradeKey.hidden=!greenMap();
  ui['green-read'].textContent=greenMap()?'Darker turf is higher. Closer contours mean a steeper slope.':'Select a line on the map and adjust the pace.';
  const instructions='Click or tap to aim; arrow keys fine-tune. Scroll or press plus and minus to zoom; zero resets. Right-drag to pan.';
- ui.map.setAttribute('aria-label',(greenMap()?'Green contour map. Darker is higher. CUP marks the hole or points to it off the map. ':'Course map. ')+instructions);
+ ui.map.setAttribute('aria-label',(greenMap()?'Green contour map. Darker is higher, lighter is lower. CUP marks the hole or points to it off the map. ':'Course map. ')+instructions);
  ui.swing.disabled=!isPlan||committingSolo||!render||distance(from,target)<minStroke()||inMatch()&&(!mpOnline||mpBusy||mpSelf?.submitted);
  const c=curve(),s=spin();
  ui['curve-value'].value=c===0?'Straight':(c<0?'Draw ':'Fade ')+Math.abs(c);
@@ -667,10 +666,6 @@ function updateMap(){
  if(hasAim&&!previous&&currentPreview)lastMapForecast={from,hole:currentHole,clubId,preview:currentPreview,odds};
  const description=$('map-shot-description');
  const finishRing=hasAim?odds?.finishRing:null,landingRing=hasAim&&!putting?odds?.ring:null;
- const trackKey=$('map-forecast-key');
- trackKey.hidden=!hasAim;
- trackKey.dataset.putting=String(putting);
- trackKey.dataset.bound=String(Boolean(finishRing));
  const metres=radius=>radius>0&&radius<.01?'<0.01':radius.toLocaleString('en-GB',{maximumFractionDigits:radius<1?2:1});
  description.textContent=!hasAim||!preview?'':[
   previous?'Gold cross: current aim. The dimmed forecast shows the previous aim while the new estimate is calculated.':'Gold cross: aim point. Blue line: predicted roll.',
@@ -1072,7 +1067,9 @@ function drawMultiplayer(){
  $('mp-create').disabled=mpBusy||mpJoining||mpResuming;
  $('mp-join').disabled=mpBusy||mpJoining||mpResuming;
  $('mp-status').textContent=mpError||mpNetwork||(mpJoining?'Connecting…':mpResuming?'Reconnecting to your lobby…':has&&!match?'Share the code. The host can start with two or more players.':'');
- $('mp-turn-status').textContent=mpNetwork||mpError||(match?(mpState.phase==='finished'?'Round complete':mpState.phase==='replay'?'Replay · Turn '+mpState.turn:'Turn '+mpState.turn+' · '+(mpSelf?.done?'You holed out':mpSelf?.submitted?'Shot locked':'Plan your shot')):'');
+ const status=mpNetwork||mpError||(match?(mpState.phase==='finished'?'Round complete':mpState.phase==='replay'?'Replay · Turn '+mpState.turn:'Turn '+mpState.turn+' · '+(mpSelf?.done?'You holed out':mpSelf?.submitted?'Shot locked':'Plan your shot')):'');
+ const matchStatus=$('mp-turn-status');
+ if(matchStatus.textContent!==status)matchStatus.textContent=matchStatus.title=status;
  $('menu-player-name').disabled=mp.connected;
  ui['menu-single'].disabled=connected||startingCareer;
  for(const id of ['new-career','export-career','import-career'])$(id).disabled=Boolean(careerBusy());

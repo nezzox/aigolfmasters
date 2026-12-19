@@ -25,7 +25,7 @@ try {
    const record=()=>{const {x,y,width,height}=map.getBoundingClientRect();window.mapSizes.push({x,y,width,height,w:map.width,h:map.height});};
    record();
    new ResizeObserver(record).observe(map);
-   new MutationObserver(record).observe(document.querySelector('#map-forecast-key'),{attributes:true});
+   new MutationObserver(record).observe(document.querySelector('#shot-forecast'),{attributes:true,attributeFilter:['aria-busy']});
   });
   const pts=[[.58,.5],[.57,.65],[.54,.66],[.51,.65],[.48,.65],[.46,.65],[.45,.63]];
   if(viewport.hasTouch){
@@ -35,12 +35,12 @@ try {
     for(const [x,y] of pts.slice(1)) await p.mouse.move(box.x+x*box.width,box.y+y*box.height,{steps:5});
     await p.mouse.up();
   }
-  await p.locator('#map-forecast-key[data-bound=true] .key-stop').waitFor();
+  await p.waitForFunction(()=>document.querySelector('#map-shot-description').textContent.includes('Dots show individual simulated stops'));
   // Repeat after an already-visible forecast: this triggered the strongest jumping.
   for(let i=0;i<8;i++)await p.keyboard.press('ArrowUp');
   // A dimmed previous area may still be painted while the new estimate runs.
   await p.waitForFunction(()=>document.querySelector('#shot-forecast').getAttribute('aria-busy')==='false'
-    &&document.querySelector('#map-forecast-key').dataset.bound==='true');
+    &&document.querySelector('#map-shot-description').textContent.includes('Dots show individual simulated stops'));
   const sizes=await p.evaluate(()=>window.mapSizes),distinct=[...new Set(sizes.map(({height})=>height))];
   const baseline=process.env.QA_BASELINE==='1';
   console.log(name+': '+distinct.join(' ↔ ')+' CSS pixels; '+sizes.length+' measurements');
@@ -49,6 +49,8 @@ try {
    assert(sizes.length>=5);
    for(const prop of ['x','y','width','height','w','h'])assert.equal(new Set(sizes.map(s=>s[prop])).size,1,name+' '+prop+' shifted');
    assert.match(await p.locator('#map-shot-description').textContent(),/Dots show individual simulated stops/);
+   assert.equal(await p.locator('#map-forecast-key').count(),0);
+   assert.equal(await p.locator('#shot-forecast').isVisible(),false);
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   }
   assert.deepEqual(errors,[]);await c.close();

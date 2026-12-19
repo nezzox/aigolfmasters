@@ -61,32 +61,19 @@ h1 em{font-size:.5em;display:inline-block;font-weight:400;letter-spacing:-.035em
 .planner :focus-visible{outline:2px solid #a9ebfa;outline-offset:2px}
 .planner #map:focus-visible{outline-offset:-3px}
 .map-wind{position:absolute;inset:8px auto auto 8px;z-index:1;pointer-events:none;display:flex;align-items:center;gap:5px;padding:3px 6px 3px 4px;border:1px solid #86d6eb9c;border-radius:4px;background:#102536f5;color:#e6f8ff;box-shadow:0 2px 6px #050d13a1;font:650 .65rem/1.05 ui-monospace,monospace;white-space:nowrap}
-/* The map takes leftover flex space. Reserve one legend line so each
-   async forecast update cannot resize the canvas under the pointer. */
-.map-forecast-key{display:flex;align-items:center;justify-content:center;gap:clamp(4px,1vw,11px);block-size:1.25em;margin:4px 0 2px;color:#d4edf6;font-size:.69rem;line-height:1.15;white-space:nowrap}
-.map-forecast-key[hidden]{display:flex!important;visibility:hidden}
-.map-forecast-key[data-putting="true"] .key-air{display:none}
-.map-forecast-key[data-bound="false"] .key-stop{opacity:.55}
-.map-forecast-key span{display:inline-flex;align-items:center;gap:4px}
-.map-forecast-key span::before{content:"";width:11px;border-top:2px solid #89e2fa}
-.map-forecast-key .key-aim::before{content:"+";width:auto;border:0;color:#f5cf7a;font-weight:900}
-.map-forecast-key .key-air::before{border-top:2px dashed #fff2cd}
-.map-forecast-key .key-stop::before{width:7px;height:7px;border:1px solid #a1ecfb;border-radius:50%;background:#58d8fa44}
 .map-wind[data-corner="tr"]{inset:8px 8px auto auto}
 .map-wind[data-corner="br"]{inset:auto 8px 8px auto}
 .map-wind svg{display:block;flex:none;color:#90ecf0;transform-origin:50% 50%}
 .map-wind[data-calm="true"] svg path{display:none}
 .map-wind b{display:block;letter-spacing:.13em;font-size:.55rem;margin-bottom:2px;color:#90ecf0}
-.green-grade-key{display:flex;align-items:center;justify-content:center;gap:7px;padding:4px 0 0;font-size:.65rem;font-weight:650;color:#bfd6dc}
-.green-grade-key i{width:clamp(38px,9vw,84px);height:8px;display:inline-block;border:1px solid #8cc9c0;border-radius:4px;background:var(--green-ramp)}
-.plan-controls{margin-top:5px;padding:6px 7px;display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;border:1px solid var(--panel-line);background:#0b152266;border-radius:5px}
+.plan-controls{margin-top:5px;padding:6px 7px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;border:1px solid var(--panel-line);background:#0b152266;border-radius:5px}
 .club-label{grid-column:span 2;display:flex;align-items:center;justify-content:space-between;gap:6px}
 .club-label span,.range-label>span{font:650 .65rem ui-monospace,monospace;letter-spacing:.07em;color:#d1e4ee}
 .club-label select{background:#1b3042;color:var(--panel-ink);border:1px solid #658eaa91;border-radius:4px;padding:3px 6px;font-size:.82rem;min-width:60%;max-width:82%}
 .club-lie-note{grid-column:span 2;color:#ffd69c;font-size:.68rem;font-weight:620;line-height:1.26;margin:0}
 .range-label{display:block;min-width:0}
-.range-label>span{display:flex;justify-content:space-between;gap:3px}
-.range-label output{letter-spacing:0;font:650 .68rem var(--font);white-space:nowrap;color:var(--panel-cyan)}
+.range-label>span{display:flex;justify-content:space-between;gap:3px;white-space:nowrap}
+.range-label output{min-width:0;overflow:hidden;text-overflow:ellipsis;letter-spacing:0;font:650 .68rem var(--font);white-space:nowrap;color:var(--panel-cyan)}
 .range-label input{display:block;width:100%;margin:2px 0;accent-color:var(--panel-cyan)}
 .shot-footer{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:7px;padding-top:8px}
 .shot-footer>div{min-width:0}
@@ -285,7 +272,10 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .mp-hud{display:flex;justify-content:flex-end;align-items:flex-start;gap:5px;margin-top:5px;font-size:.8375rem;color:#fcfbea}
 #mp-turn-status,#mp-clock,.mp-player-list{background:#10251ce8;border:1px solid #e3edd044;border-radius:4px;line-height:1.16}
 #mp-turn-status,#mp-clock{padding:5px 7.5px}
-#mp-turn-status{overflow-wrap:anywhere;max-width:100%;text-align:right}
+/* Match status is measured above the planner. Keep its height stable when
+   a clock tick or a reconnect message would otherwise wrap at narrow widths. */
+#mp-turn-status{min-width:0;max-width:100%;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto}
+#mp-clock{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
 .mp-player-list{grid-column:1/-1;justify-self:start;width:min(345px,100%);max-height:min(24dvh,13rem);overflow:auto;overscroll-behavior:contain;
  pointer-events:auto;font-size:clamp(.6875rem,min(1.45vw,1.9dvh),.8375rem);color:#fcfbea;scrollbar-color:#6b816b #10251c}
 .mp-leaderboard{width:100%;border-spacing:0;table-layout:fixed;text-align:left;font-variant-numeric:tabular-nums}
@@ -323,7 +313,9 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .mp-players li{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.mp-players li small{white-space:nowrap;opacity:.82}
 #mp-clock{padding:4px 5px;background:#10251cda;border:1px solid #e3edd044;border-radius:4px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.16}
 
-.shot-forecast{margin:6px 0 0;padding:5px 7px;border-left:2px solid var(--panel-cyan);background:#74d4ec10;color:#d4f1f8;font-size:.73rem;line-height:1.26}
+/* Put the optional odds on the existing header line, not in the map's
+   flex column: changing clubs or estimates must not resize the canvas. */
+.planner .shot-forecast{flex:none;padding:2px 4px;color:#d4f1f8;font-size:.72em;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .shot-forecast[aria-busy="true"]{opacity:.68}
 .shop-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:12px 0}
 .shop-filters label{display:grid;gap:4px;font-size:.81rem}
@@ -477,11 +469,9 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .planner .club-lie-note{font-size:.85em}
 .planner .club-label select{font-size:1.025em;padding:.3em .43em;min-width:0;width:70%}
 .planner .range-label input{min-height:1.44em}
-.planner .putt-tools small{font-size:.825em}
-.planner .shot-forecast{font-size:.9125em;block-size:calc(1lh + 10px)}
-.planner :is(.shot-forecast,.club-lie-note){min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.planner .club-lie-note{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .planner .club-lie-note{block-size:1lh}
-.planner :is(.shot-forecast,.club-lie-note)[hidden]{display:block!important;visibility:hidden}
+.planner .club-lie-note[hidden]{display:block!important;visibility:hidden}
 .planner .shot-footer{background:#101d2a;padding:.5em 0 0;margin-top:3px;border-top:1px solid var(--panel-line)}
 .planner .shot-footer small{font-size:.8625em}
 .planner #swing{font-size:1.17em;min-height:38px;padding:.54em .8em}
@@ -493,34 +483,25 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 }
 /* Keep title and controls on fixed rows while aim and forecast update. */
 .planner header{min-height:23px;gap:4px}
-.planner h2{font:700 .83em/1.2 var(--font);letter-spacing:.015em}
-.planner .green-grade-key{font-size:.8125em}
+.planner h2{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:700 .83em/1.2 var(--font);letter-spacing:.015em}
 .planner .green-tools{display:none;flex:none;gap:3px;padding:0}
 .planner .green-tools output{min-width:26px}
 @media(pointer:coarse){
  .planner .green-tools:not([hidden]){display:flex}
 }
 .planner .plan-controls{padding:4px 6px;gap:4px 10px}
-.planner .plan-controls:has(#putt-tools:not([hidden])) :is(.club-label,.putt-tools){grid-column:auto;min-width:0}
-.planner .plan-controls:has(#putt-tools:not([hidden])) .club-lie-note{display:none!important}
-.planner .plan-controls:has(#putt-tools:not([hidden])) .club-label{display:grid;grid-template-columns:1fr;gap:0}
-.planner .plan-controls:has(#putt-tools:not([hidden])) select{width:100%;max-width:none;padding:.16em .18em}
-.planner .plan-controls:has(.club-label[hidden]) .putt-tools{grid-column:1/-1}
+.planner .putt-tools{grid-column:1/-1;min-width:0}
 .planner .paper-map{margin-top:5px;min-height:102px}
 @container shot-planner (max-height:560px){
  .planner .green-tools button{height:28px;min-width:29px}
- .planner .putt-tools small{display:none}
  .planner .plan-controls{margin-top:2px}
  .planner .range-label input{margin-block:0}
- .planner .shot-forecast{margin-top:2px;padding:3px 5px;block-size:calc(1lh + 6px)}
  .planner #swing{font-size:1.04em;min-height:36px}
  .planner .paper-map{min-height:86px}
 }
 @container shot-planner (max-height:335px){
- .planner .green-grade-key{display:none}
  .planner .paper-map{min-height:82px;margin-top:2px}
  .planner .shot-footer{padding-top:2px;margin-top:1px}
- .planner .shot-forecast{margin-top:1px;padding-block:2px;block-size:calc(1lh + 4px)}
  .planner .map-wind{inset:4px auto auto 4px;padding:2px 4px}
  .planner .map-wind[data-corner="tr"]{inset:4px 4px auto auto}
  .planner .map-wind[data-corner="br"]{inset:auto 4px 4px auto}
@@ -614,8 +595,6 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .planner .club-label #course-club-art{display:block;width:100%;height:auto;border-radius:.32em;background:#1b3042}
 .planner .club-label #course-club-art[hidden]{display:none}
 .planner .club-label:has(#course-club-art:not([hidden])) select{width:100%;max-width:none}
-.planner .plan-controls:has(#putt-tools:not([hidden])) .club-label:has(#course-club-art:not([hidden])){grid-template-columns:2.45em minmax(0,1fr)}
-.planner .plan-controls:has(#putt-tools:not([hidden])) .club-label:has(#course-club-art:not([hidden]))>span{grid-column:1/-1}
 
 /* Sound mute and the saved master level are independent controls. */
 #volume-control{display:flex;align-items:center;gap:6px;flex-shrink:0;white-space:nowrap;letter-spacing:0}

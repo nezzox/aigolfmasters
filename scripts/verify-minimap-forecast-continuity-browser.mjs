@@ -38,7 +38,7 @@ try {
  await page.locator('#menu-single').click();
  await page.locator('#skip-fly:visible').or(page.locator('#shot-planner:visible')).first().waitFor();
  if(await page.locator('#skip-fly').isVisible())await page.locator('#skip-fly').click();
- const map=page.locator('#map'),forecast=page.locator('#shot-forecast'),key=page.locator('#map-forecast-key');
+ const map=page.locator('#map'),forecast=page.locator('#shot-forecast');
  await page.locator('#club').selectOption({label:'Pitching wedge'});
  await map.focus();
  for(let i=0;i<42;i++)await page.keyboard.press('ArrowUp');
@@ -56,6 +56,7 @@ try {
  assert.equal(frames.at(-1).area,1);
  assert.equal(new Set(frames.map(f=>JSON.stringify([f.mapWidth,f.mapHeight,f.key]))).size,1,'map geometry stays fixed');
  assert.equal(await forecast.getAttribute('aria-busy'),'false');
- assert.equal(await key.getAttribute('data-bound'),'true');
+ assert.equal(await forecast.isVisible(),false);
+ assert.match(await page.locator('#map-shot-description').textContent(),/Dots show individual simulated stops/);
  assert.deepEqual(errors,[]);
 }finally{await browser.close();}
