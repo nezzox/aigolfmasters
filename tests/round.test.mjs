@@ -58,3 +58,15 @@ test('hole ratings cover exceptional, under, even and over-par finishes',()=>{
  assert.equal(holeRating(7,2),'5 under par');
  assert.equal(holeResult({number:9,name:'Practice',par:4},6).rating,'Double bogey');
 });
+
+test('solo sections preserve physical hole numbers and reject scores from the wrong six',()=>{
+ const holes=Array.from({length:18},(_,i)=>({number:i+1,name:'Hole '+(i+1),par:4,bounds:[-50,50,-15,390]}));
+ for(const firstHole of [1,7,13]){
+  const saved={number:firstHole+5,firstHole,length:6,ball:[10,23],count:1,
+   results:holes.slice(firstHole-1,firstHole+4).map(h=>holeResult(h,4)),season:52,elapsed:1542};
+  assert.equal(validCheckpoint(saved,holes),true);
+  assert.equal(validCheckpoint({...saved,number:firstHole+6},holes),false);
+  assert.equal(validCheckpoint({...saved,firstHole:firstHole+1},holes),false);
+  assert.equal(validCheckpoint({...saved,results:holes.slice(firstHole,firstHole+5).map(h=>holeResult(h,4))},holes),false);
+ }
+});

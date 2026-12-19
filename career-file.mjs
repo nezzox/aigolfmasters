@@ -31,7 +31,7 @@ function checkpointOf(r,id){
  if(!record(r)||(r.courseId??OLD_COURSE_ID)!==id||!int(r.count,0,10000)||!int(r.season,0,0xffffffff)||
     !number(r.elapsed,0,30*24*3600*1000)||!Array.isArray(r.results)||r.results.length>17||
     r.results.some(x=>!record(x)||!int(x.strokes,1,10000)||typeof x.rating!=='string'||x.rating.length>80))invalid();
- const result=fields(r,['courseId','number','ball','count','length','season','elapsed','landingRewards']);
+ const result=fields(r,['courseId','number','ball','count','length','firstHole','season','elapsed','landingRewards']);
  result.results=r.results.map(x=>fields(x,['number','name','par','strokes','score','reward','landingRewards','rating']));
  if(r.weather!==undefined){
   const w=r.weather;

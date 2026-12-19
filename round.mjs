@@ -46,18 +46,21 @@ export function validCheckpoint(round,courseOrHoles){
  const holes=course?.holes;
  const id=round?.courseId===undefined?OLD_COURSE_ID:round.courseId;
  if(!course||!Array.isArray(holes)||typeof id!=='string'||id!==course.id) return false;
- if(!round||round.length>holes.length||!ROUND_OPTIONS.includes(round.length)||!Number.isInteger(round.number)||round.number<1||round.number>round.length||
+ const first=round?.firstHole===undefined?1:round.firstHole;
+ if(!round||!multiplayerSections(round.length,holes.length).some(section=>section.first===first)||
+    !Number.isInteger(round.number)||round.number<first||round.number>=first+round.length||
     !Number.isInteger(round.count)||round.count<0||!Number.isInteger(round.season)||round.season<0||
     !Number.isFinite(round.elapsed)||round.elapsed<0||!Array.isArray(round.ball)||round.ball.length!==2||
-    !round.ball.every(Number.isFinite)||!Array.isArray(round.results)||round.results.length!==round.number-1||
+    !round.ball.every(Number.isFinite)||!Array.isArray(round.results)||round.results.length!==round.number-first||
     (round.landingRewards!==undefined&&!validLandingRewards(round.landingRewards,round.count)))return false;
  const limits=holes[round.number-1]?.bounds;
  if(!Array.isArray(limits)||limits.length!==4||!limits.every(Number.isFinite))return false;
  const [x0,x1,z0,z1]=limits,[x,z]=round.ball;
  return x>=x0&&x<=x1&&z>=z0&&z<=z1&&round.results.every((r,i)=>{
   if(!r||!Number.isInteger(r.strokes)||r.strokes<1)return false;
-  if(!holes[i])return false;
-  const expected=holeResult(holes[i],r.strokes,r.landingRewards??0);
+  const hole=holes[first-1+i];
+  if(!hole)return false;
+  const expected=holeResult(hole,r.strokes,r.landingRewards??0);
   if(!['number','name','par','score'].every(key=>r[key]===expected[key]))return false;
   // Old checkpoints were already paid under the previous system: keep
   // their scorecard and bank, rather than recalculating or rejecting them.

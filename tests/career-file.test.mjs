@@ -57,3 +57,13 @@ test('only allowlisted fields come through, with no inherited object pollution',
  d.career.golfer.unknown='ignore';
  assert.deepEqual(await read(d),fixture().career);
 });
+
+test('career export/import retains middle and last solo checkpoints',async()=>{
+ for(const firstHole of [7,13]){
+  const doc=fixture();
+  const next={...round,firstHole,number:firstHole+1,ball:c.holes[firstHole].tee,length:6,
+   results:[holeResult(c.holes[firstHole-1],4)]};
+  doc.career.round=doc.career.rounds[OLD_COURSE_ID]=next;
+  assert.deepEqual(await read(doc),doc.career);
+ }
+});
