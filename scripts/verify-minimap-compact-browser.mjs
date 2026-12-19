@@ -69,6 +69,8 @@ try{
   await settled(guest);
   assert.equal(await odds.isVisible(),true);
   assert.match(await odds.textContent(),/^Cup chance · [≤≥]?\d+%$/);
+  const [settings,forecast]=await Promise.all([guest.locator('.plan-controls').boundingBox(),odds.boundingBox()]);
+  assert(forecast.y>=settings.y+settings.height,'putter odds are below the shot controls');
   assert.deepEqual(await geometry(guest),a,`${width}×${height}: minimap resized for putt controls or odds`);
   await club.selectOption(original);
   await settled(guest);

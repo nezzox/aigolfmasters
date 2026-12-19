@@ -54,7 +54,7 @@ function interval(hits,count){
  * allow for break. Cancellation discards the whole estimate; chunks yield
  * so that aiming and the 3D backdrop remain interactive.
  */
-export async function forecastShot(spec,{hole=currentHole.number,signal,samples=SHOT_OUTCOME_COUNT,budgetMs=3}={}){
+export async function forecastShot(spec,{hole=currentHole.number,signal,samples=SHOT_OUTCOME_COUNT,budgetMs=3,includeRollout=true}={}){
  const course=currentHole;
  const check=()=>{if(signal?.aborted||currentHole!==course||course.number!==hole)throw abort();};
  check();
@@ -67,22 +67,26 @@ export async function forecastShot(spec,{hole=currentHole.number,signal,samples=
  const air=inputs.club.loft>0;
  const kind=air?'landing':distance(cup,inputs.target)<=.30?'cup':'leave';
  const tolerance=kind==='landing'?Math.max(2,reach*.05):kind==='leave'?Math.max(.10,reach*.07):null;
- const nominal=simulate({...inputs,seed:0});
+ // For the live map, retain the exact 96 outcomes but do not record
+ // animation, impact sound events or the unused convex roll envelope.
+ const needFrames=air&&includeRollout&&count===SHOT_OUTCOME_COUNT;
+ const mode={summaryOnly:!needFrames};
+ const nominal=simulate({...inputs,seed:0},mode);
  // The two physical points answer different questions. Separate the first
  // touchdown from the ending position after all bounces and roll.
  const center=shotPhysicalPoint(nominal,air),finishCenter=shotPhysicalPoint(nominal,false);
  const misses=[0],finishMisses=[0],rolloutPoints=[],stops=[];
- if(air)collectRollout(rolloutPoints,nominal,center,finishCenter);
+ if(needFrames)collectRollout(rolloutPoints,nominal,center,finishCenter);
  let hits=0,holed=0,sliceStart=performance.now();
  for(let i=0;i<count;i++){
-  const result=simulate({...inputs,outcomeIndex:i});
+  const result=simulate({...inputs,outcomeIndex:i},mode);
   const dropped=result.result==='holed',legal=result.result==='stopped'||dropped;
   if(dropped)holed++;
   const point=shotPhysicalPoint(result,air);
   const finish=shotPhysicalPoint(result,false);
   stops.push(finish);
   misses.push(distance(point,center));finishMisses.push(distance(finish,finishCenter));
-  if(air)collectRollout(rolloutPoints,result,point,finish);
+  if(needFrames)collectRollout(rolloutPoints,result,point,finish);
   if(kind==='cup'?dropped:legal&&distance(point,inputs.target)<=tolerance)hits++;
   if(i+1<count&&performance.now()-sliceStart>=budgetMs){
    await yieldToPage();check();sliceStart=performance.now();
@@ -93,6 +97,6 @@ export async function forecastShot(spec,{hole=currentHole.number,signal,samples=
  const chance=Math.round(100*hits/count);
  const [low,high]=exact?[chance,chance]:interval(hits,count);
  return {ring:{center,radius:shotRingRadius(misses),exact},finishRing:{center:finishCenter,radius:shotRingRadius(finishMisses),exact},
-   stops,rollout:air&&exact?rolloutEnvelope(rolloutPoints):[],chance,low,high,tolerance,kind,hits,samples:count,
+   stops,rollout:needFrames?rolloutEnvelope(rolloutPoints):[],chance,low,high,tolerance,kind,hits,samples:count,
    cupChance:air?null:Math.round(100*holed/count)};
 }

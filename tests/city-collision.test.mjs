@@ -19,3 +19,15 @@ test('city architecture uses swept walls, spaced at the visible footprint',()=>{
  assert.deepEqual(roof.normal,[0,1,0]);
  assert(cityWallRebound([0,-11,0],roof.normal)[1]>0);
 });
+
+test('depth bands preserve expanded walls at boundaries and tie order',()=>{
+ const first={...block,id:'first',z:19.01,d:6};
+ const last={...first,id:'last'};
+ const sweep=cityBlockSweep([first,last],.025);
+ const short=sweep([0,5,15.99],[30,5,15.99]);
+ assert.equal(short.id,'last','bounds include the ball radius across the depth boundary');
+ assert.deepEqual(sweep([0,5,16],[30,5,16]),short);
+ const long=sweep([0,5,13],[15,5,20]);
+ assert.equal(long?.id,'last','multiband sweep also preserves ordering');
+ assert.equal(sweep([0,5,0],[30,5,0]),null);
+});

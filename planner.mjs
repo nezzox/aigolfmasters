@@ -123,10 +123,11 @@ export function planner(canvas){
  const ctx=canvas.getContext('2d'),base=document.createElement('canvas'),paper=base.getContext('2d');
  let tx=p=>p,inverse=p=>p,key='',scale=1,reliefKey='',relief=null,painted=null,layout,board,course,trees=[];
  const sprites=Object.create(null);
+ let trackShot,trackPutting,cachedTrack;
  const screen=e=>{
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
- function draw({from,target,max,curve,shot,landingRing,finishRing,possibleStops=[],previous=false,actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,panning=false,moving=false,otherBalls=[]}){
+ function draw({from,target,max,curve,shot,landingRing,finishRing,possibleStops=[],previous=false,aimDragging=false,actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,panning=false,moving=false,otherBalls=[]}){
    const w=canvas.width,h=canvas.height,old=currentHole.courseId===OLD_COURSE_ID,dyke=old&&currentHole.number===2,burn=old&&currentHole.number===1;
    const [x0,x1,z0,z1]=bounds;
    const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||greenProjection;
@@ -231,7 +232,11 @@ export function planner(canvas){
      if(!green){ctx.beginPath();ctx.arc(...tx(from),max*scale,0,Math.PI*2);ctx.strokeStyle='#a6ebc36b';ctx.lineWidth=1;ctx.setLineDash([3,5]);ctx.stroke();ctx.setLineDash([]);}
    }
    if(enabled&&hasAim){
-     const aim=tx(target),track=shotMapTrack(shot,putting);
+     const aim=tx(target);
+     if(!cachedTrack||trackShot!==shot||trackPutting!==putting){
+      trackShot=shot;trackPutting=putting;cachedTrack=shotMapTrack(shot,putting);
+     }
+     const track=cachedTrack;
      ctx.save();
      if(previous)ctx.globalAlpha=.5;
      const area=(ring,fill,edge,dashes)=>{
@@ -253,9 +258,7 @@ export function planner(canvas){
      };
      // Until a simulation arrives, show a subdued guide, never a fake roll.
      const reach=Math.hypot(target[0]-from[0],target[1]-from[1]);
-     if(!shot){
-      trace([from,...Array.from({length:35},(_,i)=>pathPoint(from,target,curve,(i+1)/35))],'#f5cf7a83',[2,5]);
-     }
+     if(!shot)trace([from,...Array.from({length:16},(_,i)=>pathPoint(from,target,curve,(i+1)/16))],'#f5cf7a83',[2,5]);
      trace(track.flight,'#fff2cd',[4,4]);
      trace(track.roll,instrument.trace,[]);
      const stop=finishRing?.center??track.stop;
@@ -263,6 +266,7 @@ export function planner(canvas){
      if(!putting&&touch)dot(touch,4.2,'#fff2cd',null);
      if(stop)dot(stop,3.8,instrument.board,instrument.trace);
      ctx.restore();
+     if(aimDragging&&shot)trace([from,...Array.from({length:16},(_,i)=>pathPoint(from,target,curve,(i+1)/16))],'#f5cf7a83',[2,5]);
      if(!putting&&reach*scale>24)dot(pathPoint(from,target,curve,.5),4,'#f5cf7ab0',instrument.board);
      // Keep the aim editable, but don't draw a second competing trajectory.
      ctx.beginPath();

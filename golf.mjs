@@ -200,7 +200,7 @@ export function clubRangeReference(club,skills){
  }
  return {distance,radius,lie};
 }
-export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outcomeIndex,pace=1,rimCapture=true,liePenalty=true}){
+export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outcomeIndex,pace=1,rimCapture=true,liePenalty=true},{summaryOnly=false}={}){
  const frames=[],events=[],obstacleSweep=clearCupTap(from,target,club)?null:activeObstacleSweep(),crownContacts=new Set();
  const noise=shotNoiseSeed(seed,outcomeIndex);
  const rand=n=>strikeRandom(noise,n);
@@ -223,12 +223,15 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
  const runProfile=air?clamp((club.roll??1)/(clubRun.get(club.slot)||clubs.find(c=>c.name===club.name)?.roll||club.roll||1),.68,1.35):1;
  let x=from[0],z=from[1],y=groundY(x,z),vx=0,vz=0,vy=0,safe=from.slice(),result='stopped',landing=from.slice(),hop=0,firstTouchdown=false;
  let time=0,rimSpin=air?shotBackspinRimSpeed(loftClub,effort,spinApplied):0;
+ let frameCount=0,lastX=x,lastZ=z,touched=false;
  const push=(phase,span=1)=>{
-   if(frames.length)time+=Math.max(.0001,span);
-   frames.push({x,y,z,phase,time});
+   if(frameCount++)time+=Math.max(.0001,span);
+   if(summaryOnly){lastX=x;lastZ=z;if(phase==='contact')touched=true;}
+   else frames.push({x,y,z,phase,time});
  };
- const record=(kind,speed,lie,frame=frames.length-1)=>events.push({kind,speed,surface:lie,frame});
+ const record=(kind,speed,lie,frame=frames.length-1)=>{if(!summaryOnly)events.push({kind,speed,surface:lie,frame});};
  function finish(){
+   if(summaryOnly){const end=[lastX,lastZ];return {landing:touched?landing:end,end,result};}
    return {frames,events,landing,end:result==='holed'?pin.slice():result==='water'||result==='out'?safe:[x,z],result,dispersion:{lateral:lateral*spread,longitudinal:length*spread}};
  }
  function hazard(lie,speed){
@@ -248,7 +251,7 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
    if(phase==='roll'&&(!stone||vy<.15)){y=groundY(x,z);vy=0;}
    push(phase==='roll'&&vy>0?'bounce':phase,t);
    record(building?'building':stone?'stone':'tree',Math.hypot(...velocity)*(crown?.55:1),surface(x,z));
-   Object.assign(events.at(-1),building?{buildingId:id,contact:kind}:stone?{stoneId:id,contact:kind}:{treeId:id,contact:kind});
+   if(!summaryOnly)Object.assign(events.at(-1),building?{buildingId:id,contact:kind}:stone?{stoneId:id,contact:kind}:{treeId:id,contact:kind});
  }
  function tryObstacle(a,b,velocity,phase,limit=1){
    if(!obstacleSweep)return false;
@@ -308,10 +311,13 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
    const endpoint=[actual[0]+ux*localCarry+wx*drift,actual[1]+uz*localCarry+wz*drift];
    const y0=y,y1=groundY(...endpoint),ax0=x,az0=z;
    const drag=.44+clamp(dist/club.carry,0,1)*.32;
-   const ease=t=>-Math.expm1(-t*drag)/-Math.expm1(-drag);
+   const easeDenominator=-Math.expm1(-drag);
+   const dx=actual[0]-ax0,dz=actual[1]-az0,length=Math.hypot(dx,dz)||1;
+   const cx=dz/length,cz=dx/length;
    function flightAt(t){
-     const u=ease(t),v=t*t;
-     const [px,pz]=pathPoint([ax0,az0],actual,shaped,u);
+     const u=-Math.expm1(-t*drag)/easeDenominator,v=t*t;
+     const k=4*u*(1-u)*length*shaped/260;
+     const px=ax0+dx*u+cx*k,pz=az0+dz*u-cz*k;
      return [px+ux*localCarry*u+wx*drift*v,pz+uz*localCarry*u+wz*drift*v];
    }
    for(let j=1;j<=airSteps;j++){
@@ -366,7 +372,7 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
    const speed=Math.sqrt(2*Math.max(0,energy));
    vx=dirX*speed;vz=dirZ*speed;
  }
- let airborne=hop>0||firstTouchdown;
+ let airborne=hop>0||firstTouchdown,rollLie;
  for(let j=0;j<620;j++){
    const speed=Math.hypot(vx,vz), prevX=x,prevZ=z;
    if(airborne){
@@ -399,7 +405,7 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
      airborne=hop>oldHop;
      continue;
    }
-   const lie=surface(x,z);
+   const lie=rollLie??surface(x,z);
    const [gx,gz]=grade(x,z),slope=ROLL_GRAVITY/(1+gx*gx+gz*gz);
    const baseAx=-gx*slope,baseAz=-gz*slope,boost=fairwayRollSlopeBoost(lie,baseAx,baseAz);
    const ax=baseAx*boost,az=baseAz*boost,base=rollingResistance(lie,0,wet);
@@ -410,18 +416,19 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
    const wx=vx+ax*DT,wz=vz+az*DT,forced=Math.hypot(wx,wz);
    const f=forced?Math.max(0,1-drag*DT/forced):0;
    const nx=wx*f,nz=wz*f;
+   const x1=x+(vx+nx)*DT*.5,z1=z+(vz+nz)*DT*.5,y1=groundY(x1,z1);
    if(obstacleSweep){
-     const x1=x+(vx+nx)*DT*.5,z1=z+(vz+nz)*DT*.5;
-     if(tryObstacle([x,y,z],[x1,groundY(x1,z1),z1],[(vx+nx)*.5,0,(vz+nz)*.5],'roll')){
+     if(tryObstacle([x,y,z],[x1,y1,z1],[(vx+nx)*.5,0,(vz+nz)*.5],'roll')){
        const next=surface(x,z);
        if(hazard(next,speed))return finish();
        safe=[x,z];
+       rollLie=undefined;
        if(vy>0)airborne=true;
        continue;
      }
    }
-   x+=(vx+nx)*DT*.5;z+=(vz+nz)*DT*.5;y=groundY(x,z);
-   const next=surface(x,z);
+   x=x1;z=z1;y=y1;
+   const next=rollLie=surface(x,z);
    if(next==='green'&&capture(prevX,prevZ,speed))return finish();
    push('roll');
    if(hazard(next,speed))return finish();

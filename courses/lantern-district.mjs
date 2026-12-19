@@ -102,7 +102,7 @@ function buildHole([name,par,run,offsets,w,district],i){
   return x<bounds[0]||x>bounds[1]||z<bounds[2]||z>bounds[3]?'out':mappedAt(x,z);
  }
  function height(x,z){
-  const u=x-fairway(z),d=span(x,z),W=width(z),dx=x-pin[0],dz=z-end;
+  const u=x-fairway(z),d=Math.hypot(u,Math.max(0,ted-z,z-end)),W=width(z),dx=x-pin[0],dz=z-end;
   // City basements, curb tops and all foundations share grade y=0.
   // Gentle ridges and shallow grass swales are inside the greenway only.
   if(d>=W+8.1)return 0;

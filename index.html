@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-79.14">
+  <meta name="agm-build" content="true-courses-79.16">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · 79 Preview</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-79.14">
-  <link rel="stylesheet" href="./cel-preview.css?v=true-courses-79.14">
+  <link rel="stylesheet" href="./style.css?v=true-courses-79.16">
+  <link rel="stylesheet" href="./cel-preview.css?v=true-courses-79.16">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <script type="importmap" data-native-3d>{"imports":{"three":"./golf-render-lab/vendor/three/build/three.module.js","three/addons/":"./golf-render-lab/vendor/three/addons/"}}</script>
-  <script type="module" src="./game-entry.mjs?v=true-courses-79.14"></script>
+  <script type="module" src="./game-entry.mjs?v=true-courses-79.16"></script>
 </head>
 <body class="anime-edition">
   <main class="game-shell" aria-label="Game view">
@@ -83,7 +83,6 @@
     <aside id="shot-planner" class="planner" aria-labelledby="planner-title" hidden>
       <div class="planner-scroll" id="planner-scroll">
         <header><h2 id="planner-title">Plan your shot</h2>
-        <output id="shot-forecast" class="shot-forecast" hidden></output>
         <div id="green-tools" class="green-tools" role="group" aria-label="Shot map zoom" hidden>
           <button id="zoom-out" type="button" aria-label="Zoom out on the shot map">−</button>
           <output id="zoom-value" aria-live="polite">1×</output><button id="zoom-in" type="button" aria-label="Zoom in on the shot map">+</button>
@@ -112,6 +111,7 @@
             <small id="green-read" hidden>Darker turf is higher. Closer contours mean a steeper slope.</small>
           </div>
         </div>
+        <output id="shot-forecast" class="shot-forecast" hidden></output>
       </div>
         <div class="shot-footer"><div><small id="lie">Ball position</small></div><button id="swing" class="primary" type="button">Lock in shot <span>↗</span></button></div>
     </aside>

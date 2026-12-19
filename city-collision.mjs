@@ -4,10 +4,24 @@ export function cityBlockSweep(blocks,radius=0){
  const boxes=blocks.map(({id,x,y,z,w,d,height})=>({id,
   lo:[x-w/2-radius,y-radius,z-d/2-radius],
   hi:[x+w/2+radius,y+height+radius,z+d/2+radius]}));
+ // Index short physics steps by depth. Keep insertion order so equal-time
+ // contacts still resolve against the same facade. Long sweeps fall back.
+ const depth=16,bands=new Map();
+ for(const box of boxes){
+  for(let row=Math.floor(box.lo[2]/depth);row<=Math.floor(box.hi[2]/depth);row++){
+   if(!bands.has(row))bands.set(row,[]);
+   bands.get(row).push(box);
+  }
+ }
  return (a,b,limit=1)=>{
-  const motion=b.map((v,i)=>v-a[i]);
-  let best=null,edge=Math.min(limit,1);
-  for(const {id,lo,hi} of boxes){
+  const minX=Math.min(a[0],b[0]),maxX=Math.max(a[0],b[0]),minY=Math.min(a[1],b[1]),maxY=Math.max(a[1],b[1]),minZ=Math.min(a[2],b[2]),maxZ=Math.max(a[2],b[2]);
+  const first=Math.floor(minZ/depth),last=Math.floor(maxZ/depth);
+  const candidates=first===last?bands.get(first):boxes;
+  if(!candidates?.length)return null;
+  let best=null,edge=Math.min(limit,1),motion;
+  for(const {id,lo,hi} of candidates){
+   if(minX>hi[0]||maxX<lo[0]||minY>hi[1]||maxY<lo[1]||minZ>hi[2]||maxZ<lo[2])continue;
+   motion??=b.map((v,i)=>v-a[i]);
    let enter=0,exit=edge,axis=-1,sign=0;
    for(let i=0;i<3;i++){
     const v=motion[i];

@@ -96,6 +96,7 @@ const appearanceWeather=makeWeatherPresentation(weather);
 const elapsedWeatherTime=()=>Math.max(0,performance.now()-weatherStart);
 let shotToastTimer;
 let phase='setup',phaseTime=performance.now(),shot,shotStart,render,snapshot=null,drag=null;
+let lastAimMotion=-Infinity,lastDragPreviewAt=-Infinity,dragPreview=null;
 let committingSolo=false,preparingSoloHole=false;
 let roundLength=18,soloFirstHole=1;
 let introPlayed=progressSave?.introPlayed??read('careerIntroPlayed',null),startingCareer=false;
@@ -557,7 +558,8 @@ async function estimateWorkerShot(spec,hole,signal,kind='forecast',course=curren
   catch(error){clean();reject(error);}
  });
 }
-function queueForecast(edit=true){
+function queueForecast(edit=true,delay=140){
+ if(drag)return;
  const out=$('shot-forecast'),can=!committingSolo&&phase==='plan'&&!ui['shot-planner'].hidden&&Boolean(mySkills())&&distance(from,target)>=minStroke();
  const showOdds=can&&!club().loft;
  out.hidden=!showOdds;
@@ -575,7 +577,7 @@ function queueForecast(edit=true){
    // Keep CPU-heavy forecast sampling off the UI/render thread on every course.
    const r=await estimateWorkerShot(spec,hole,ctl.signal).catch(error=>{
     if(ctl.signal.aborted)throw error;
-    return forecastShot(spec,{hole,signal:ctl.signal});
+    return forecastShot(spec,{hole,signal:ctl.signal,includeRollout:false});
    });
    if(ctl.signal.aborted)return;
    lastForecastAt=performance.now();
@@ -588,7 +590,7 @@ function queueForecast(edit=true){
    dispersion=r.ring?.exact?r:null;
    rangeUpdate();updateMap();
   }catch(error){if(!ctl.signal.aborted){if(showOdds)out.value='Cup chance unavailable';out.setAttribute('aria-busy','false');updateMap();}}
- },140);
+ },delay);
 }
 const max=()=>maxCarry(from,club(),mySkills()??{power:0},weather,curve(),newLieRules());
 const mapWind=$('map-wind'),mapWindArrow=$('map-wind-arrow'),mapWindSpeed=$('map-wind-speed');
@@ -603,6 +605,12 @@ function showMapWind({speed,angle,direction}){
 }
 const courseClubArt=$('course-club-art');
 let shownCourseClubId;
+function aimControls(){
+ const disabled=phase!=='plan'||committingSolo||!render||distance(from,target)<minStroke()||inMatch()&&(!mpOnline||mpBusy||mpSelf?.submitted);
+ if(ui.swing.disabled!==disabled)ui.swing.disabled=disabled;
+ const c=curve(),label=c===0?'Straight':(c<0?'Draw ':'Fade ')+Math.abs(c);
+ if(ui['curve-value'].value!==label)ui['curve-value'].value=label;
+}
 function rangeUpdate(){
  const isPlan=phase==='plan',canSpin=Boolean(club().loft);
  const selectedClub=club();
@@ -627,9 +635,8 @@ function rangeUpdate(){
  ui['green-read'].textContent=greenMap()?'Darker turf is higher. Closer contours mean a steeper slope.':'Select a line on the map and adjust the pace.';
  const instructions='Click or tap to aim; arrow keys fine-tune. Scroll or press plus and minus to zoom; zero resets. Right-drag to pan.';
  ui.map.setAttribute('aria-label',(greenMap()?'Green contour map. Darker is higher, lighter is lower. CUP marks the hole or points to it off the map. ':'Course map. ')+instructions);
- ui.swing.disabled=!isPlan||committingSolo||!render||distance(from,target)<minStroke()||inMatch()&&(!mpOnline||mpBusy||mpSelf?.submitted);
- const c=curve(),s=spin();
- ui['curve-value'].value=c===0?'Straight':(c<0?'Draw ':'Fade ')+Math.abs(c);
+ aimControls();
+ const s=spin();
  ui['spin-value'].value=s===0?'Neutral':(s<0?'Topspin ':'Backspin ')+Math.abs(s);
  const wind=windRead(weather),{speed,arrow}=wind;
  showMapWind(wind);
@@ -661,21 +668,23 @@ function updateMap(){
  const previous=Boolean(lastMapForecast&&(
   (!currentPreview&&(previewRequest||forecastBusy))||
   (lastMapForecast.odds?.finishRing&&!dispersion&&forecastBusy)));
- const preview=previous?lastMapForecast.preview:currentPreview;
- const odds=previous?lastMapForecast.odds:currentPreview?dispersion:null;
+ const draft=drag&&dragPreview;
+ const preview=draft??(previous?lastMapForecast.preview:currentPreview);
+ const odds=draft?null:previous?lastMapForecast.odds:currentPreview?dispersion:null;
  if(hasAim&&!previous&&currentPreview)lastMapForecast={from,hole:currentHole,clubId,preview:currentPreview,odds};
  const description=$('map-shot-description');
  const finishRing=hasAim?odds?.finishRing:null,landingRing=hasAim&&!putting?odds?.ring:null;
  const metres=radius=>radius>0&&radius<.01?'<0.01':radius.toLocaleString('en-GB',{maximumFractionDigits:radius<1?2:1});
- description.textContent=!hasAim||!preview?'':[
-  previous?'Gold cross: current aim. The dimmed forecast shows the previous aim while the new estimate is calculated.':'Gold cross: aim point. Blue line: predicted roll.',
+ const descriptionText=!hasAim||!preview?'':[
+  draft?'Gold cross: current aim. The line refreshes as you drag. The full stop area updates when you release.':previous?'Gold cross: current aim. The dimmed forecast shows the previous aim while the new estimate is calculated.':'Gold cross: aim point. Blue line: predicted roll.',
   putting?'':'Dashed line: predicted flight and first bounce.',
   finishRing&&!previous?'Blue stop area: up to '+metres(finishRing.radius)+' m from the predicted stop with your current golfer, club and conditions. Dots show individual simulated stops, excluding penalty relief.':'',
  ].filter(Boolean).join(' ');
- const described=[players?key.id:null,description.textContent?description.id:null].filter(Boolean).join(' ');
- if(described)ui.map.setAttribute('aria-describedby',described);
- else ui.map.removeAttribute('aria-describedby');
- const badges=plan.draw({from,target,max:max(),curve:curve(),shot:preview,landingRing,finishRing,possibleStops:finishRing?odds.stops:[],previous,hasAim,enabled:true,green,putting,greenProjection:viewportGreen??green,
+ if(description.textContent!==descriptionText)description.textContent=descriptionText;
+ const described=[players?key.id:null,descriptionText?description.id:null].filter(Boolean).join(' ');
+ if(described){if(ui.map.getAttribute('aria-describedby')!==described)ui.map.setAttribute('aria-describedby',described);}
+ else if(ui.map.hasAttribute('aria-describedby'))ui.map.removeAttribute('aria-describedby');
+ const badges=plan.draw({from,target,max:max(),curve:curve(),shot:preview,landingRing,finishRing,possibleStops:finishRing?odds.stops:[],previous:previous&&!draft,aimDragging:Boolean(drag),hasAim,enabled:true,green,putting,greenProjection:viewportGreen??green,
    zoomLevel:zoomLevels[zoomIndex],centre:zoomCentre,panning:Boolean(mapPan),moving:motionMap,otherBalls});
  const w=ui.map.width,h=ui.map.height;
  const [cx,cy]=plan.tx(pin),cup=green?cupMarkerPosition(cx,cy,w,h):{x:cx,y:cy};
@@ -683,7 +692,7 @@ function updateMap(){
  const corners=[['tr',w*.85,h*.10],['tl',w*.15,h*.10],['br',w*.85,h*.88]];
  const clearance=([,x,y])=>Math.min(...marked.map(([px,py])=>Math.hypot((px-x)/w,(py-y)/h)));
  corners.sort((a,b)=>clearance(b)-clearance(a));
- mapWind.dataset.corner=corners[0][0];
+ if(mapWind.dataset.corner!==corners[0][0])mapWind.dataset.corner=corners[0][0];
 }
 async function paintShotPreview(){
  if(previewBusy||!previewRequest)return;
@@ -700,26 +709,33 @@ async function paintShotPreview(){
    },0));
   });
   if(previewRequest===job&&!ctl.signal.aborted&&phase==='plan'&&currentHole.number===job.hole&&currentCourse.id===job.course){
-   snapshot={preview:result};rangeUpdate();updateMap();
+   if(job.draft){
+    if(drag){dragPreview=result;updateMap();}
+   }else{snapshot={preview:result};rangeUpdate();updateMap();}
   }
  }catch{/* Dirty or unsupported previews do not block input. */}
  finally{
-  if(previewRequest===job){previewRequest=null;if(!snapshot?.preview)updateMap();}
+  if(previewRequest===job){previewRequest=null;if(!job.draft&&!snapshot?.preview)updateMap();}
   previewBusy=false;
   if(previewRequest)void paintShotPreview();
  }
 }
-function queuePreview(){
+function queuePreview(draft=false){
+ if(draft?(!drag||previewBusy||performance.now()-lastDragPreviewAt<48):Boolean(drag))return;
  const skills=mySkills();
  previewRequest=!committingSolo&&skills&&phase==='plan'&&!ui['shot-planner'].hidden&&distance(from,target)>=minStroke()?{
-  course:currentCourse.id,hole:currentHole.number,
+  course:currentCourse.id,hole:currentHole.number,draft,
   spec:plannedShotInputs(),
  }:null;
- if(previewRequest)void paintShotPreview();
+ if(previewRequest){
+  if(draft)lastDragPreviewAt=performance.now();
+  void paintShotPreview();
+ }
 }
 function adjust(raw=target,edit=true){
  target=limitTarget(from,raw,max());
  snapshot=null;dispersion=null;
+ if(drag){aimControls();updateMap();queuePreview(true);return;}
  rangeUpdate();queueForecast(edit);queuePreview();updateMap();
 }
 function chooseAtBall(){
@@ -737,7 +753,7 @@ function chooseAtBall(){
 function syncPlanner(paint=true){
  const show=phase==='plan'&&!ui.build.open&&!ui.result.open&&!ui['main-menu'].open&&!$('hole-goal-dialog').open;
  ui['shot-planner'].hidden=!show;
- if(!show){drag=null;lastMapForecast=null;previewRequest?.abort?.abort();previewRequest=null;}
+ if(!show){drag=null;dragPreview=null;lastMapForecast=null;previewRequest?.abort?.abort();previewRequest=null;}
  else if(!paint)return;
  else if(!snapshot?.preview&&!previewRequest)queuePreview();
  queueForecast();
@@ -1582,6 +1598,9 @@ function update(now,{hidden,catchUp,staleCues},stamp=now){
  // Game state, clock, sound and replay acknowledgments above are never
  // throttled along with the camera. Moving scenes always present at rAF
  // cadence; prepare the 3D view only when the standing scene is due.
+ // The address camera is static while aiming. Don't compete with the
+ // interactive 2D map for presentation while the pointer is moving.
+ if(phase==='plan'&&drag&&now-lastAimMotion<110)return;
  const mode=['fly','flight','swing'].includes(phase)?'moving':phase==='setup'||phase==='finished'?'backdrop':'standing';
  if(!render||!presentation.due(stamp,mode,Boolean(offscreenSandTrails.length||sandTrail)))return;
  const cameraTime=Number.isFinite(stamp)?stamp:now;
@@ -1717,6 +1736,12 @@ ui.map.addEventListener('pointerdown',e=>{
  const mid=pathPoint(from,target,curve(),.5),p=plan.screen(e);
  drag=club().loft&&distance(plan.tx(from),plan.tx(target))>24&&distance(plan.tx(mid),p)<16?'curve':'target';
  ui.map.setPointerCapture(e.pointerId);
+ lastAimMotion=performance.now();lastDragPreviewAt=-Infinity;dragPreview=null;
+ // Draw the aim immediately. Refresh the actual flight at a bounded
+ // rate; the exact dispersion calculation waits for the final aim.
+ clearTimeout(forecastTimer);forecastAbort?.abort();
+ previewRequest?.abort?.abort();previewRequest=null;
+ $('shot-forecast').setAttribute('aria-busy','true');
  if(drag==='target')adjust(inputMap(e));
 });
 let aimMove,aimPaint=0;
@@ -1744,6 +1769,7 @@ ui.map.addEventListener('pointermove',e=>{
    return;
  }
  if(!drag)return;
+ lastAimMotion=performance.now();
  aimMove=inputMap(e);
  if(!aimPaint)aimPaint=requestAnimationFrame(flushAimMove);
 });
@@ -1753,8 +1779,13 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])ui.map.add
    if(panPaint){cancelAnimationFrame(panPaint);panPaint=0;}
    motionMap=false;clearTimeout(mapMotionTimer);updateMap();
  }
+ if(!drag)return;
  if(event==='pointerup'&&drag==='target')aimMove=inputMap(e);
  flushAimMove();drag=null;
+ if(dragPreview)lastMapForecast={from,hole:currentHole,clubId:club().id,preview:dragPreview,odds:null};
+ dragPreview=null;
+ previewRequest?.abort?.abort();previewRequest=null;
+ rangeUpdate();queuePreview();queueForecast(true,0);updateMap();
 });
 ui.map.addEventListener('keydown',e=>{
  if(phase!=='plan'||e.ctrlKey||e.metaKey||e.altKey)return;
