@@ -168,7 +168,8 @@ test('St Andrews edge trees are no longer explicitly ghosted out of flight',()=>
  selectHole(1);
  const id='links:1:5:6',tree=oldCourseTreeCollision({...currentHole,tee,pin,bounds},height).find(t=>t.id===id);
  assert(tree);
- const shot=spec([tree.x-53,tree.z+53],[tree.x+65,tree.z-65],clubs[1]);
+ // Keep the crossing in the crown with the shorter heavy-rough launch range.
+ const shot=spec([tree.x-49,tree.z+49],[tree.x+65,tree.z-65],clubs[1]);
  assert.notEqual(surface(...shot.from),'out');
  assert.equal(simulate(shot).events.find(e=>e.treeId===id)?.contact,'crown');
 });

@@ -38,7 +38,9 @@ try {
   await p.locator('#map-forecast-key[data-bound=true] .key-stop').waitFor();
   // Repeat after an already-visible forecast: this triggered the strongest jumping.
   for(let i=0;i<8;i++)await p.keyboard.press('ArrowUp');
-  await p.locator('#map-forecast-key[data-bound=true] .key-stop').waitFor();
+  // A dimmed previous area may still be painted while the new estimate runs.
+  await p.waitForFunction(()=>document.querySelector('#shot-forecast').getAttribute('aria-busy')==='false'
+    &&document.querySelector('#map-forecast-key').dataset.bound==='true');
   const sizes=await p.evaluate(()=>window.mapSizes),distinct=[...new Set(sizes.map(({height})=>height))];
   const baseline=process.env.QA_BASELINE==='1';
   console.log(name+': '+distinct.join(' ↔ ')+' CSS pixels; '+sizes.length+' measurements');

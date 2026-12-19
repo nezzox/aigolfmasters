@@ -126,7 +126,7 @@ export function planner(canvas){
  const screen=e=>{
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
- function draw({from,target,max,curve,shot,landingRing,finishRing,possibleStops=[],actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,panning=false,moving=false,otherBalls=[]}){
+ function draw({from,target,max,curve,shot,landingRing,finishRing,possibleStops=[],previous=false,actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,panning=false,moving=false,otherBalls=[]}){
    const w=canvas.width,h=canvas.height,old=currentHole.courseId===OLD_COURSE_ID,dyke=old&&currentHole.number===2,burn=old&&currentHole.number===1;
    const [x0,x1,z0,z1]=bounds;
    const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||greenProjection;
@@ -222,6 +222,8 @@ export function planner(canvas){
    }
    if(enabled&&hasAim){
      const aim=tx(target),track=shotMapTrack(shot,putting);
+     ctx.save();
+     if(previous)ctx.globalAlpha=.5;
      const area=(ring,fill,edge,dashes)=>{
       if(!(ring?.radius>0))return;
       ctx.save();ctx.beginPath();ctx.arc(...tx(ring.center),ring.radius*scale,0,Math.PI*2);
@@ -246,6 +248,11 @@ export function planner(canvas){
      }
      trace(track.flight,'#fff2cd',[4,4]);
      trace(track.roll,instrument.trace,[]);
+     const stop=finishRing?.center??track.stop;
+     const touch=track.landing;
+     if(!putting&&touch)dot(touch,4.2,'#fff2cd',null);
+     if(stop)dot(stop,3.8,instrument.board,instrument.trace);
+     ctx.restore();
      if(!putting&&reach*scale>24)dot(pathPoint(from,target,curve,.5),4,'#f5cf7ab0',instrument.board);
      // Keep the aim editable, but don't draw a second competing trajectory.
      ctx.beginPath();
@@ -253,10 +260,6 @@ export function planner(canvas){
       ctx.moveTo(aim[0]+dx*3,aim[1]+dy*3);ctx.lineTo(aim[0]+dx*8,aim[1]+dy*8);
      }
      ctx.strokeStyle=instrument.aim;ctx.lineWidth=1.5;ctx.stroke();
-     const stop=finishRing?.center??track.stop;
-     const touch=track.landing;
-     if(!putting&&touch)dot(touch,4.2,'#fff2cd',null);
-     if(stop)dot(stop,3.8,instrument.board,instrument.trace);
    }
    const f=cupMarkerPosition(...flag,w,h);
    if(f.off)offMapMarker(ctx,f,w,h,green?'CUP OFF MAP':'PIN OFF MAP');

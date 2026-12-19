@@ -27,6 +27,10 @@ The v20 route adds Ulriksdal as a nine-hole course with 6- and 9-hole rounds.
 The v19 service and archived browser remain unchanged for retained rooms.
 The v21 route adds the 18-hole Ullna Golf & Country Club. Existing v20 rooms
 retain their renderer and course catalog on the archived v78.5 client.
+The v26 route uses the 79.12 recovery-shot tuning. Deploy it as a new
+service and endpoint before publishing the web build. Keep the v25 service
+running for active lobbies: their browser redirects to the archived 79.11
+client so it still uses the original physics.
 Default bind is `127.0.0.1:8793`.
 The only default browser origin is `https://nezzox.github.io`; extra comma
 separated *exact origins*, not URLs with paths or wildcards, can be supplied via

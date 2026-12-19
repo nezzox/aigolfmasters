@@ -28,6 +28,8 @@ const lieByFamily={
  iron:{green:[.87,1.10,.96],sand:[.51,1.63,.88]},
  wedge:{rough:[.87,1.26,.98],heavy:[.72,1.52,.93],sand:[.62,1.45,.91]},
 };
+// A modest extra recovery cost without changing launch or turf contact.
+const recoveryLie={rough:[.95,1.08],heavy:[.93,1.10],sand:[.93,1.12]};
 const puttingRange={tee:.70,fairway:.70,green:1,rough:.31,heavy:.13,gravel:.56,sand:.13};
 const sandWedge=c=>c.slot==='wedge-sw'||c.name==='Sand wedge';
 function clubFamily(club){
@@ -50,6 +52,8 @@ export function clubLieProfile(club,lie,liePenalty=true){
    }
    reach*=club.bunkerRecovery??1;
  }
+ const recovery=liePenalty?recoveryLie[lie]:null;
+ if(recovery){reach*=recovery[0];spread*=recovery[1];}
  return {carry:reach,spread,launch};
 }
 function carryFor(club,skills,curve,factor,lie){

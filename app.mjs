@@ -523,7 +523,7 @@ function changeZoom(index,anchor=null,reset=false){
  updateMap();mapMotionTimer=setTimeout(()=>{motionMap=false;updateMap();},110);
 }
 let forecastTimer,forecastAbort,lastForecastAt=-Infinity,previewRequest,previewBusy=false;
-let motionMap=false,mapMotionTimer,dispersion=null,mpLockedForecast=null;
+let motionMap=false,mapMotionTimer,dispersion=null,mpLockedForecast=null,lastMapForecast=null;
 let shotOddsWorker,shotOddsId=0;
 async function estimateWorkerShot(spec,hole,signal,kind='forecast',course=currentCourse.id){
  shotOddsWorker??=new Worker(new URL('./survey-forecast-worker.mjs',import.meta.url),{type:'module'});
@@ -579,7 +579,7 @@ function queueForecast(edit=true){
    out.setAttribute('aria-busy','false');
    dispersion=r.ring?.exact?r:null;
    rangeUpdate();updateMap();
-  }catch(error){if(!ctl.signal.aborted){out.value='Shot estimate unavailable';out.setAttribute('aria-busy','false');}}
+  }catch(error){if(!ctl.signal.aborted){out.value='Shot estimate unavailable';out.setAttribute('aria-busy','false');updateMap();}}
  },140);
 }
 const max=()=>maxCarry(from,club(),mySkills()??{power:0},weather,curve(),newLieRules());
@@ -646,23 +646,34 @@ function updateMap(){
  const key=$('map-player-balls'),players=otherBalls.map(({number,name})=>number+': '+name).join(', ');
  const playerDescription=players?'Other players’ balls: '+players:'';
  if(key.textContent!==playerDescription)key.textContent=playerDescription;
- const hasAim=distance(from,target)>=minStroke();
- const description=$('map-shot-description'),preview=snapshot?.preview;
- const finishRing=hasAim?dispersion?.finishRing:null,landingRing=hasAim&&!putting?dispersion?.ring:null;
+ const hasAim=distance(from,target)>=minStroke(),clubId=club().id;
+ const currentPreview=snapshot?.preview;
+ if(!hasAim||(lastMapForecast&&(lastMapForecast.from!==from||lastMapForecast.hole!==currentHole||lastMapForecast.clubId!==clubId)))lastMapForecast=null;
+ // Keep the last coherent map overlay on the same lie and club while the
+ // worker refreshes it. Never reuse that estimate when committing a shot.
+ const forecastBusy=$('shot-forecast').getAttribute('aria-busy')==='true';
+ const previous=Boolean(lastMapForecast&&(
+  (!currentPreview&&(previewRequest||forecastBusy))||
+  (lastMapForecast.odds?.finishRing&&!dispersion&&forecastBusy)));
+ const preview=previous?lastMapForecast.preview:currentPreview;
+ const odds=previous?lastMapForecast.odds:currentPreview?dispersion:null;
+ if(hasAim&&!previous&&currentPreview)lastMapForecast={from,hole:currentHole,clubId,preview:currentPreview,odds};
+ const description=$('map-shot-description');
+ const finishRing=hasAim?odds?.finishRing:null,landingRing=hasAim&&!putting?odds?.ring:null;
  const trackKey=$('map-forecast-key');
  trackKey.hidden=!hasAim;
  trackKey.dataset.putting=String(putting);
  trackKey.dataset.bound=String(Boolean(finishRing));
  const metres=radius=>radius>0&&radius<.01?'<0.01':radius.toLocaleString('en-GB',{maximumFractionDigits:radius<1?2:1});
  description.textContent=!hasAim||!preview?'':[
-  'Gold cross: aim point. Blue line: predicted roll.',
+  previous?'Gold cross: current aim. The dimmed forecast shows the previous aim while the new estimate is calculated.':'Gold cross: aim point. Blue line: predicted roll.',
   putting?'':'Dashed line: predicted flight and first bounce.',
-  finishRing?'Blue stop area: up to '+metres(finishRing.radius)+' m from the predicted stop with your current golfer, club and conditions. Dots show individual simulated stops, excluding penalty relief.':'',
+  finishRing&&!previous?'Blue stop area: up to '+metres(finishRing.radius)+' m from the predicted stop with your current golfer, club and conditions. Dots show individual simulated stops, excluding penalty relief.':'',
  ].filter(Boolean).join(' ');
  const described=[players?key.id:null,description.textContent?description.id:null].filter(Boolean).join(' ');
  if(described)ui.map.setAttribute('aria-describedby',described);
  else ui.map.removeAttribute('aria-describedby');
- const badges=plan.draw({from,target,max:max(),curve:curve(),shot:preview,landingRing,finishRing,possibleStops:finishRing?dispersion.stops:[],hasAim,enabled:true,green,putting,greenProjection:viewportGreen??green,
+ const badges=plan.draw({from,target,max:max(),curve:curve(),shot:preview,landingRing,finishRing,possibleStops:finishRing?odds.stops:[],previous,hasAim,enabled:true,green,putting,greenProjection:viewportGreen??green,
    zoomLevel:zoomLevels[zoomIndex],centre:zoomCentre,panning:Boolean(mapPan),moving:motionMap,otherBalls});
  const w=ui.map.width,h=ui.map.height;
  const [cx,cy]=plan.tx(pin),cup=green?cupMarkerPosition(cx,cy,w,h):{x:cx,y:cy};
@@ -691,7 +702,7 @@ async function paintShotPreview(){
   }
  }catch{/* Dirty or unsupported previews do not block input. */}
  finally{
-  if(previewRequest===job)previewRequest=null;
+  if(previewRequest===job){previewRequest=null;if(!snapshot?.preview)updateMap();}
   previewBusy=false;
   if(previewRequest)void paintShotPreview();
  }
@@ -707,7 +718,7 @@ function queuePreview(){
 function adjust(raw=target,edit=true){
  target=limitTarget(from,raw,max());
  snapshot=null;dispersion=null;
- rangeUpdate();updateMap();queueForecast(edit);queuePreview();
+ rangeUpdate();queueForecast(edit);queuePreview();updateMap();
 }
 function chooseAtBall(){
  plannerClubs();
@@ -724,7 +735,7 @@ function chooseAtBall(){
 function syncPlanner(paint=true){
  const show=phase==='plan'&&!ui.build.open&&!ui.result.open&&!ui['main-menu'].open&&!$('hole-goal-dialog').open;
  ui['shot-planner'].hidden=!show;
- if(!show){drag=null;previewRequest?.abort?.abort();previewRequest=null;}
+ if(!show){drag=null;lastMapForecast=null;previewRequest?.abort?.abort();previewRequest=null;}
  else if(!paint)return;
  else if(!snapshot?.preview&&!previewRequest)queuePreview();
  queueForecast();
