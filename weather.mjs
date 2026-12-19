@@ -74,7 +74,8 @@ export function weatherForHole(seed,elapsedMs,bearing,snapshot){
 
 // Physical and visual weather agree across local play and multiplayer.
 export function weatherForVenue(hole,seed,elapsedMs,snapshot){
+ if(hole.theme==='mycelium-deep')return {side:0,tail:0,gust:0,rain:0,wet:0};
  if(hole.theme==='hangar')return {side:0,tail:0,gust:0,rain:0,wet:0};
  const weather=weatherForHole(seed,elapsedMs,hole.bearing,snapshot);
- return ['polar','desert-canyon'].includes(hole.theme)?{...weather,rain:0,wet:0}:weather;
+ return ['polar','desert-canyon','ragnarok','zephyr-crown'].includes(hole.theme)?{...weather,rain:0,wet:0}:weather;
 }

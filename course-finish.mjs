@@ -1,6 +1,11 @@
 import {landscapeProfile} from './course-landscape.mjs';
 
 const settings={
+ zephyr:{family:'zephyr',sky:2,mow:.067,water:[.16,.52,.67],edge:[.51,.49,.58]},
+ mycelium:{family:'mycelium',sky:2,mow:.055,water:[.09,.39,.39],edge:[.25,.25,.38]},
+ meridian:{family:'meridian',sky:1,mow:.130,water:[.29,.50,.51],edge:[.52,.46,.32]},
+ verdigris:{family:'verdigris',sky:1,mow:.062,water:[.14,.55,.44],edge:[.33,.39,.27]},
+ ragnarok:{family:'ragnarok',sky:3,mow:.055,water:[.87,.20,.035],edge:[.30,.20,.18]},
  ashfall:{family:'ashfall',sky:3,mow:.055,water:[.17,.23,.18],edge:[.47,.36,.25]},
  city:{family:'city',sky:1,mow:.108,water:[.10,.28,.40],edge:[.30,.31,.39]},
  canyon:{family:'canyon',sky:3,mow:.067,water:[.16,.45,.51],edge:[.56,.36,.226]},
@@ -18,7 +23,7 @@ const settings={
 };
 export function courseFinish(id,hole){
  const code=landscapeProfile(id).code;
- const key=code===18?'ashfall':code===17?'city':code===16?'canyon':code===15?'hangar':code===14?'polar':code===13?'nordic':code===12?'sakura':id==='pebble-beach'||code===9?'coast':id==='st-andrews-old'||code===8?'links':
+ const key=code===20?'zephyr':code===21?'mycelium':code===22?'meridian':code===23?'verdigris':code===19?'ragnarok':code===18?'ashfall':code===17?'city':code===16?'canyon':code===15?'hangar':code===14?'polar':code===13?'nordic':code===12?'sakura':id==='pebble-beach'||code===9?'coast':id==='st-andrews-old'||code===8?'links':
    code===1?'arid':code===2||code===6?'sandbelt':code===3?'wet':code===10?'mediterranean':'park';
  const skyOffset=Array.from(id).reduce((sum,c)=>(sum*31+c.charCodeAt(0))%997,0)/997;
  return {...settings[key],skyOffset,reference:id==='augusta-national'&&hole===12||id==='pebble-beach'&&hole===7};

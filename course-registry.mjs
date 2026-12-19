@@ -1,3 +1,9 @@
+import {PARADE} from './parade-profiles.mjs';
+import {createZephyrCrown} from './courses/zephyr-crown.mjs';
+import {createMyceliumDeep} from './courses/mycelium-deep.mjs';
+import {createMeridianWorks} from './courses/meridian-works.mjs';
+import {createVerdigrisBasin} from './courses/verdigris-basin.mjs';
+import {RAGNAROK_ID,createRagnarok} from './courses/ragnarok.mjs';
 import {ASHFALL_COUNTY_ID,createAshfallCounty} from './courses/ashfall-county.mjs';
 import {LANTERN_DISTRICT_ID,createLanternDistrict} from './courses/lantern-district.mjs';
 import {COPPER_SPIRES_ID,createCopperSpires} from './courses/copper-spires.mjs';
@@ -7,6 +13,11 @@ import {GRANVIK_ID,createGranvikCourse} from './courses/granviksbanan.mjs';
 import {SAKURA_ID,createSakuraCourse} from './courses/sakura-valley.mjs';
 import {makeBarryBurn} from './course-streams.mjs';
 import {makeReferenceHeight,makeModeledGreenRelief,makeModeledBunkerRelief,verifyReliefProfile} from './course-relief.mjs';
+
+const paradeFactories={
+ 'zephyr-crown':createZephyrCrown,'mycelium-deep':createMyceliumDeep,
+ 'meridian-works':createMeridianWorks,'verdigris-basin':createVerdigrisBasin,
+};
 
 /** Stable course IDs are stored with solo rounds. This manifest separates
  * released layouts from imported surveys and research targets. */
@@ -42,8 +53,10 @@ export const COURSE_CATALOG=Object.freeze([
  [POLAR_ID,'North Pole Open','North Pole · Creative','published'],
  [COPPER_SPIRES_ID,'Copper Spires','Red Rock Country · Creative','published'],
  [LANTERN_DISTRICT_ID,'Lantern District','City at Dusk · Creative','published'],
- [ASHFALL_COUNTY_ID,'Ashfall County','Retro Wasteland · Creative','published']
-].map(([id,name,location,status='research',holeCount=18])=>Object.freeze({id,name,location,holeCount,status:TRUE_COURSES_RELEASED?'published':status,...([SAKURA_ID,GRANVIK_ID,ELDERWILD_ID,HANGAR_ID,POLAR_ID,COPPER_SPIRES_ID,LANTERN_DISTRICT_ID,ASHFALL_COUNTY_ID].includes(id)?{creative:true}:{})})));
+ [ASHFALL_COUNTY_ID,'Ashfall County','Retro Wasteland · Creative','published'],
+ [RAGNAROK_ID,'Ragnarök','Volcanic Wasteland · Creative','published'],
+ ...Object.entries(PARADE).map(([id,{name,place}])=>[id,name,place,'published'])
+].map(([id,name,location,status='research',holeCount=18])=>Object.freeze({id,name,location,holeCount,status:TRUE_COURSES_RELEASED?'published':status,...([SAKURA_ID,GRANVIK_ID,ELDERWILD_ID,HANGAR_ID,POLAR_ID,COPPER_SPIRES_ID,LANTERN_DISTRICT_ID,ASHFALL_COUNTY_ID,RAGNAROK_ID].includes(id)||Object.hasOwn(PARADE,id)?{creative:true}:{})})));
 const entries=new Map(COURSE_CATALOG.map(course=>[course.id,course]));
 export const courseEntry=id=>entries.get(id)??null;
 
@@ -271,6 +284,8 @@ const terrainById=new Map([
 /** Draft courses remain hidden in production. The development entry point
  * must opt in explicitly to unpublished elevation and reference profiles. */
 export async function fetchSurveyCourse(id,options={}){
+ if(Object.hasOwn(paradeFactories,id))return paradeFactories[id](courseEntry(id));
+ if(id===RAGNAROK_ID)return createRagnarok(courseEntry(id));
  if(id===ASHFALL_COUNTY_ID)return createAshfallCounty(courseEntry(id));
  if(id===LANTERN_DISTRICT_ID)return createLanternDistrict(courseEntry(id));
  if(id===COPPER_SPIRES_ID)return createCopperSpires(courseEntry(id));

@@ -17,6 +17,16 @@ const ashfallColors={
  ...colors,heavy:['#514938','#383729'],rough:['#595739','#45452c'],
  fairway:['#82945a','#3e5936'],sand:['#bd9b72','#775b43'],
 };
+const ragnarokColors={
+ ...colors,heavy:['#2e2f26','#231d1c'],rough:['#41442e','#2f3025'],
+ fairway:['#82945a','#3e5936'],sand:['#9e7b5d','#594436'],
+};
+const paradeInk={
+ 'zephyr-crown':{ground:'#353e59',water:'#549ab5',rim:'#9bd8e7'},
+ 'mycelium-deep':{ground:'#302841',water:'#226275',rim:'#44b0be'},
+ 'meridian-works':{ground:'#565042',water:'#487f83',rim:'#b1c8b3'},
+ 'verdigris-basin':{ground:'#303f34',water:'#3b8c81',rim:'#7cc1a4'},
+};
 const sourceCode={beach:'sand',bare_rock:'gravel',rock:'gravel',wetland:'heavy',
  heath:'heavy',scrub:'heavy',wood:'heavy',grassland:'rough','short-grass':'fairway'};
 const blend=(a,b,t)=>Math.round(a+(b-a)*t);
@@ -83,8 +93,9 @@ function paintVector(r,h,surface){
  ctx.save();northUp(r);
  ctx.beginPath();ctx.rect(x0,z0,x1-x0,z1-z0);ctx.clip();
  ctx.lineJoin='round';
- const style=h.theme==='ashfall'?ashfallColors:colors;
- ctx.fillStyle=h.theme==='ashfall'?'#544237':h.theme==='desert-canyon'?'#6c4833':colors.rough[0];ctx.fillRect(x0,z0,x1-x0,z1-z0);
+ const style=h.theme==='ragnarok'?ragnarokColors:h.theme==='ashfall'?ashfallColors:colors;
+ const themeInk=paradeInk[h.theme];
+ ctx.fillStyle=themeInk?themeInk.ground:h.theme==='ragnarok'?'#392c30':h.theme==='ashfall'?'#544237':h.theme==='desert-canyon'?'#6c4833':colors.rough[0];ctx.fillRect(x0,z0,x1-x0,z1-z0);
  if(Number.isFinite(h.seaLevel)&&typeof h.coastDistance==='function'){
   const left=Math.max(x0,r.x0),right=Math.min(x1,r.x1),bottom=Math.max(z0,r.z0),top=Math.min(z1,r.z1);
   if(left<right&&bottom<top)coastInk(ctx,h,left,right,bottom,top);
@@ -109,6 +120,18 @@ function paintVector(r,h,surface){
     ctx.restore();
    }
   }
+ }
+ const pools=h.lavaPools??h.worldPools;
+ if(pools){
+  for(const {outline} of pools){
+   pathRings(ctx,[outline]);ctx.fillStyle=themeInk?.water??'#bd4624';ctx.strokeStyle=themeInk?.rim??'#ffab56';ctx.lineWidth=.85;
+   ctx.fill();ctx.stroke();
+  }
+ }
+ // Show the actual floating island boundary in overviews and high zoom.
+ if(h.islandOutlines?.length){
+  ctx.strokeStyle='#b9cced';ctx.lineWidth=.75;
+  for(const outline of h.islandOutlines){pathRings(ctx,[outline]);ctx.stroke();}
  }
  if(h.modeledTee){
   // Respect any surveyed bunker, building or water overlapping the pad.

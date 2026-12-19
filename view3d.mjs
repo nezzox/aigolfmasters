@@ -1,3 +1,7 @@
+import {paradeCourse} from './parade-profiles.mjs';
+import {buildParadeArt} from './parade-venue-art.mjs';
+import {paradeSkyGLSL,paradeMotionGLSL,paradeSurfaceGLSL,paradeLightingGLSL} from './parade-shaders.mjs';
+import {buildRagnarokArt,LAVA,FLAME,VENT_ASH,BUBBLE} from './ragnarok-venue-art.mjs';
 import {buildAshfallArt} from './ashfall-venue-art.mjs';
 import {buildCityArt,cityLightsFor,CITY_MATERIAL_GLOW} from './city-venue-art.mjs';
 import {cityBlockSweep} from './city-collision.mjs';
@@ -55,6 +59,7 @@ uniform vec4 golfBall;
 uniform vec3 eye;
 uniform vec2 plantWind;
 uniform vec4 plantPhase;
+uniform float elapsed;
 out vec3 c;
 out vec3 pos;
 flat out int material;
@@ -99,6 +104,12 @@ void main(){
   pos.xz+=flex*(heading*sway*(.21+min(speed/9.,1.)*.87));
   if(material==14&&terrainNormal.x>.5)
     groundData.x=smoothstep(50.,66.,distance(eye,p));
+ }
+ ${paradeMotionGLSL}
+ if(material==${FLAME}||material==${VENT_ASH}){
+  float flex=c.y*c.y;
+  float drift=material==${FLAME}?.17:.51;
+  pos.xz+=flex*vec2(sin(elapsed*3.1+c.z*17.),cos(elapsed*2.7+c.z*19.))*drift;
  }
  gl_Position=vp*vec4(pos,1.);
 }
@@ -340,6 +351,20 @@ void main(){
      bg=mix(bg,bg*.63+vec3(.06,.029,.045),ribbons*.61);
      float ember=smoothstep(.92,.995,noise(floor(ray.xz*270.)))*smoothstep(.39,.82,ray.y);
      bg+=ember*.11;
+${paradeSkyGLSL}
+   }else if(landscapeCode==19){
+     float high=smoothstep(-.04,.60,ray.y);
+     bg=mix(vec3(.64,.282,.152),vec3(.103,.116,.169),high);
+     float n=noise(ray.xz*9.3+ray.y*21.)*.62+noise(ray.xz*24.-ray.y*15.)*.38;
+     float cloud=smoothstep(.35,.68,n)*(1.-smoothstep(.42,.82,ray.y));
+     float halo=pow(max(0.,dot(ray,normalize(vec3(-.72,.035,.68)))),14.);
+     bg=mix(bg,bg*.45+vec3(.047,.031,.061),cloud*.83);
+     bg+=halo*vec3(.32,.140,.038);
+     vec2 ember=ray.xz/max(ray.y+.35,.24)*187.;
+     ember=vec2(ember.x+.23*elapsed,ember.y-1.6*elapsed);
+     float e=noise(floor(ember)*1.3);
+     float sparkle=(1.-smoothstep(.046,.16,length(fract(ember)-.5)))*smoothstep(.88,.97,e);
+     bg+=sparkle*vec3(.82,.32,.07)*(1.-high)*.78;
    }else if(landscapeCode==18){
      float high=smoothstep(-.04,.64,ray.y);
      bg=mix(vec3(.69,.53,.355),vec3(.243,.314,.332),high);
@@ -357,6 +382,53 @@ void main(){
    float vignette=1.-.085*dot(p-.5,p-.5);
    outColor=vec4(bg*vignette,1.);
    return;
+ }
+ ${paradeSurfaceGLSL}
+ if(material==${LAVA}){
+   vec2 p=pos.xz*.52;
+   float t=elapsed*.21, warp=noise(p*.51+vec2(.31*t,-.22*t));
+   vec2 q=p+vec2(warp*.92+cos(p.y*.54-t)*.62,sin(p.x*.62+t)*.59);
+   float A=sin(q.x*1.52+q.y*.77+t), B=sin(q.x*.62-q.y*1.71-t*.88);
+   float seams=min(abs(A),abs(B));
+   float seamWidth=max(.17,.61*fwidth(seams));
+   float veins=1.-smoothstep(.04,seamWidth,seams);
+   float rolls=noise(p*1.95+vec2(t*.48,-.91*t))*.57+noise(p*.67-vec2(.26*t,.17*t))*.43;
+   float heat=clamp(.19+.57*smoothstep(.23,.82,rolls)+veins*.51,0.,1.);
+   vec3 crust=mix(vec3(.113,.041,.045),vec3(.44,.082,.021),heat);
+   vec3 molten=mix(vec3(.96,.174,.022),vec3(1.,.809,.226),smoothstep(.49,1.,heat));
+   vec3 fire=mix(crust,molten,(.48+.38*c.g)*smoothstep(.26,.66,heat));
+   vec3 burnt=vec3(.177,.065,.044)+veins*vec3(.27,.064,.010);
+   fire=mix(burnt,fire,smoothstep(.12,1.,c.r));
+   float far=1.-exp2(-distance(eye,pos)*.00177);
+   outColor=vec4(mix(fire,vec3(.42,.215,.145),far*.72),1.);return;
+ }
+ if(material==${BUBBLE}){
+   vec2 uv=2.*c.xy-1.;
+   float r=length(uv),t=fract(elapsed*(.37+.19*c.z)+c.z*7.9);
+   float texel=max(.017,fwidth(r)),size=.05+t*.75;
+   float ring=1.-smoothstep(.040,.042+texel,abs(r-size));
+   float wake=1.-smoothstep(.022,.023+texel,abs(r-size*.75));
+   float shine=ring*(1.-t)+wake*t*.40;
+   if(shine<.11)discard;
+   outColor=vec4(mix(vec3(.71,.113,.028),vec3(1.,.75,.259),shine),1.);return;
+ }
+ if(material==${FLAME}||material==${VENT_ASH}){
+   float y=c.y,u=c.x-.5,phase=c.z*22.2;
+   float n=noise(vec2(u*5.7,y*4.4-elapsed*1.9)+phase);
+   float sinuous=sin(y*7.1-elapsed*(2.5+c.z)+phase)*(.035+y*.092);
+   float span=abs(u-sinuous);
+   if(material==${FLAME}){
+     float pulse=.51+.49*sin(elapsed*(3.3+c.z)+phase);
+     float rim=(.34-.315*y)*(.60+.54*n);
+     if(span+(1.-n)*y*.16>rim||y>.63+.18*pulse+.19*n)discard;
+     float core=(1.-smoothstep(.09,.37,span*1.46+y*.16))*(1.-smoothstep(.15,.80,y));
+     vec3 tone=mix(vec3(.85,.095,.028),vec3(1.,.659,.12),n*.8+core*.2);
+     outColor=vec4(mix(tone,vec3(1.,.966,.52),core),1.);return;
+   }
+   float dust=(1.-smoothstep(.02,.38,span))*smoothstep(.20,.74,n)*sin(3.14159*y)*.47;
+   vec2 id=mod(floor(gl_FragCoord.xy),vec2(4.));
+   if(dust<=fract((id.x+id.y*4.)*.61803398875))discard;
+   outColor=vec4(mix(vec3(.36,.195,.16),vec3(.27,.22,.24),y),1.);return;
  }
  shadowPixelX=dFdx(pos);shadowPixelY=dFdy(pos);
  vec3 n=normalize(cross(shadowPixelX,shadowPixelY));
@@ -488,6 +560,12 @@ void main(){
            vec3 dryTurf=mix(celGround*vec3(1.,.88,.84),grit,.40+.20*heavyBed);
            celGround=mix(dryTurf,celGround*vec3(.93,.93,.87),smoothstep(.02,.84,prepared));
            sand=mix(sand,vec3(.893,.716,.461),.46);
+         }else if(landscapeCode==19){
+           float stone=smoothstep(.12,.77,noise(p*vec2(.12,.19)));
+           vec3 grit=mix(vec3(.173,.157,.157),vec3(.398,.315,.277),stone);
+           vec3 dry=mix(celGround*vec3(.81,.784,.65),grit,.40+.27*heavyBed);
+           celGround=mix(dry,celGround*vec3(.95,.94,.85),smoothstep(.02,.84,prepared));
+           sand=mix(sand,vec3(.594,.493,.422),.82);
          }else if(landscapeCode==18){
            float dryPatch=smoothstep(.22,.78,noise(p*vec2(.13,.21)));
            vec3 grit=mix(vec3(.39,.326,.219),vec3(.62,.487,.305),dryPatch);
@@ -1540,6 +1618,14 @@ void main(){
    vec3 mineral=mix(crust,layer,slope*.67+.11);
    mineral*=mix(.72,1.10,(.46+.54*NoL)*mix(.66,1.,shadow))*(1.-seam*.09);
    srgb=mix(srgb,mineral,stone);
+ }else if(trueGround&&landscapeCode==19){
+   float ash=smoothstep(8.7,11.3,groundData.w);
+   float rock=noise(pos.xz*.068)*.60+.40*noise(pos.xz*.39);
+   float crust=noise(pos.xz*1.4);
+   float veins=1.-smoothstep(.065,.21,abs(sin(4.8*rock+.18*pos.x-.092*pos.z)));
+   vec3 basalt=mix(vec3(.106,.092,.113),vec3(.355,.273,.234),smoothstep(.10,.82,rock));
+   basalt*=mix(.85,1.11,crust)*mix(.66,1.14,NoL)*mix(.64,1.,shadow)*(1.-veins*.11);
+   srgb=mix(srgb*vec3(.94,.91,.85),basalt,ash);
  }else if(trueGround&&landscapeCode==18){
    // Weathered hardpan and ash sit beyond the tufts, not across the course.
    float ash=smoothstep(8.7,11.6,groundData.w);
@@ -1557,12 +1643,25 @@ void main(){
    floor*=1.-seams*.46;
    srgb=mix(srgb*vec3(.88,.96,1.10),floor,apron);
  }
- float haze=landscapeCode==18?.00174:landscapeCode==17?.00192:landscapeCode==15?.00039:mix(.00077,.00128,monterey)+.00285*wet+.00115*rain;
+ if(landscapeCode==19){
+   float pool=0.;
+   for(int i=0;i<12;i++){
+     if(i>=cityLightCount)break;
+     vec3 light=cityLamps[i].xyz-pos;
+     float d=dot(light,light);
+     if(d>1110.)continue;
+     float incidence=.38+.62*max(0.,dot(n,normalize(vec3(light.x,light.y+.01,light.z))));
+     pool+=cityLamps[i].w*(1.-smoothstep(80.,1110.,d))*incidence*8./(4.+d*.075);
+   }
+   srgb+=min(1.0,pool)*vec3(.43,.11,.022)*(srgb*.68+.21);
+ }
+ ${paradeLightingGLSL}
+ float haze=landscapeCode==20?.00129:landscapeCode==21?.00240:landscapeCode==22?.00152:landscapeCode==23?.00204:landscapeCode==19?.00219:landscapeCode==18?.00174:landscapeCode==17?.00192:landscapeCode==15?.00039:mix(.00077,.00128,monterey)+.00285*wet+.00115*rain;
  float lowAir=1.+.21*smoothstep(.10,.82,1.-abs(view.y));
  float fog=(1.-exp2(-max(0.,dist-6.)*haze*lowAir))*.87;
  float towardSun=pow(max(0.,dot(-view,sun)),5.)*(1.-wet)*(.20+.46*lowAir);
  vec3 air=mix(mix(vec3(.66,.75,.81),vec3(.62,.73,.81),monterey),vec3(.84,.80,.69),towardSun*.38);
- vec3 fogCol=landscapeCode==18?vec3(.57,.456,.323):landscapeCode==17?vec3(.261,.22,.316):landscapeCode==15?vec3(.19,.26,.34):landscapeCode==14?vec3(.70,.81,.92):mix(air,vec3(.54,.61,.66),max(wet,rain*.72));
+ vec3 fogCol=landscapeCode==20?vec3(.65,.71,.83):landscapeCode==21?vec3(.116,.16,.217):landscapeCode==22?vec3(.695,.546,.435):landscapeCode==23?vec3(.56,.657,.522):landscapeCode==19?vec3(.365,.218,.204):landscapeCode==18?vec3(.57,.456,.323):landscapeCode==17?vec3(.261,.22,.316):landscapeCode==15?vec3(.19,.26,.34):landscapeCode==14?vec3(.70,.81,.92):mix(air,vec3(.54,.61,.66),max(wet,rain*.72));
  outColor=vec4(mix(srgb,fogCol,fog),coverage);
 }`;
 const depthVertex=`#version 300 es
@@ -2031,7 +2130,8 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  function makeHoleGeometry(){
  const layout=currentHole,mapped=typeof layout.scenery==='function';
  const pebble=layout.theme==='pacific-coast';
- const city=layout.theme==='lantern-city',ashfall=layout.theme==='ashfall',polar=layout.theme==='polar',indoor=layout.theme==='hangar',canyon=layout.theme==='desert-canyon',creativeTerrain=polar||indoor||canyon||ashfall;
+ const parade=paradeCourse(layout.theme),skyVoid=typeof layout.voidAt==='function';
+ const city=layout.theme==='lantern-city',ragnarok=layout.theme==='ragnarok',ashfall=layout.theme==='ashfall',polar=layout.theme==='polar',indoor=layout.theme==='hangar',canyon=layout.theme==='desert-canyon',creativeTerrain=polar||indoor||canyon||ashfall||ragnarok||parade;
  // The same coastal material treatment follows the Monterey course.
  const monterey=pebble;
  const celArt=celPreview&&layout.courseId==='pebble-beach'&&layout.number===7;
@@ -2061,8 +2161,8 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const bankBed=(pond,x,z,y)=>pond.bedY(x,z,y,Boolean(augustaArt||shoreFinish),
    pond===creek?augustaCreekLevel(pond.level,x,z):(waterlines.get(pond)?.(x,z)??pond.level));
  const turf=env?.grass??(pebble?[.321,.430,.218]:[.335,.396,.193]),rough=env?.rough??(pebble?[.346,.413,.234]:[.394,.398,.224]),heavy=env?.heavy??(pebble?[.382,.409,.241]:[.426,.402,.228]);
- const off=city?[.20,.22,.26]:ashfall?[.55,.44,.30]:polar?[.90,.94,.97]:indoor?[.27,.33,.41]:canyon?[.68,.425,.246]:env?.code===1?[.691,.591,.419]:env?.code===6?[.577,.511,.357]:env?env.rough.map(v=>v*.93):[.397,.390,.225];
- const grass={tee:env?.grass??[.313,.386,.180],fairway:turf,green:[.352,.426,.207],rough,heavy,out:off,water:[.273,.30,.23],sand:env?.sand??[.67,.55,.37],beach:[.655,.584,.459],gravel:[.55,.50,.40]};
+ const off=parade?parade.heavy.map(v=>v*.91):city?[.20,.22,.26]:ragnarok?[.265,.218,.21]:ashfall?[.55,.44,.30]:polar?[.90,.94,.97]:indoor?[.27,.33,.41]:canyon?[.68,.425,.246]:env?.code===1?[.691,.591,.419]:env?.code===6?[.577,.511,.357]:env?env.rough.map(v=>v*.93):[.397,.390,.225];
+ const grass={tee:env?.grass??[.313,.386,.180],fairway:turf,green:[.352,.426,.207],rough,heavy,out:off,water:ragnarok?[.25,.103,.071]:[.273,.30,.23],sand:env?.sand??[.67,.55,.37],beach:[.655,.584,.459],gravel:[.55,.50,.40]};
  const aliases={bare_rock:'gravel',rock:'gravel',wood:'heavy',scrub:'heavy','short-grass':'fairway',building:'out'};
  const classify=(x,z)=>{
    if(!mapped)return surface(x,z);
@@ -2113,9 +2213,10 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  // gaps between mesh strips and the low-poly lighting of triangle derivatives.
  const xs=axis(-650,west,east,645),zs=axis(-465,south,north,Math.max(1020,north+170));
  const lies={green:-1,tee:0,fairway:0,water:.19,rough:.62,heavy:.94,out:.87,sand:8.4,beach:3.19,gravel:.45};
+ const surfaceInk=kind=>creativeTerrain&&(kind==='out'||(ragnarok||parade)&&kind==='water')?12:lies[kind]??lies.out;
  const points=zs.map(z=>xs.map(x=>{
    if(mapped){
-     const dist=coast?(layout.coastDistance(x,z)??180):180;
+     const dist=coast?(layout.coastDistance(x,z)??180):skyVoid?(layout.voidDistance?.(x,z)??(layout.voidAt(x,z)?-1:1)):180;
      const raw=coast?pacificTerrain(layout,x,z,dist):
        layout.surveyHeight?.(x,z)??layout.sceneryHeight?.(x,z)??height(x,z);
      const lake=(!coast||dist>=0)?lakes?.lakeAt(x,z):null;
@@ -2153,14 +2254,18 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
        const slate=[.421,.441,.437].map(t=>t*(.86+.25*seam));
        p.clr=p.clr.map((v,k)=>v*(1-mineral)+slate[k]*mineral);
      }
-     const raw=creativeTerrain&&p.kind==='out'?12:lies[p.kind]??lies.out;
+     const raw=surfaceInk(p.kind);
      // Keep the measured outline of tiny coastal bunkers and thin collars,
      // with coverage only at the mesh border rather than force-drawing ellipses.
      const samples=[w,e,s,n];
-     p.irregular=(raw*5+samples.reduce((sum,o)=>sum+(creativeTerrain&&o.kind==='out'?12:lies[o.kind]??lies.out),0))/9;
+     p.irregular=(raw*5+samples.reduce((sum,o)=>sum+surfaceInk(o.kind),0))/9;
    }
  }
  const shoreLines=mapped&&!coast?shorelineSegments(lakes?.ponds??[],layout.stream):[];
+ // Use a finer local mesh where the volcanic bed meets the rendered pool,
+ // so tiny pools do not disappear into a coarse triangular bank.
+ if(ragnarok||parade)for(const {outline} of (layout.lavaPools??layout.worldPools??[]))
+   for(let i=0;i<outline.length;i++)shoreLines.push([outline[i],outline[(i+1)%outline.length],.85]);
  if(!mapped&&(layout.hasBurn||layout.burnAt)){
    const center=layout.hasBurn?burnZ:layout.burnAt;
    const start=layout.hasBurn?-76:west+3,end=layout.hasBurn?75.5:east-3;
@@ -2169,13 +2274,13 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  // Between surveyed samples, the dry bank is the same terrain the
  // coarse mesh used. Only the wet profile needs subgrid evaluation.
  const refineShore=(x,z,raw)=>{
-   if(!mapped)return terrainY(x,z);
+   if(!mapped||ragnarok||parade)return terrainY(x,z);
    const sample=layout.stream?.at(x,z);
    const dry=sample?layout.surveyHeight(x,z)??raw:raw;
    const lake=lakes?.lakeAt(x,z);
    return lake?bankBed(lake,x,z,dry):dry;
  };
- const shorePatches=localShorePatches(xs,zs,points,augustaArt||shoreFinish?shoreLines.map(([a,b])=>[a,b,augustaArt?3.2:2.55]):shoreLines,refineShore);
+ const shorePatches=localShorePatches(xs,zs,points,augustaArt||shoreFinish?shoreLines.map(([a,b])=>[a,b,augustaArt?3.2:2.55]):shoreLines,refineShore,(ragnarok||parade)?3:5);
  const patchesAcross=xs.length-1;
  function lowerCell(axis,value){
    let lo=0,hi=axis.length-1;
@@ -2211,7 +2316,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  // saw teeth around low cliff bases when the grid crosses a shoreline.
  const landCount=(a,b,c)=>Number(a.dist>=0)+Number(b.dist>=0)+Number(c.dist>=0);
  let count=0;
- if(coast)triangles((a,b,c)=>{const n=landCount(a,b,c);count+=n===2?6:n>0?3:0;});
+ if(coast||skyVoid)triangles((a,b,c)=>{const n=landCount(a,b,c);count+=n===2?6:n>0?3:0;});
  else if(mapped){
    const parts=shorePatches.values().next().value?.length-1||1;
    count=((zs.length-1)*(xs.length-1)+shorePatches.size*(parts*parts-1))*6;
@@ -2231,7 +2336,9 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  };
  const shoreNode=(a,b)=>{
    const q=a.dist/(a.dist-b.dist),land=a.dist>=0?a:b;
-   return {x:a.x+(b.x-a.x)*q,z:a.z+(b.z-a.z)*q,geo:layout.seaLevel+.016,
+   const x=a.x+(b.x-a.x)*q,z=a.z+(b.z-a.z)*q;
+   if(skyVoid)return {...land,x,z,geo:a.geo+q*(b.geo-a.geo),dist:0};
+   return {x,z,geo:layout.seaLevel+.016,
      clr:land.clr.map((v,i)=>.42*v+.58*[.484,.414,.342][i]),normal:land.normal,irregular:.921};
  };
  const terrainRanges=[];
@@ -2241,7 +2348,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    let low=Infinity,high=-Infinity;
    const say=p=>{low=Math.min(low,p.geo);high=Math.max(high,p.geo);landPoint(p);};
    const emit=(a,b,c)=>{
-     const n=coast?landCount(a,b,c):3;
+     const n=(coast||skyVoid)?landCount(a,b,c):3;
      if(n===0)return;
      if(n===3){say(a);say(b);say(c);return;}
      const verts=[a,b,c],cut=[];
@@ -2265,13 +2372,13 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const aesthetics=buildWorld({tri,quad,box,bar,at,fringe,groundHeight:renderedGround,lakes,replaced:native,augustaReference,waterlines,shoreFinish});
  // Layer curated-height clumps behind the cut edges, without adding mesh
  // to greens, fairways, paths or water. Heights and types vary by habitat.
- const venue=ashfall?buildAshfallArt({hole:layout,ground:renderedGround,tri}):city?buildCityArt({hole:layout,ground:renderedGround,tri}):creativeTerrain?buildCreativeArt({tri,quad,box,hole:{...layout,bounds,tee,pin},ground:renderedGround,arenaPoster:Boolean(nativeMap.arenaPosterLayer)}):{shell:[],grounded:[],boards:[]};
+ const venue=parade?buildParadeArt({hole:layout,ground:renderedGround,tri}):ragnarok?buildRagnarokArt({hole:layout,ground:renderedGround,tri}):ashfall?buildAshfallArt({hole:layout,ground:renderedGround,tri}):city?buildCityArt({hole:layout,ground:renderedGround,tri}):creativeTerrain?buildCreativeArt({tri,quad,box,hole:{...layout,bounds,tee,pin},ground:renderedGround,arenaPoster:Boolean(nativeMap.arenaPosterLayer)}):{shell:[],grounded:[],boards:[]};
  const brushRoute=layout.route??[tee,pin];
  const brushRegion=env?.code??(pebble?11:8);
  const brushLand=new Set(['rough','heavy','scrub','heath','wood','grassland']);
  const brushKind={leaf:MAT.leafCard,grass:MAT.grassCard,fescue:MAT.fescue,heather:MAT.heather,gorse:MAT.gorse};
  const brushAllowed=(x,z,r)=>[[x,z],[x-r,z-r],[x+r,z-r],[x-r,z+r],[x+r,z+r]].every(([u,v])=>
-   brushLand.has(mapped?layout.mappedAt(u,v):surface(u,v)));
+   (!skyVoid||(layout.voidDistance?.(u,v)??0)>1.9)&&brushLand.has(mapped?layout.mappedAt(u,v):surface(u,v)));
  for(const {x,z,a,w,h,tone,kind} of denseUnderstoryBeds(brushRoute,layout.number*941+brushRegion*3389,brushRegion,brushAllowed)){
    const y=renderedGround(x,z)-.028,mat=brushKind[kind];
    for(let j=0;j<2;j++){
@@ -2282,7 +2389,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    }
  }
  const courseSight=makeShotOccluders(aesthetics.foliage,aesthetics.built);
- const citySight=(city||ashfall)?cityBlockSweep(layout.cityBlocks,.06):null;
+ const citySight=layout.cityBlocks?.length?cityBlockSweep(layout.cityBlocks,.06):null;
  const sightObstacles=citySight?{ray:(a,b)=>Boolean(citySight(a,b,.985)||courseSight.ray(a,b))}:courseSight;
  if(linksArt&&!celArt){
    // Scenic-only rough banks. Ground lies and the shot/camera collision
@@ -2410,6 +2517,8 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const sand=(currentHole.bunkers??[]).slice(0,20).flatMap(a=>a.slice(0,4));
  const start=tee,end=pin;
  const flightObstacles=[...(aesthetics.flightTrees??[]),
+   ...(parade?(layout.worldProps??[]).filter(p=>p.anchor!=='fixed').map(p=>({x:p.x,z:p.z,top:p.y+p.height,radius:Math.hypot(p.w,p.d)*.5})):[]),
+   ...(ragnarok?layout.volcanicProps.map(p=>({x:p.x,z:p.z,top:p.y+p.height,radius:Math.hypot(p.w,p.d)*.5})):[]),
    ...((city||ashfall)?layout.cityBlocks.map(b=>({x:b.x,z:b.z,top:b.y+b.height,radius:Math.hypot(b.w,b.d)*.5})):[]),
    ...flightStructureVolumes(aesthetics.built,renderedGround,new Set([MAT.stone,MAT.roof,MAT.glass,MAT.metal]))];
  let flight;
@@ -2431,7 +2540,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  native.stats.adjustedWaterSurfaces=waterlines.size+Number(Boolean(creek));
  return {staticMeshes:{
    celTufts:[tuftMesh?.positions??[],tuftMesh?.normals??[]],
-   terrain:[land,landNormal],structures:[structures],venueShell:[venue.shell],venueProps:[venue.grounded],
+   terrain:[land,landNormal],structures:[structures],venueShell:[venue.shell],venueProps:[venue.grounded],venueBackdrop:[venue.backdrop??[]],
    native:[native.geometry.positions,native.geometry.normals,native.geometry.uv],teeMarks:[aesthetics.teeMarks],plants:[plantTiles.packed,plantTiles.normals],water:[aesthetics.water],sea:[sea]
  },cityLights:venue.lights??[],city,venueBoards:venue.boards,nativeRanges:native.geometry.ranges,nativeStats:native.stats,linksArt,celArt,augustaArt,augustaReference,animeArt,regionalFinish,tuftRanges:tuftMesh?.ranges??[],renderedGround,guardShot:gameplayCameraGuard(sightObstacles,renderedGround),flyover,ranges:plantTiles.ranges,terrainRanges,hy,sm,tm,gm,solar,lighting,monterey,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
  }
@@ -2509,11 +2618,12 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  }
 
  const coverTiles=new Map(),shortTiles=new Map(),sampleGrassMotion=createGrassMotion();
+ const visualCoverLie=(x,z)=>currentHole.voidDistance&&currentHole.voidDistance(x,z)<1.9?'out':surface(x,z);
  const roughQueue=makeRoughTileQueue(
    ()=>new Worker(new URL('./rough-tile-worker.mjs',import.meta.url),{type:'module'}),
    (x,z)=>{
     const survey=typeof currentHole.scenery==='function',arid=hole.env?.code===1;
-    const classify=arid?(x,z)=>decorationLie(surface(x,z),currentHole.mappedAt(x,z),true):surface;
+    const classify=arid?(x,z)=>decorationLie(surface(x,z),currentHole.mappedAt(x,z),true):visualCoverLie;
     // Keep abandoned worker environments responsive on the drawing thread.
     return roughTile(x,z,classify,hole.renderedGround,survey?(arid?22:25):30,hole.botany,4,celPreview,roughPreview);
    },(globalThis.navigator?.hardwareConcurrency??2)>=8?2:1
@@ -2521,7 +2631,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const shortQueue=makeRoughTileQueue(
    ()=>new Worker(new URL('./rough-tile-worker.mjs',import.meta.url),{type:'module'}),
    (x,z)=>{
-    const classify=hole.env?.code===1?(px,pz)=>decorationLie(surface(px,pz),currentHole.mappedAt(px,pz),true):surface;
+    const classify=hole.env?.code===1?(px,pz)=>decorationLie(surface(px,pz),currentHole.mappedAt(px,pz),true):visualCoverLie;
     return shortTurfTile(x,z,classify,hole.renderedGround,hole.animeArt,roughPreview);
    },1
  );
@@ -2767,7 +2877,11 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    canvas.dataset.style=hole.animeArt?'anime':hole.celArt?'cel':'native';
    canvas.dataset.celTufts=String(geometry.celTufts.count/3);
    canvas.dataset.sceneryMode=(stats.triangles||geometry.venueProps.count||geometry.venueShell.count)?'blender':'native-fallback';
-   canvas.dataset.creativeVenue=currentHole.theme==='ashfall'?'ashfall':hole.city?'lantern-city':currentHole.shell?'hangar':currentHole.theme==='polar'?'polar':currentHole.theme==='desert-canyon'?'desert-canyon':'';
+   canvas.dataset.creativeVenue=paradeCourse(currentHole.theme)?currentHole.theme:currentHole.theme==='ragnarok'?'ragnarok':currentHole.theme==='ashfall'?'ashfall':hole.city?'lantern-city':currentHole.shell?'hangar':currentHole.theme==='polar'?'polar':currentHole.theme==='desert-canyon'?'desert-canyon':'';
+   if(paradeCourse(currentHole.theme))canvas.dataset.paradeMeshTriangles=String((geometry.venueShell.count+geometry.venueProps.count+geometry.venueBackdrop.count)/3);
+   else delete canvas.dataset.paradeMeshTriangles;
+   if(currentHole.theme==='ragnarok')canvas.dataset.ragnarokMeshTriangles=String((geometry.venueShell.count+geometry.venueProps.count)/3);
+   else delete canvas.dataset.ragnarokMeshTriangles;
    if(currentHole.theme==='ashfall')canvas.dataset.ashfallMeshTriangles=String((geometry.venueShell.count+geometry.venueProps.count)/3);
    else delete canvas.dataset.ashfallMeshTriangles;
    if(hole.city){
@@ -2785,7 +2899,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    const casters=[geometry.structures,geometry.plants,geometry.native];
    if(currentHole.theme==='desert-canyon')casters.push(geometry.venueProps);
    if(hole.city||currentHole.theme==='ashfall')casters.push(geometry.venueShell);
-   if(currentHole.theme==='ashfall')casters.push(geometry.venueProps);
+   if(currentHole.theme==='ashfall'||currentHole.theme==='ragnarok'||paradeCourse(currentHole.theme))casters.push(geometry.venueProps);
    shadowPass(stat,hole.sm,casters);
    if(hole.lighting)shadowPass(fine,hole.gm,casters);
    if(geometry.teeMarks.count)shadowPass(small,hole.tm,[geometry.teeMarks]);
@@ -2910,8 +3024,8 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    gl.uniform4fv(loc.coastalProfile,coastalProfile);
    gl.uniform4fv(loc.paintBounds,hole.paint?.bounds??[0,0,1,1]);
    gl.uniform1i(loc.landscapeCode,hole.city?17:env?.code??0);
-   if(hole.city){
-     const lamps=cityLightsFor(hole.cityLights,eye,ball?[ball.x,0,ball.z]:look);
+   if(hole.city||currentHole.theme==='ragnarok'||currentHole.theme==='mycelium-deep'){
+     const lamps=cityLightsFor(hole.cityLights,eye,ball?[ball.x,0,ball.z]:look,hole.city?16:12);
      gl.uniform1i(loc.cityLightCount,lamps.length/4);
      if(lamps.length)gl.uniform4fv(loc['cityLamps[0]'],lamps);
    }else gl.uniform1i(loc.cityLightCount,0);gl.uniform3fv(loc.surveyedSand,surveyedSand);gl.uniform3fv(loc.shortTurf,hole.shortTurf);
@@ -2965,6 +3079,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
      render.tuftStats=triangles;
    }
    draw(geometry.structures);
+   if(geometry.venueBackdrop.count)draw(geometry.venueBackdrop);
    if(geometry.venueShell.count)draw(geometry.venueShell);
    if(geometry.venueProps.count)draw(geometry.venueProps);
    if(geometry.native.count){

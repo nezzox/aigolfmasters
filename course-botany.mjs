@@ -8,6 +8,11 @@ const habitat=(herb,seed,stone,gravel,leaf,bloom)=>{
 // Relative prevalence and dry-weather colour of local, modelled species,
 // not a botanical inventory. This table only influences rendered cover.
 const region=Object.freeze({
+ 20:habitat(.14,.12,0,[.44,.43,.48],[.35,.49,.33],[.73,.54,.73]),
+ 21:habitat(.055,.11,0,[.29,.27,.39],[.29,.44,.38],[.47,.60,.69]),
+ 22:habitat(.14,.09,0,[.49,.43,.31],[.32,.47,.29],[.70,.57,.33]),
+ 23:habitat(.28,.11,0,[.34,.38,.26],[.29,.53,.27],[.73,.54,.46]),
+ 19:habitat(.022,.095,0,[.310,.273,.242],[.379,.400,.241],[.595,.490,.302]), // Grass thins at the volcanic ash line
  18:habitat(.05,.18,0,[.48,.37,.27],[.43,.39,.24],[.69,.55,.31]), // Ashfall: dry seed stalks
  17:habitat(.05,.06,0,[.40,.41,.45],[.32,.45,.32],[.55,.59,.37]), // Maintained greenway
  16:habitat(.05,.13,.19,[.62,.45,.29],[.40,.41,.19],[.77,.57,.30]), // Copper Spires: sage and dry stone

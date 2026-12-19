@@ -1,3 +1,7 @@
+import {paradeCourse} from './parade-profiles.mjs';
+import {loadParadeAssets} from './parade-venue-art.mjs';
+import {RAGNAROK_ID} from './courses/ragnarok.mjs';
+import {loadRagnarokAssets} from './ragnarok-venue-art.mjs';
 import {loadCityAssets} from './city-venue-art.mjs';
 import {ASHFALL_COUNTY_ID} from './courses/ashfall-county.mjs';
 import {loadAshfallAssets} from './ashfall-venue-art.mjs';
@@ -53,10 +57,13 @@ async function loadCourse(id,options){
  const course=await loadGameplayCourse(id,options);
  if(id===LANTERN_DISTRICT_ID)await loadCityAssets();
  if(id===ASHFALL_COUNTY_ID)await loadAshfallAssets();
+ if(id===RAGNAROK_ID)await loadRagnarokAssets();
+ if(paradeCourse(id))await loadParadeAssets(id);
  return course;
 }
 const cl=(n,a,b)=>Math.max(a,Math.min(n,b)), distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const lieNames={tee:'Tee',fairway:'Fairway',green:'Green',rough:'Rough',heavy:'Deep rough',sand:'Bunker',gravel:'Path / hardpan',water:'Water',out:'Out of bounds'};
+const hazardLabel=()=>currentHole.theme==='ragnarok'?'Lava · 1 penalty stroke':'Water · 1 penalty stroke';
 const skillLabels={power:'Power',control:'Control',curve:'Curve',spin:'Spin'};
 const partLabels=['Head','Arms','Torso','Legs'];
 const defaultParts=fixedRobotModels.map((model,i)=>({model,color:defaultRobotColors[i]}));
@@ -1441,7 +1448,7 @@ function finish(t,quiet=false){
   from=r.end.slice();target=from.slice();activeSwing=null;
   enter('waiting',t);
   ui['scene-title'].textContent=mpReplay.player.name;
-  const detail={holed:'Holed',water:'Water · 1 penalty stroke',out:'Out of bounds · 1 penalty stroke',stopped:'Ball at rest'}[r.result]??'Shot complete';
+  const detail={holed:'Holed',water:hazardLabel(),out:'Out of bounds · 1 penalty stroke',stopped:'Ball at rest'}[r.result]??'Shot complete';
   const awards=r.playerId===mpSelf.id&&mpStrokeRewards?.turn===mpReplay.turn?mpStrokeRewards.awards:[];
   ui['scene-detail'].textContent=[detail,...awards.map(b=>b.label+': +'+money(b.amount)+(b.saved?'':' (not saved)'))].join(' · ');
   refreshHoleGoal();
@@ -1497,7 +1504,7 @@ function finish(t,quiet=false){
   if(penalty)strokes++;
   saveStroke(currentHole.number,from,strokes,strokeBank);
   enter('plan',t,false);
-  ui['scene-title'].textContent=outcome==='water'?'Water · 1 penalty stroke':outcome==='out'?'Out of bounds · 1 penalty stroke':lieNames[surface(...from)];
+  ui['scene-title'].textContent=outcome==='water'?hazardLabel():outcome==='out'?'Out of bounds · 1 penalty stroke':lieNames[surface(...from)];
   const detail=penalty?'Play from the position shown on the map.':activeSwing.type==='putt'?'Putt finished '+distance(from,pin).toFixed(2)+' m from the cup.':'Carry: '+carry.toFixed(1)+' m. Plan your next shot.';
   ui['scene-detail'].textContent=detail+(touchdown?' · '+touchdown.label+': +'+money(landingCredit):'');
   chooseAtBall();

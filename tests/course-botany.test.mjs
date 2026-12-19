@@ -54,7 +54,7 @@ test('desert debris is a render-only sparse field that does not cross playable t
 
 test('all courses and holes all accept deterministic capped habitat tiles without changing lies or grades',async()=>{
  const entries=COURSE_CATALOG.filter(c=>c.status==='published');
- assert.equal(entries.length,30);
+ assert.equal(entries.length,35);
  let checked=0,nonempty=0;const biomes=new Set();
  try{
   for(const entry of entries){
@@ -88,7 +88,7 @@ test('all courses and holes all accept deterministic capped habitat tiles withou
    }
   }
   assert.equal(checked,entries.reduce((sum,c)=>sum+c.holeCount,0));
-  assert.equal(biomes.size,18);
+  assert.equal(biomes.size,23);
   assert.ok(nonempty>270);
  }finally{selectHole(1,OLD_COURSE_ID);}
 });

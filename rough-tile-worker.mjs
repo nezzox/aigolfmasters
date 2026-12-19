@@ -14,7 +14,8 @@ self.addEventListener('message',async ({data:{epoch,course,hole,x,z,density,arid
   if(epoch!==latest)return;
   const key=course+':'+hole;
   if(cached!==key){selectHole(hole,course);cached=key;}
-  const classify=arid?(x,z)=>decorationLie(surface(x,z),currentHole.mappedAt(x,z),true):surface;
+  const classify=(x,z)=>currentHole.voidDistance&&currentHole.voidDistance(x,z)<1.9?'out':
+   arid?decorationLie(surface(x,z),currentHole.mappedAt(x,z),true):surface(x,z);
   const data=short?shortTurfTile(x,z,classify,()=>0,anime,roughPreview):roughTile(x,z,classify,()=>0,density,courseBotany(course),4,heavyArt,roughPreview);
   self.postMessage({epoch,x,z,data},[data.buffer]);
  }catch{

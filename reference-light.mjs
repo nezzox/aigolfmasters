@@ -7,6 +7,11 @@ const southeast={bearing:12,sun:[.58,.65,-.48],sky:[.294,.405,.51],bounce:[.242,
 const northeast={bearing:8,sun:[.59,.57,-.56],sky:[.279,.393,.51],bounce:[.223,.188,.139],direct:[2.20,1.99,1.63],radius:64};
 const southern={bearing:9,sun:[-.52,.57,.63],sky:[.29,.414,.55],bounce:[.247,.206,.149],direct:[2.38,2.04,1.52],radius:68};
 const profiles=Object.freeze({
+ 'zephyr-crown':{bearing:25,sun:[-.55,.66,.49],sky:[.45,.53,.68],bounce:[.25,.30,.39],direct:[2.13,1.98,1.80],radius:64},
+ 'mycelium-deep':{bearing:7,sun:[-.58,.54,.61],sky:[.193,.229,.34],bounce:[.122,.141,.227],direct:[1.07,1.16,1.37],radius:59},
+ 'meridian-works':{bearing:137,sun:[-.61,.43,.66],sky:[.40,.436,.49],bounce:[.28,.215,.175],direct:[2.53,1.90,1.28],radius:65},
+ 'verdigris-basin':{bearing:56,sun:[-.44,.60,.66],sky:[.337,.443,.462],bounce:[.215,.264,.17],direct:[2.14,1.99,1.53],radius:63},
+ ragnarok:{bearing:21,sun:[-.55,.46,.70],sky:[.39,.395,.47],bounce:[.25,.17,.19],direct:[1.78,1.22,1.01],radius:64},
  'ashfall-county':{bearing:34,sun:[-.55,.37,.74],sky:[.45,.44,.47],bounce:[.30,.22,.15],direct:[2.38,1.67,1.08],radius:64},
  'lantern-district':{bearing:38,sun:[-.66,.24,.68],sky:[.38,.42,.60],bounce:[.21,.16,.17],direct:[1.32,.93,.76],radius:64},
  'copper-spires':{bearing:247,sun:[-.57,.57,.53],sky:[.318,.425,.556],bounce:[.282,.215,.152],direct:[2.52,2.14,1.56],radius:71},
