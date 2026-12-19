@@ -379,14 +379,6 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .bag-slot select{min-width:0;width:100%;padding:5px}
 #shot-distance strong,#shot-distance small,#result-shot-distance strong,#result-shot-distance small{display:block}
 #shot-distance small,#result-shot-distance small{font-size:.77rem}
-#shot-distance svg,#result-shot-distance svg{width:104px;height:50px;display:block;margin:2px auto}
-.recap-limit{fill:#74d4ec28;stroke:#80d2e8;stroke-width:1;stroke-dasharray:2 2}
-.recap-grid{fill:none;stroke:#9cbbaa70;stroke-width:1}
-.recap-link{stroke:#99daf9;stroke-width:1;stroke-dasharray:3 2}
-.recap-plan{fill:none;stroke:#d2a84e;stroke-width:2}
-.recap-actual{fill:#51bfe9;stroke:#174c65;stroke-width:1}
-.recap-legend{font-weight:500}
-
 /* Hole-out feedback without pausing a shared replay. */
 .hole-score-badge,#result .result-wrap h2[data-hole-score]{
  --score-ink:#f7ecd0;--score-edge:#b39659;
@@ -596,3 +588,20 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .anime-edition .club-compare-metrics>span{background:#d6e9e9}
 .anime-edition .club-compare-delta[data-direction="gain"]{color:#1e632f}
 .anime-edition .club-compare-delta[data-direction="tradeoff"]{color:#875021}
+
+/* Actual Blender head silhouettes in the equipment catalog. */
+.club-catalog-art{display:block;width:70px;height:auto;object-fit:contain;aspect-ratio:94/58;border-radius:8px;
+  background:radial-gradient(ellipse at 60% 48%,#56777b80,#101e2b55 68%,#14232d);filter:drop-shadow(0 3px 4px #0719225e)}
+.club-shop-product{display:grid;grid-template-columns:70px minmax(0,1fr);align-items:start;gap:8px;min-width:0}
+.club-shop-product>div{min-width:0}
+.club-bag-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.club-bag-heading .club-catalog-art{width:53px}
+@media(max-width:480px){.club-shop-product{grid-template-columns:58px minmax(0,1fr)}.club-catalog-art{width:58px}}
+
+/* The selected Blender model is also readable beside the on-course selector. */
+.planner .club-label:has(#course-club-art:not([hidden])){display:grid;grid-template-columns:auto 2.45em minmax(0,1fr);gap:.35em}
+.planner .club-label #course-club-art{display:block;width:100%;height:auto;border-radius:.32em;background:#1b3042}
+.planner .club-label #course-club-art[hidden]{display:none}
+.planner .club-label:has(#course-club-art:not([hidden])) select{width:100%;max-width:none}
+.planner .plan-controls:has(#putt-tools:not([hidden])) .club-label:has(#course-club-art:not([hidden])){grid-template-columns:2.45em minmax(0,1fr)}
+.planner .plan-controls:has(#putt-tools:not([hidden])) .club-label:has(#course-club-art:not([hidden]))>span{grid-column:1/-1}

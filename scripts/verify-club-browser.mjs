@@ -23,8 +23,12 @@ try {
   const panel=page.locator('#menu-panel-bag');
   await page.locator('#menu-bag').click();
   const select=page.locator('#bag-club-driver'),compare=page.locator('#bag-compare-driver');
+  const bagArt=compare.locator('..').locator('.club-catalog-art');
+  const equippedArt=await bagArt.getAttribute('src');
+  assert.match(equippedArt,/^data:image\/svg\+xml/);
   assert.match(await compare.textContent(),/Currently equipped.*Carry223\.4 m.*Aim ring radius34\.6 m/);
   await select.selectOption('starter/driver');
+  assert.notEqual(await bagArt.getAttribute('src'),equippedArt);
   assert.match(await compare.textContent(),/Compared with Ball-away Launchline Driver.*Carry206\.9 m−16\.6 m.*Aim ring radius33\.4 m−1\.2 m tighter/);
   assert.equal((await save()).equipment.bag[0],'ball-away/driver');
   await page.screenshot({path:out+'/Bag-'+suffix+'.png'});
@@ -37,10 +41,14 @@ try {
   await page.locator('#menu-shop').click();
   const card=page.locator('.shop-club-comparison').filter({has:page.getByText('Ball-away Launchline Driver',{exact:true})});
   assert.match(await card.textContent(),/Compared with Original Driver.*\+16\.6 m.*\+1\.2 m wider/);
+  const launchlineArt=await card.locator('.club-catalog-art').getAttribute('src');
+  assert.equal(launchlineArt,equippedArt);
+  await card.locator('.club-catalog-art').evaluate(img=>img.decode());
   await page.screenshot({path:out+'/Shop-'+suffix+'.png'});
   await page.locator('#shop-brand').selectOption('pong');
   const pong=page.locator('.shop-club-comparison').filter({has:page.getByText('Pong Anchor Driver',{exact:true})});
   assert.match(await pong.textContent(),/Buy · .* Crypt/);
+  assert.notEqual(await pong.locator('.club-catalog-art').getAttribute('src'),launchlineArt);
   await pong.getByRole('button',{name:/Buy/}).click();
   assert.equal((await save()).equipment.bag[0],'pong/driver');
   assert.equal((await save()).equipment.owned.includes('pong/driver'),true);

@@ -1,3 +1,4 @@
+import {HANGAR_ID,POLAR_ID} from './courses/creative-venues.mjs';
 import {drawElderwild} from './elderwild-art.mjs';
 import {drawGranvikScenery} from './granvik-art.mjs';
 import {drawSakuraTree,drawSakuraProps} from './sakura-art.mjs';
@@ -21,7 +22,7 @@ import {TURNBERRY_LIGHT_GRID} from './course-registry.mjs';
 import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,grownCrown} from './vegetation.mjs';
 
 const ids={
- 'elderwild-highlands':'elderwild',[SAKURA_ID]:'sakura','granvik-golf-club':'nordic','ullna-golf-cc':'nordic',
+ [HANGAR_ID]:'hangar',[POLAR_ID]:'polar','elderwild-highlands':'elderwild',[SAKURA_ID]:'sakura','granvik-golf-club':'nordic','ullna-golf-cc':'nordic',
  'abu-dhabi-national':'desert','emirates-majlis':'desert','royal-melbourne-west':'sandbelt',
  'tpc-sawgrass-stadium':'wetland','augusta-national':'georgia','bethpage-black':'northeast',
  'pine-valley':'sandhills','pinehurst-no-2':'sandhills','oakmont':'open-park','ulriksdals-gk':'open-park',
@@ -30,6 +31,8 @@ const ids={
  'torrey-pines-south':'cliffs','valderrama':'iberian','wentworth-west':'northeast'
 };
 const profiles=Object.freeze({
+ hangar:{code:15,rough:[.204,.352,.269],heavy:[.133,.239,.211],sand:[.739,.683,.587],grass:[.304,.475,.314],wild:'none',bed:'open',treeCap:0},
+ polar:{code:14,rough:[.315,.490,.443],heavy:[.211,.369,.363],sand:[.763,.779,.730],grass:[.345,.491,.401],wild:'none',bed:'open',treeCap:0},
  elderwild:{code:13,rough:[.295,.416,.254],heavy:[.217,.331,.222],sand:[.807,.755,.650],grass:[.303,.449,.235],wild:'pine',bed:'wood',treeCap:188},
  nordic:{code:13,rough:[.344,.425,.255],heavy:[.255,.345,.216],sand:[.86,.80,.66],grass:[.330,.455,.241],wild:'pine',bed:'wood',treeCap:106},
  sakura:{code:12,rough:[.332,.435,.249],heavy:[.255,.373,.205],sand:[.934,.864,.716],grass:[.305,.472,.218],wild:'sakura',bed:'wood',treeCap:100},
@@ -701,7 +704,7 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
  if(h.theme==='swedish-woodland')drawGranvikScenery({tri,quad,bar,built,MAT,groundHeight,points:shape.points,
   waterAt:(x,z)=>{const pond=lakes.lakeAt(x,z);return pond?(waterlines?.get(pond)?.(x,z)??pond.level):null;}});
  const habitatLie=new Set(['rough','heavy','scrub','heath','wood','grassland','bare_rock','rock']);
- localCourseProps({out:foliage,tri,quad,MAT,code:env.code,number:h.number,route:h.route??[h.tee,h.pin],
+ if(h.theme!=='hangar'&&h.theme!=='polar')localCourseProps({out:foliage,tri,quad,MAT,code:env.code,number:h.number,route:h.route??[h.tee,h.pin],
   ground:groundHeight,allowed:(x,z,pad)=>{
     const k=h.mappedAt(x,z);
     return inView(x,z)&&clear(x,z,pad)&&(habitatLie.has(k)||k===null&&env.code===1);

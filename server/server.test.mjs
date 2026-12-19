@@ -531,3 +531,42 @@ test('career training affects multiplayer shots without changing a legacy player
   assert.equal(event.frameCount,result.frames.length);
  }
 });
+
+test('multiplayer replicates an allowlisted visor face while legacy players keep their original profile',async t=>{
+ const h=await harness(t),p=player('Face Host');
+ p.parts[0].face='foxfire';
+ const a=await h.create('unused',6,{player:p});
+ const b=await h.join(a.code,'Face Guest');
+ assert.equal(a.state.players[0].parts[0].face,'foxfire');
+ assert.equal(b.state.players.find(v=>v.id===a.playerId).parts[0].face,'foxfire');
+ assert.equal(Object.hasOwn(b.state.players.find(v=>v.id===b.playerId).parts[0],'face'),false);
+ p.parts[0].face='not-an-option';
+ assert.equal((await h.request('/api/create',{body:{player:p,length:6}})).status,400);
+ p.parts[0].face='foxfire';p.parts[3].face='foxfire';
+ assert.equal((await h.request('/api/create',{body:{player:p,length:6}})).status,400);
+});
+
+test('both new championship venues run independent authoritative replays',async t=>{
+ const h=await harness(t);
+ for(const courseId of ['skyfoundry-championship','north-pole-open']){
+  const a=await h.create('Venue Host',18,{courseId}),b=await h.join(a.code,'Venue Guest',{supportsCourses:true});
+  const planning=(await h.command(a,'start')).state;
+  assert.equal(planning.courseId,courseId);
+  assert.equal(planning.lastHole,18);
+  assert.equal(planning.weather.rain,0);
+  assert.equal(planning.weather.wet,0);
+  if(courseId==='skyfoundry-championship'){
+   assert.deepEqual([planning.weather.side,planning.weather.tail,planning.weather.gust],[0,0,0]);
+  }
+  await h.command(a,'shot',shot(a,planning));
+  const settled=(await h.command(b,'shot',shot(b,planning))).state;
+  assert.equal(settled.phase,'replay');
+  assert.equal(settled.shots.length,2);
+  assert.ok(settled.shots.every(s=>Number.isFinite(s.end[0])&&Number.isFinite(s.end[1])));
+  assert.deepEqual((await h.read(a)).state,settled);
+  await h.command(a,'ready',{turn:settled.turn});
+  const next=(await h.command(b,'ready',{turn:settled.turn})).state;
+  assert.equal(next.phase,'planning');
+  assert.equal(next.turn,settled.turn+1);
+ }
+});

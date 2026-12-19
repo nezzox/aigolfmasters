@@ -71,3 +71,10 @@ export function weatherForHole(seed,elapsedMs,bearing,snapshot){
  const offset=weatherRoll(seed,0,9)*850;
  return windOnHole(weatherAt(seed,offset+Math.max(0,elapsedMs)/1000),bearing);
 }
+
+// Physical and visual weather agree across local play and multiplayer.
+export function weatherForVenue(hole,seed,elapsedMs,snapshot){
+ if(hole.theme==='hangar')return {side:0,tail:0,gust:0,rain:0,wet:0};
+ const weather=weatherForHole(seed,elapsedMs,hole.bearing,snapshot);
+ return hole.theme==='polar'?{...weather,rain:0,wet:0}:weather;
+}

@@ -7,6 +7,31 @@ import {height,tee,pin} from '../course.mjs';
 const diff=(a,b)=>a.map((v,i)=>v-b[i]);
 const d=(a,b)=>Math.hypot(...diff(a,b));
 const dot=(a,b)=>a.reduce((p,v,i)=>p+v*b[i],0);
+// Sample the rendered solid at the strike point rather than requiring a
+// particular triangle fan. Each ray is local to the same club/ball frame.
+function clubCoordinates(pose){
+ const origin=pose.clubHead.map((v,i)=>v-.022*pose.bladeF[i]);
+ const basis=[pose.clubSide,pose.bladeUp,pose.bladeF];
+ return q=>basis.map(axis=>dot(diff(q,origin),axis));
+}
+const strikeSamples=[[0,0],[-.008,-.004],[.008,-.004],[-.008,.004],[.008,.004]];
+function faceDepth(mesh,[x,y]){
+ let nearest=-Infinity;
+ for(const [a,b,c] of mesh){
+  const area=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);
+  if(Math.abs(area)<1e-10)continue;
+  const u=((b[1]-c[1])*(x-c[0])+(c[0]-b[0])*(y-c[1]))/area;
+  const v=((c[1]-a[1])*(x-c[0])+(a[0]-c[0])*(y-c[1]))/area;
+  const w=1-u-v;
+  if(Math.min(u,v,w)>=-1e-7)nearest=Math.max(nearest,u*a[2]+v*b[2]+w*c[2]);
+ }
+ return nearest;
+}
+function assertSolidStrike(mesh){
+ near(faceDepth(mesh,strikeSamples[0]),0,1e-5);
+ for(const sample of strikeSamples.slice(1))assert.ok(Math.abs(faceDepth(mesh,sample))<.007,
+   'strike point is surrounded by a solid face');
+}
 const address={robot:tee,aim:pin,selectedClub:starterClubs[0],phase:'swing'};
 const play=(pickupProgress,props={})=>robotPose({...address,...props,pickupProgress});
 const near=(x,y,n=1e-5)=>assert.ok(Math.abs(x-y)<n,`${x} != ${y}`);
@@ -137,16 +162,16 @@ test('each club family has a smooth distinct solid face at the established strik
  const shapeExtents=[];
  for(const club of chosen){
   const at={...address,selectedClub:club,swingClub:club.kind==='putter'?'putt':'full',swingProgress:SWING_IMPACT};
-  const p=robotPose(at),center=p.clubHead.map((v,i)=>v-.022*p.bladeF[i]);
-  const dimensions=[[],[],[]],curved=new Set();
-  let hit=0;
+  const project=clubCoordinates(robotPose(at));
+  const dimensions=[[],[],[]],curved=new Set(),mesh=[];
   drawRobot([],at,{triSurface:(_,c,f,ps,ns)=>{
-   if(ps.some(q=>d(q,center)>.124))return;
-   if(ps.some(q=>d(q,center)<1e-6))hit++;
+   const local=ps.map(project);
+   if(local.some(q=>Math.hypot(...q)>.124))return;
+   if(f==='metal')mesh.push(local);
    if(d(ns[0],ns[1])>.024&&d(ns[0],ns[2])>.024)curved.add(ns[0].map(v=>Math.round(v*20)).join(','));
-   for(const q of ps)for(let i=0;i<3;i++)dimensions[i].push(dot(diff(q,center),[p.clubSide,p.bladeUp,p.bladeF][i]));
+   for(const q of local)for(let i=0;i<3;i++)dimensions[i].push(q[i]);
   }});
-  assert.ok(hit>=30,club.kind+' face must cover the existing impact point');
+  assertSolidStrike(mesh);
   assert.ok(curved.size>=100,club.kind+' face, shoulders and crown should be smoothly curved');
   shapeExtents.push(dimensions.map(values=>Math.round((Math.max(...values)-Math.min(...values))*1000)).join(','));
  }
@@ -198,17 +223,20 @@ test('a green presentation hides the bag but retains the putter, and never start
  near(d(reference.clubHead,actual.clubHead),0);
  for(const [i,arm] of actual.arms.entries())near(d(arm.hand,reference.arms[i].hand),0);
  const count=state=>{
-  let fabric=0,clubFace=0;
-  const centre=actual.clubHead.map((v,i)=>v-.022*actual.bladeF[i]);
+  let fabric=0;
+  const project=clubCoordinates(actual),strikingMesh=[];
   drawRobot([],state,{triSurface:(_,rgb,finish,ps)=>{
     if(rgb[0]===.080&&rgb[1]===.144&&rgb[2]===.209&&finish==='rubber')fabric++;
-    if(ps.some(q=>d(q,centre)<1e-6))clubFace++;
+    if(finish!=='metal')return;
+    const local=ps.map(project);
+    if(local.every(q=>Math.hypot(...q)<.124))strikingMesh.push(local);
   }});
-  return {fabric,clubFace};
+  return {fabric,strikingMesh};
  };
  assert.ok(count({...strike,hideBag:false,pickupProgress:null}).fabric>20);
- assert.equal(count(strike).fabric,0);
- assert.ok(count(strike).clubFace>=30);
+ const visible=count(strike);
+ assert.equal(visible.fabric,0);
+ assertSolidStrike(visible.strikingMesh);
 });
 
 test('renderer can cache only the parked bag while the held club follows the robot',()=>{

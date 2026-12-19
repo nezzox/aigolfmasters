@@ -1,3 +1,4 @@
+import {HANGAR_ID,POLAR_ID,createCreativeVenue} from './courses/creative-venues.mjs';
 import {ELDERWILD_ID,createElderwildCourse} from './courses/elderwild.mjs';
 import {GRANVIK_ID,createGranvikCourse} from './courses/granviksbanan.mjs';
 import {SAKURA_ID,createSakuraCourse} from './courses/sakura-valley.mjs';
@@ -33,8 +34,10 @@ export const COURSE_CATALOG=Object.freeze([
  ['ulriksdals-gk','Ulriksdals Golfklubb','Solna, Sweden','published',9],
  [SAKURA_ID,'Sakura Valley','Japan · Creative','published'],
  [GRANVIK_ID,'Granvik Golf Club','Sweden · Creative','published'],
- [ELDERWILD_ID,'Elderwild Highlands','Fantasy Highlands · Creative','published']
-].map(([id,name,location,status='research',holeCount=18])=>Object.freeze({id,name,location,holeCount,status:TRUE_COURSES_RELEASED?'published':status,...([SAKURA_ID,GRANVIK_ID,ELDERWILD_ID].includes(id)?{creative:true}:{})})));
+ [ELDERWILD_ID,'Elderwild Highlands','Fantasy Highlands · Creative','published'],
+ [HANGAR_ID,'Skyfoundry Championship','Indoor Hangars · Creative','published'],
+ [POLAR_ID,'North Pole Open','North Pole · Creative','published']
+].map(([id,name,location,status='research',holeCount=18])=>Object.freeze({id,name,location,holeCount,status:TRUE_COURSES_RELEASED?'published':status,...([SAKURA_ID,GRANVIK_ID,ELDERWILD_ID,HANGAR_ID,POLAR_ID].includes(id)?{creative:true}:{})})));
 const entries=new Map(COURSE_CATALOG.map(course=>[course.id,course]));
 export const courseEntry=id=>entries.get(id)??null;
 
@@ -262,6 +265,7 @@ const terrainById=new Map([
 /** Draft courses remain hidden in production. The development entry point
  * must opt in explicitly to unpublished elevation and reference profiles. */
 export async function fetchSurveyCourse(id,options={}){
+ if(id===HANGAR_ID||id===POLAR_ID)return createCreativeVenue(courseEntry(id));
  if(id===SAKURA_ID)return createSakuraCourse(courseEntry(id));
  if(id===ELDERWILD_ID)return createElderwildCourse(courseEntry(id));
  if(id===GRANVIK_ID)return createGranvikCourse(courseEntry(id));

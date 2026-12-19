@@ -8,6 +8,8 @@ const habitat=(herb,seed,stone,gravel,leaf,bloom)=>{
 // Relative prevalence and dry-weather colour of local, modelled species,
 // not a botanical inventory. This table only influences rendered cover.
 const region=Object.freeze({
+ 14:habitat(.05,.13,.06,[.58,.65,.70],[.37,.52,.46],[.58,.68,.67]), // Frosted Arctic grass
+ 15:habitat(.02,.05,0,[.40,.43,.48],[.30,.44,.33],[.48,.61,.41]), // Maintained indoor turf
  1:habitat(.05,.13,.29,[.58,.48,.34],[.39,.40,.22],[.72,.59,.32]), // Desert: stone, dry bunchgrass
  2:habitat(.24,.18,.13,[.52,.46,.32],[.27,.41,.29],[.72,.59,.38]), // Sandbelt heath
  3:habitat(.28,.29,.02,[.31,.30,.21],[.25,.44,.28],[.49,.47,.29]), // Wetlands

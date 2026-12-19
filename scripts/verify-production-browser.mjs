@@ -141,6 +141,12 @@ try{
  await page.waitForFunction(()=>qa.commits.length===1,{},{timeout});
  await page.waitForFunction(()=>qa.phase.some(s=>s.includes('BALL CAM')),{},{timeout});
  await shotPlan(page);
+ const finish=page.locator('#shot-distance');
+ assert.match(await finish.locator('.shot-total').textContent(),/^\d+(?:\.\d+)? m$/);
+ assert.match(await finish.locator('.shot-deviation').textContent(),/^\d[\d,.]*% off plan$/);
+ assert.equal(await finish.locator(':scope > *').count(),2);
+ await finish.evaluate(node=>Promise.all(node.getAnimations().map(anim=>anim.finished)));
+ await renderShotImage(page,'desktop-shot-finish');
  const [intent]=await page.evaluate(()=>qa.commits);
  await loadCourse(intent.course,{fetchFile:async u=>new Response(await readFile(u))});
  selectHole(intent.hole,intent.course);
@@ -225,6 +231,9 @@ try{
     await p.locator('#hole-goal-dialog button').click();
    await shotPlan(p);
   }
+  await a.locator('#mp-roster').getByRole('row').first().waitFor();
+  await layout(a,'#mp-player-list');
+  await renderShotImage(a,'desktop-multiplayer-leaderboard');
   await host.context.close();await guest.context.close();
   console.log('Local multiplayer: create, join, refresh/reclaim, both clients started and planning.');
  }

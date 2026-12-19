@@ -1,3 +1,4 @@
+import {robotPartFaceValid} from './robot-face-choice.mjs';
 import {skillNames,validBuild} from './golf.mjs';
 import {validCheckpoint} from './round.mjs';
 import {clubById,starterBag,shopClubs} from './equipment.mjs';
@@ -16,8 +17,8 @@ const ownSet=new Set(shopClubs.map(c=>c.id)),starters=new Set(starterBag);
 function golferOf(player){
  if(player===null)return null;
  if(!record(player)||!record(player.skills)||!validBuild(player.skills)||!Array.isArray(player.parts)||player.parts.length!==4||
-    player.parts.some(p=>!record(p)||!int(p.model,0,49)||typeof p.color!=='string'||!/^#[0-9a-f]{6}$/i.test(p.color)))invalid();
- return {skills:fields(player.skills,skillNames),parts:player.parts.map(p=>fields(p,['model','color']))};
+    player.parts.some((p,i)=>!record(p)||!int(p.model,0,49)||typeof p.color!=='string'||!/^#[0-9a-f]{6}$/i.test(p.color)||!robotPartFaceValid(p,i)))invalid();
+ return {skills:fields(player.skills,skillNames),parts:player.parts.map(p=>fields(p,['model','color','face']))};
 }
 function equipmentOf(e){
  if(!record(e)||!Array.isArray(e.owned)||e.owned.length>ownSet.size||new Set(e.owned).size!==e.owned.length||
@@ -59,7 +60,7 @@ export async function readCareerFile(text,loadCourse){
     !record(c.upgrades)||!skillNames.every(k=>int(c.upgrades[k],0,200))||!record(c.rounds))invalid();
  const golfer=golferOf(c.golfer),equipment=equipmentOf(c.equipment),upgrades=fields(c.upgrades,skillNames);
  const entries=Object.entries(c.rounds);
- if(entries.length>20||entries.some(([id])=>!courseId(id)))invalid();
+ if(entries.some(([id])=>!courseId(id)))invalid();
  const rounds=Object.fromEntries(entries.map(([id,r])=>[id,checkpointOf(r,id)]));
  let round=null;
  if(c.round!==null){

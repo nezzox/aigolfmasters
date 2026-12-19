@@ -1,4 +1,4 @@
-import {drawRobot,robotPose} from './robot3d.mjs';
+import {drawRobot,robotPose,robotHelmetCenter} from './robot3d.mjs';
 import {makeProgram,lookAxes} from './view3d.mjs';
 import {makeBlenderArmor} from './native-blender-robot.mjs';
 
@@ -87,7 +87,7 @@ function triSurface(a,c,finish,points,normals){
 }
 // A workshop model lives on its own level floor, not the current hole's tee.
 const studioPose={robot:[0,0],aim:[0,100],groundHeight:()=>0,studio:true,phase:'studio'};
-const faceCenter=robotPose(studioPose).head;
+const faceCenter=robotHelmetCenter(robotPose(studioPose));
 const studioArt={
  triSurface,
  tri:(a,c,...pts)=>triSurface(a,c,'metal',pts),
@@ -123,9 +123,9 @@ export function robotStudio(canvas,{anime=false,linksTrim=()=>false}={}){
    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
    count=data.length/10;modelKey=key;
   }
-  const center=faceCloseUp?faceCenter:[-.75,.953,0],rad=2.6;
-  const eye=[center[0]+Math.cos(angle)*rad,center[1]+.28,center[2]+Math.sin(angle)*rad];
-  const {r,k,u}=lookAxes(eye,center),fit=Math.min(.93,w/h*2.35)*(faceCloseUp?3.2:1);
+  const center=faceCloseUp?faceCenter:[-.75,1.015,0],rad=2.6,yaw=angle-(faceCloseUp?.34:0);
+  const eye=[center[0]+Math.cos(yaw)*rad,center[1]+.28,center[2]+Math.sin(yaw)*rad];
+  const {r,k,u}=lookAxes(eye,center),fit=Math.min(.93,w/h*2.35)*(faceCloseUp?3.65:1);
   gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);gl.useProgram(program);gl.bindVertexArray(vao);
   gl.uniform3fv(loc.center,center);gl.uniform3fv(loc.rightDir,r);gl.uniform3fv(loc.upDir,u);

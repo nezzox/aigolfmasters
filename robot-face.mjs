@@ -1,17 +1,7 @@
 export const helmetNames=['Pilot','Blade','Crown','Scout','Prow','Halo','Dome','Wraith','Cowl','Aero'];
-export const faceNames=['Friendly','Focused','Playful','Surprised','Calm'];
-// Keep the four-part profile format so old careers and room snapshots
-// still load. The tens digit of the former head model is the face mood.
-export const fixedRobotModels=Object.freeze([8,17,3,11]);
-export function robotFaceMood(model){
- return Number.isInteger(model)&&model>=0&&model<50?Math.floor(model/10):0;
-}
-export function robotFaceModel(mood){
- return fixedRobotModels[0]+10*(Number.isInteger(mood)&&mood>=0&&mood<faceNames.length?mood:0);
-}
-export function normalizeRobotParts(parts){
- return fixedRobotModels.map((model,i)=>({model:i===0?robotFaceModel(robotFaceMood(parts[0]?.model)):model,color:parts[i]?.color}));
-}
+import {faceNames,isExtraRobotFace} from './robot-face-choice.mjs';
+import {extraScreenFace} from './robot-face-art.mjs';
+export {faceNames,faceOptions,fixedRobotModels,normalizeRobotParts,robotFaceChoice,robotHeadWithFace,robotFaceModel,robotFaceMood} from './robot-face-choice.mjs';
 const tints=[
  [.20,.89,1], [.39,.73,1], [.53,1,.85], [.97,.72,.34], [.73,.59,1],
  [.33,.87,1], [.72,.88,1], [.96,.57,.79], [.20,.90,1], [.70,1,.72],
@@ -30,6 +20,7 @@ const ribbon=(x,y,n=14)=>strip(n,t=>{
 });
 const cache=new Map();
 export function screenFace(id){
+ if(isExtraRobotFace(id))return extraScreenFace(id);
  if(cache.has(id))return cache.get(id);
  const shape=id%10,mood=Math.floor(id/10),color=tints[shape],strokes=[];
  const spread=[.30,.35,.29,.34,.32,.38,.31,.29,.33,.32][shape];

@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-78.7">
+  <meta name="agm-build" content="true-courses-79">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
-  <title>AI Golf Masters · Anime Edition</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-78.7">
-  <link rel="stylesheet" href="./cel-preview.css?v=true-courses-78.7">
+  <title>AI Golf Masters · 79 Preview</title>
+  <link rel="stylesheet" href="./style.css?v=true-courses-79">
+  <link rel="stylesheet" href="./cel-preview.css?v=true-courses-79">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <script type="importmap" data-native-3d>{"imports":{"three":"./golf-render-lab/vendor/three/build/three.module.js","three/addons/":"./golf-render-lab/vendor/three/addons/"}}</script>
-  <script type="module" src="./game-entry.mjs?v=true-courses-78.7"></script>
+  <script type="module" src="./game-entry.mjs?v=true-courses-79"></script>
 </head>
 <body class="anime-edition">
   <main class="game-shell" aria-label="Game view">
@@ -101,7 +101,7 @@
         <p id="map-shot-description" hidden></p>
         <p id="map-player-balls" hidden></p>
         <div class="plan-controls">
-          <label class="club-label" for="club"><span>CLUB</span><select id="club"></select></label>
+          <label class="club-label" for="club"><span>CLUB</span><img id="course-club-art" alt="" width="94" height="58" decoding="async" hidden><select id="club"></select></label>
           <p id="club-lie-note" class="club-lie-note" hidden></p>
           <label class="range-label" for="curve"><span>CURVE <output id="curve-value">Straight</output></span><input id="curve" type="range" min="-55" max="55" value="0"></label>
           <label class="range-label" for="spin"><span>SPIN <output id="spin-value">Neutral</output></span><input id="spin" type="range" min="-100" max="100" value="0"></label>

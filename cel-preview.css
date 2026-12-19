@@ -84,3 +84,40 @@
 .anime-edition:has(#scene[data-style="anime"]) .scene-vignette{
  background:linear-gradient(180deg,#19607a41,transparent 23%,transparent 84%,#124c3b38)
 }
+
+/* Score panels and shot finish use the same ink, mint and sun-yellow as the menus. */
+.anime-edition .mp-player-list{
+ background:#f1faf3;border:2px solid #d5f7f3;color:#193e51;
+ box-shadow:0 4px #154a686b,0 8px 22px #133e5945;
+ scrollbar-color:#64a7b3 #e0f3f1;
+}
+.anime-edition .mp-leaderboard thead th{background:#1b5874;color:#fff4d1;border-color:#76b8c5;font-weight:850}
+.anime-edition .mp-leaderboard tbody tr:nth-child(even)>*{background:#dff2ee}
+.anime-edition .mp-leaderboard tbody tr+tr>*{border-color:#b1d5d9}
+.anime-edition .mp-leaderboard tbody tr[data-self]>*{background:#ffe5a0;color:#563c13}
+.anime-edition .mp-leaderboard tbody td:first-child{color:#145871;font-weight:850}
+.anime-edition .mp-leaderboard tbody td:nth-child(3){color:#295d66}
+.anime-edition #mp-turn-status,.anime-edition #mp-clock{background:#194861;border-color:#9cdbec;color:#fff4d1;border-radius:8px}
+.anime-edition .shot-distance{background:#fffaf0;color:#143746;border:2px solid #fff9d8;border-radius:16px;padding:8px 20px;box-shadow:0 4px #c08522,0 0 0 2px #18455e,0 9px 22px #153d5966}
+.anime-edition .shot-distance:empty{visibility:hidden}
+.anime-edition .shot-total{font-weight:900;font-size:clamp(1.25rem,5vw,2rem);line-height:1.04;letter-spacing:-.04em}
+.anime-edition .shot-deviation{color:#206279;font-weight:800;margin-top:3px}
+.anime-edition #result-shot-distance:not(:empty){width:fit-content;margin:6px auto 12px;padding:7px 18px;background:#dff3ea;color:#143746;border:1px solid #a7d9d3;border-radius:12px;text-align:center}
+.anime-edition .scorecard{border-color:#a8cdcd}
+.anime-edition .scorecard summary{color:#20566d}
+.anime-edition .scorecard thead{background:#d6f1ee;color:#153f55}
+.anime-edition .scorecard :is(th,td){border-color:#bbd7d688}
+.anime-edition #result .purse{color:#285d67}
+.anime-edition :is(.hole-score-badge,#result .result-wrap h2[data-hole-score]){
+ --score-bg:#e1f4f3;--score-edge:#9ecfd1;--score-ink:#17465d;
+ background:var(--score-bg);border-radius:14px;box-shadow:0 3px #24617d26;
+}
+.anime-edition :is(.hole-score-badge[data-tone="under"],#result .result-wrap h2[data-hole-score="under"]){--score-bg:#ffe8a0;--score-edge:#e3ba52;--score-ink:#5c3d0f}
+.anime-edition :is(.hole-score-badge[data-tone="over"],#result .result-wrap h2[data-hole-score="over"]){--score-bg:#ffebe3;--score-edge:#e2afa6;--score-ink:#673c36}
+.anime-edition .hole-score-badge small{color:inherit}
+@media (prefers-reduced-motion:no-preference){
+ .anime-edition .shot-distance:not(:empty){animation:golf-finish-in .18s ease-out both}
+ @keyframes golf-finish-in{from{opacity:0;translate:0 5px}to{opacity:1;translate:0}}
+}
+.anime-edition .scorecard tbody tr[data-self]>*{background:#e2f5ef;color:#174e63}
+.anime-edition .scorecard tbody tr[data-winner]>:first-child{background:#ffe5a0;color:#563c13;font-weight:900}

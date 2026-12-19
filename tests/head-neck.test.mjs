@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {robotPose,drawRobot} from '../robot3d.mjs';
+import {robotPose,drawRobot,robotHelmetCenter,ROBOT_HEAD_SCALE} from '../robot3d.mjs';
 import {tee,pin} from '../course.mjs';
 import {starterClubs} from '../equipment.mjs';
 
@@ -15,11 +15,14 @@ test('a convex posterior helmet silhouette stays rounded while the visor faces d
   {phase:'swing',swingProgress:0},{phase:'swing',swingProgress:.48},
   {phase:'swing',swingProgress:.67,swingClub:'putt'},{phase:'plan',planningIdle:true,idleTime:1.75}
  ]){
-  const state={...base,...mode},p=robotPose(state),rear=new Map();
+  const state={...base,...mode},p=robotPose(state),headCenter=robotHelmetCenter(p),rear=new Map();
   drawRobot([],state,{triSurface:(_,rgb,finish,tri)=>{
    if(finish!=='matte'||rgb[0]<.5||rgb[0]<rgb[1]*2||rgb[0]<rgb[2]*2)return;
    for(const v of tri){
-    const rel=sub(v,p.head),x=dot(rel,p.headSide),y=dot(rel,p.headUp),z=dot(rel,p.gaze);
+    // Undo the documented uniform scale and chin-anchor translation so
+    // this still verifies exactly the original sampled contour and tolerances.
+    const rel=sub(v,headCenter).map(n=>n/ROBOT_HEAD_SCALE);
+    const x=dot(rel,p.headSide),y=dot(rel,p.headUp),z=dot(rel,p.gaze);
     if(Math.abs(x)<.00001&&z<.015)rear.set(y.toFixed(7),Math.min(rear.get(y.toFixed(7))??Infinity,z));
    }
   }});

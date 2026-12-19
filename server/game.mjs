@@ -1,3 +1,4 @@
+import {robotPartFaceValid} from '../robot-face-choice.mjs';
 import {randomBytes,randomInt} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {OLD_COURSE_ID,courseEntry,currentCourse,currentHole,getCourse,loadCourse,selectHole} from '../course.mjs';
@@ -5,7 +6,7 @@ import {limitTarget,maxCarry,simulate,skillNames,validBuild} from '../golf.mjs';
 import {clubById,starterClubs} from '../equipment.mjs';
 import {ROUND_OPTIONS,multiplayerSections} from '../round.mjs';
 import {multiplayerPrizeAwards,multiplayerPrizePool} from '../multiplayer-prizes.mjs';
-import {weatherForHole} from '../weather.mjs';
+import {weatherForVenue} from '../weather.mjs';
 
 export const PROTOCOL_VERSION='2';
 export const ROOM_SIZE=6;
@@ -70,7 +71,7 @@ function cleanPlayer(value){
  const name=value.name.trim().normalize('NFC');
  if([...name].length<2||[...name].length>24||/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(name))
     invalid('Use 2–24 characters without invisible control characters for your player name.');
- if(!Array.isArray(value.parts)||value.parts.length!==4||!value.parts.every(p=>p&&Number.isInteger(p.model)&&p.model>=0&&p.model<50&&typeof p.color==='string'&&/^#[a-f\d]{6}$/i.test(p.color)))
+ if(!Array.isArray(value.parts)||value.parts.length!==4||!value.parts.every((p,i)=>p&&Number.isInteger(p.model)&&p.model>=0&&p.model<50&&typeof p.color==='string'&&/^#[a-f\d]{6}$/i.test(p.color)&&robotPartFaceValid(p,i)))
     invalid('Invalid robot parts.');
  const s=value.skills;
  if(!s||typeof s!=='object'||!validBuild(s))invalid('Allocate all 50 starting skill points.');
@@ -79,7 +80,7 @@ function cleanPlayer(value){
     Object.keys(training).length!==skillNames.length||!skillNames.every(k=>Object.hasOwn(training,k)&&Number.isInteger(training[k])&&training[k]>=0&&training[k]<=200)))
    invalid('Invalid career training points.');
  const skills=Object.fromEntries(skillNames.map(k=>[k,Math.min(200,s[k]+(training?.[k]??0))]));
- return {name,bag:cleanBag(value.bag),parts:value.parts.map(({model,color})=>({model,color:color.toLowerCase()})),skills};
+ return {name,bag:cleanBag(value.bag),parts:value.parts.map(({model,color,face})=>({model,color:color.toLowerCase(),...(face?{face}:{})})),skills};
 }
 function cleanCode(value){
  if(typeof value!=='string')invalid('Enter a valid lobby code.');
@@ -115,7 +116,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
  const rooms=new Map();
  function weather(room,now){
    const h=roomHole(room);
-   return weatherForHole(room.seed,now-(room.startedAt??now),h.bearing);
+   return weatherForVenue(h,room.seed,now-(room.startedAt??now));
  }
  function bump(room){room.revision++;}
  const active=room=>room.players.filter(p=>p.active);

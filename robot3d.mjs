@@ -1,7 +1,9 @@
 import {height,surface,tee,pin} from './course.mjs';
 import {PHYSICAL_BALL_RADIUS} from './golf.mjs';
-import {bagSlots,starterClubs,clubBrands} from './equipment.mjs';
+import {bagSlots,starterClubs} from './equipment.mjs';
+import {blenderClub} from './blender-club-kit.mjs';
 import {screenFace,robotFaceModel,robotFaceMood} from './robot-face.mjs';
+import {isExtraRobotFace} from './robot-face-choice.mjs';
 
 export const SWING_IMPACT=.67;
 export const CLUB_PICKUP_MS=2800;
@@ -222,7 +224,7 @@ export function fitSwingClub(state){
   return planted.every(Number.isFinite)?planted.reduce((a,b)=>a+b)/planted.length:physicalY;
  };
  const kind=clubKind(selectedClub,state.swingClub);
- const loft=(clubHeadShapes[kind]??clubHeadShapes.iron)[7];
+ const loft=clubStrikeLoft[kind]??clubStrikeLoft.iron;
  const faceNormal=unit(add(baseline.bladeF,mul(baseline.bladeUp,-loft)));
  const tangent=sub([robot[0],ballCentreY,robot[1]],mul(faceNormal,PHYSICAL_BALL_RADIUS));
  const faceCenter=add(add(baseline.clubHead,mul(up,physicalY)),mul(baseline.bladeF,CLUB_FACE_OFFSET));
@@ -350,7 +352,6 @@ export function bagCameraFocus(robot,pickupProgress){
 // Numbering is supplied in the equipment catalog. Older multiplayer replays
 // without a catalog still map the original five club names to their slots.
 const starterSlots=bagSlots.map(slot=>starterClubs.find(club=>club.slot===slot));
-const brandPaint=Object.fromEntries(clubBrands.map(b=>[b.id,b.color]));
 function bagSlot(club){
  return Math.max(0,bagSlots.indexOf(club?.slot??starterClubs.find(c=>c.name===club?.name)?.slot));
 }
@@ -1026,6 +1027,9 @@ const keys=['head','arms','torso','legs'];
 // A compact cowl with a broad brow and tapered chin. The screen is a
 // separate shallow horizontal panel, not a long glass-covered capsule.
 const cowlProfile=[[.058,.064,.013],[.088,.087,.009],[.092,.082,-.006]];
+export const ROBOT_HEAD_SCALE=1.5;
+const headRadius=.122,chinDrop=headRadius*(1-.242);
+export const robotHelmetCenter=p=>add(p.head,mul(p.headUp,chinDrop*(ROBOT_HEAD_SCALE-1)));
 const profileCache=new Map();
 function makeProfile(name,rows){
  const key=name;
@@ -1088,7 +1092,7 @@ function loftMesh(profile,radius,lat,lon){
 }
 function style(parts,i){
  const p=Array.isArray(parts)?parts[i]:parts?.[keys[i]];
- const face=i===0?robotFaceModel(robotFaceMood(Number(p?.model))):null;
+ const face=i===0?(isExtraRobotFace(p?.face)?p.face:robotFaceModel(robotFaceMood(Number(p?.model)))):null;
  const hue=hex(p?.color,hex(defaultRobotColors[i]));
  return {face,hue,shadow:mix(hue,seal,.62)};
 }
@@ -1115,91 +1119,9 @@ function shellTemplate(r,lat,lon,power){
  return shape;
 }
 
-// Metres, measured in the face frame: heel-toe radius, face height,
-// front-to-back depth, toe rise, rear height, rear width, face bulge, loft.
-// Woods have double-curved faces/crowns; irons are compact and toe-weighted;
-// the putter is a wide split-back mallet, not a rescaled iron.
-const clubHeadShapes={
- driver:[.070,.026,.097,.003,.44,.74,.0037,-.045],
- wood:[.061,.020,.073,.001,.50,.70,.0025,.045],
- hybrid:[.052,.020,.053,.005,.60,.77,.0016,.14],
- iron:[.052,.026,.026,.011,.58,.87,0,.37],
- wedge:[.052,.029,.030,.006,.56,.81,0,.63],
- putter:[.065,.013,.061,0,.80,.89,0,0],
-};
-const headMeshCache=new Map();
-const signedPow=(x,p)=>Math.sign(x)*Math.abs(x)**p;
-function clubHeadMesh(kind,compact){
- const key=kind+':'+compact;
- if(headMeshCache.has(key))return headMeshCache.get(key);
- const [width,height,depth,toe,rearH,rearW,bulge,loft]=clubHeadShapes[kind];
- const metalFace=kind!=='driver'&&kind!=='wood'&&kind!=='hybrid';
- const power=kind==='putter'?.53:metalFace?.72:.78;
- const allRings=[
-  // z depth, outline spread, vertical lift. Central striking point
-  // is z=.005, as on the previous face; lips and the rounded heel/sole
-  // run aft of it.
-  [0,.28,0],[.013,.65,0],[.035,.91,0],[.075,1,0],
-  [.15,1.012,.03],[.32,.98,.12],[.57,rearW,.21],
-  [.81,rearW*.81,.18],[.96,rearW*.49,.10],[1,.20,.04],
- ];
- const ringParams=compact?allRings.filter((_,i)=>![0,4,8].includes(i)):allRings;
- const n=compact?22:38;
- const pos=(j,i)=>{
-  const [d,r,lift]=ringParams[j];
-  const a=i*2*Math.PI/n,c=Math.cos(a),q=Math.sin(a);
-  const x=signedPow(c,power)*width*r*(1+(metalFace&&kind!=='putter'?.07*c:0));
-  const sy=signedPow(q,power),y=sy*height*r*(1-d*(1-rearH))+toe*c*r-height*lift;
-  // Split rear shoulders on the mallet leave an open-looking central scoop.
-  const scallop=kind==='putter'?Math.max(0,1-Math.abs(x)/.048)**2*depth*.47*d*d:0;
-  return [x,y,.005-depth*d-bulge*r*r+loft*y+scallop];
- };
- const rings=ringParams.map((_,j)=>Array.from({length:n},(_,i)=>{
-  const p=pos(j,i),du=sub(pos(j,i+1),pos(j,i-1));
-  const dv=sub(pos(Math.min(j+1,ringParams.length-1),i),pos(Math.max(j-1,0),i));
-  return {p,n:unit(cross(dv,du),[0,0,1])};
- }));
- const faceNorm=unit([0,-loft,1]),rearNorm=unit([0,loft,-1]);
- const faceCenter=[0,0,.005],rearCenter=[0,-height*.04,.005-depth+(kind==='putter'?depth*.47:0)];
- const grooves=[];
- if(!compact){
-  const frontTriangles=[];
-  for(let i=0;i<n;i++){
-   const k=(i+1)%n;
-   frontTriangles.push([faceCenter,rings[0][i].p,rings[0][k].p]);
-   for(let j=0;j<3;j++){
-    const a=rings[j],b=rings[j+1];
-    frontTriangles.push([a[i].p,b[i].p,b[k].p],[a[i].p,b[k].p,a[k].p]);
-   }
-  }
-  const frontZ=(x,y)=>{
-   let z=-Infinity;
-   for(const [a,b,c] of frontTriangles){
-    const den=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);
-    if(Math.abs(den)<1e-10)continue;
-    const k=((b[1]-c[1])*(x-c[0])+(c[0]-b[0])*(y-c[1]))/den;
-    const j=((c[1]-a[1])*(x-c[0])+(a[0]-c[0])*(y-c[1]))/den;
-    if(Math.min(k,j,1-k-j)>=-1e-7)z=Math.max(z,k*a[2]+j*b[2]+(1-k-j)*c[2]);
-   }
-   return z+.00024; // shading detail fractionally above the actual milled face
-  };
-  const nRows=kind==='putter'?3:5;
-  for(let i=0;i<nRows;i++){
-   const y=(i-(nRows-1)/2)*height*.235,w=width*(.58-.041*Math.abs(i-(nRows-1)/2));
-   const parts=Array.from({length:11},(_,j)=>{
-    const x=w*(j/5-1),lip=.0006*Math.sin(Math.PI*j/10);
-    return [[x,y,frontZ(x,y)],[x,y+lip,frontZ(x,y+lip)]];
-   });
-   for(let j=1;j<parts.length;j++){
-    const a=parts[j-1],b=parts[j],q=[a[0],b[0],b[1],a[1]];
-    if(q.every(p=>Number.isFinite(p[2])))grooves.push(q);
-   }
-  }
- }
- const model={rings,n,faceNorm,rearNorm,metalFace,faceCenter,rearCenter,grooves};
- headMeshCache.set(key,model);
- return model;
-}
+// Established axial strike plane. Blender equipment is only presentation:
+ // authored impact, hand placement and carry/ballistics are unchanged.
+const clubStrikeLoft={driver:-.045,wood:.045,hybrid:.14,iron:.37,wedge:.63,putter:0};
 
 const shoeSections=[
  // Distance from the heel anchor, half-width, upper height (metres).
@@ -1334,10 +1256,10 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
      if(closed){emit(c,finish,[a,pa,qa],[reverse,reverse,reverse]);emit(c,finish,[b,pb,qb],[axis,axis,axis]);}
    }
  }
- function skin(frame,profile,radius,fill,accent,{lat=11,lon=18,finish='ceramic',zone,glaze}={}){
+ function skin(frame,profile,radius,fill,accent,{lat=11,lon=18,finish='ceramic',zone,glaze,scale=1}={}){
    const {rings,sample}=loftMesh(profile,radius,lat,lon);
    const zero=[[0,0,0],...frame.slice(1)];
-   const place=({p,n},lift=0)=>({p:offset(frame,...add(p,mul(n,lift))),n:offset(zero,...n)});
+   const place=({p,n},lift=0)=>({p:offset(frame,...mul(add(p,mul(n,lift)),scale)),n:offset(zero,...n)});
    const rows=rings.map(r=>r.map(v=>place(v)));
    for(let j=0;j<lat;j++)for(let i=0;i<lon;i++){
      const n=(i+1)%lon,a=rows[j],b=rows[j+1];
@@ -1363,11 +1285,35 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
        quadSmooth(dotIndex===0?[.105,.255,.28]:[.052,.098,.12],'matte',
          surface(x-r,v-r,.0055),surface(x-r,v+r,.0055),surface(x+r,v+r,.0055),surface(x+r,v-r,.0055));
      }
+     const expanded=Boolean(glaze.face.glyph);
+     const ink=c=>armor?mix(glaze.color,c,expanded?.80:.13):c;
+     const expressionPoint=(x,y,lift)=>surface(x*(expanded?.95:.85),y*(expanded?.86:.68)+.01,lift);
      for(const stroke of glaze.face.strokes){
-       const rows=stroke.map(pair=>pair.map(([x,v])=>surface(x*.85,v*.68+.01,.0058)));
+       const rows=stroke.map(pair=>pair.map(([x,v])=>expressionPoint(x,v,.0058)));
        for(let i=1;i<rows.length;i++){
          const a=rows[i-1],b=rows[i];
-         quadSmooth(armor?mix(glaze.color,glaze.face.color,.13):glaze.face.color,'emissive',a[0],a[1],b[1],b[0]);
+         quadSmooth(ink(glaze.face.color),'emissive',a[0],a[1],b[1],b[0]);
+       }
+     }
+     // The Blender relief's tessellated silhouette is projected onto the
+     // glass, so it leaves no floating pieces as the robot turns its head.
+     if(expanded){
+       for(const [channel,mesh] of glaze.face.glyph.entries()){
+         const color=ink(channel?glaze.face.accent:glaze.face.color),projected=new Map();
+         // Put the iris/specular glint or lens accent above its backing.
+         // Equal offsets make layers flicker where tessellations overlap.
+         const lift=(Boolean(channel)!==glaze.face.accentUnder) ? .0088 : .0072;
+         const glyphPoint=(x,y)=>{
+           const key=x+':'+y;
+           if(!projected.has(key))projected.set(key,expressionPoint(x,y,lift));
+           return projected.get(key);
+         };
+         for(let i=0;i<mesh.length;i+=6){
+           const x=mesh[i],y=mesh[i+1],a=mesh[i+2],b=mesh[i+3],d=mesh[i+4],e=mesh[i+5];
+           const v=glyphPoint(x,y),s=glyphPoint(a,b),t=glyphPoint(d,e);
+           const vertices=(a-x)*(e-y)-(b-y)*(d-x)>0?[v,t,s]:[v,s,t];
+           emit(color,'emissive',vertices.map(x=>x.p),vertices.map(x=>x.n));
+         }
        }
      }
    }
@@ -1684,10 +1630,10 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
      bubble(hipFrame,[side*.084,-.014,.016],[.09,.088,.106],porcelain,10,18,.73,'ceramic');
    }
  }
- const headF=[p.head,p.headSide,p.headUp,p.gaze];
+ const headF=[robotHelmetCenter(p),p.headSide,p.headUp,p.gaze];
  const helmet=makeProfile('short-nape-cowl',cowlProfile);
- const cowlSurface=skin(headF,helmet,.122,hs.hue,hs.shadow,{
-   lat:30,lon:48,finish:'ceramic',
+ const cowlSurface=skin(headF,helmet,headRadius,hs.hue,hs.shadow,{
+   scale:ROBOT_HEAD_SCALE,lat:30,lon:48,finish:'ceramic',
    zone:(y,a)=>.20*(1-smooth(-.62,-.29,y))*(.55+.45*Math.abs(Math.cos(a)))*smooth(-.03,.22,Math.sin(a)),
    glaze:{wrap:armor?1.26:1.04,lower:armor?-.52:-.41,upper:armor?.72:.66,rim:[.041,.055,.068],color:[.009,.017,.025],face:screenFace(hs.face)},
  });
@@ -1695,7 +1641,7 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
  const placeOnCowl=(phi,y,lift)=>{
    const {p:at,n}=cowlSurface(y,phi);
    const normal=offset([[0,0,0],...headF.slice(1)],...n);
-   return {p:add(offset(headF,...at),mul(normal,lift)),n:normal};
+   return {p:add(offset(headF,...mul(at,ROBOT_HEAD_SCALE)),mul(normal,lift*ROBOT_HEAD_SCALE)),n:normal};
  };
  // Floating-point planar decals can vanish through the curved skin in
  // side views. Each little sensor samples the very same helmet loft.
@@ -1973,47 +1919,28 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
  if(state.studio)return;
  robotSurface=false;
  function shapeClub(rig,club,compact=false){
-   const family=clubKind(club,state.swingClub),kind=Object.hasOwn(clubHeadShapes,family)?family:'iron',putter=kind==='putter';
+   const kind=clubKind(club,state.swingClub),putter=kind==='putter';
    const {bladeUp,bladeF,shaftTip,handleAxis}=rig;
    const head=add(rig.clubHead,mul(bladeF,-.027)),clubF=[head,rig.clubSide,bladeUp,bladeF];
-   // Leave only a narrow butt cap above the upper hand instead of
-   // a second handle-length projecting behind the wrists.
    const handleTop=clubButt(rig.grip,handleAxis);
-   const shade=brandPaint[club?.brandId];
-   const badge=shade?[1,3,5].map(i=>parseInt(shade.slice(i,i+2),16)/255):alloy;
-   // The steel starts at the same local heel socket in storage and at impact.
-   // Narrower ferrules blend the round shaft into each body's heel.
-   const m=clubHeadMesh(kind,compact),basis=[[0,0,0],...clubF.slice(1)];
-   // A narrow heel is threaded deeper at the body than the broad woods,
-   // so its collar still meets the metal rather than hovering behind it.
-   const heel=m.metalFace&&!putter?offset(clubF,-.033,.004,-.006):offset(clubF,-.042,.011,-.014);
-   stem(heel,lerp(shaftTip,rig.grip,.044),putter?.010:.0105,putter?.007:.0075,
-      putter?darkMetal:alloy,compact?9:14,'metal',false);
-   stem(handleTop,lerp(shaftTip,rig.grip,.036),putter?.008:.009,.006,[.34,.40,.45],compact?8:12);
-   stem(handleTop,add(rig.grip,mul(handleAxis,.126)),.016,.014,seal,compact?7:12,'rubber');
-   if(!compact)stem(handleTop,add(handleTop,mul(handleAxis,.013)),.014,.014,[.71,.76,.71],12,'ceramic');
-   const place=({p,n})=>({p:offset(clubF,...p),n:offset(basis,...n)});
-   const rows=m.rings.map(r=>r.map(place));
-   const strike=m.metalFace?alloy:[.46,.56,.61],sole=m.metalFace?mix(alloy,darkMetal,.45):darkMetal;
-   const crown=m.metalFace?putter?mix(obsidian,badge,.19):mix(alloy,badge,.13):mix(obsidian,badge,.18);
-   const finish=m.metalFace&&!putter?'metal':'lacquer';
-   const front=place({p:m.faceCenter,n:m.faceNorm}),rear=place({p:m.rearCenter,n:m.rearNorm});
-   for(let i=0;i<m.n;i++){
-    const next=(i+1)%m.n,top=Math.sin((i+.5)*Math.PI*2/m.n)>.0;
-    for(let j=0;j<rows.length-1;j++){
-     const a=rows[j],b=rows[j+1];
-     const q=Math.abs(Math.cos((i+.5)*Math.PI*2/m.n));
-     const marker=top&&j>=3&&q<.16;
-     const back=m.metalFace&&!putter&&!top&&j>=4&&j<7&&q<.66;
-     const tone=j<2?strike:j===2?mix(strike,top?crown:sole,.48):
-       marker?mix(crown,badge,.70):back?mix(sole,darkMetal,.45):top?crown:sole;
-     quadSmooth(tone,j<3?'metal':finish,a[i],b[i],b[next],a[next]);
-    }
-    const a=rows[0],b=rows.at(-1);
-    emit(strike,'metal',[front.p,a[i].p,a[next].p],[front.n,a[i].n,a[next].n]);
-    emit(sole,finish,[rear.p,b[next].p,b[i].p],[rear.n,b[next].n,b[i].n]);
+   const baked=blenderClub(club,kind),[strike,crown,inlay,sole]=baked.palette;
+   // The metal hosel overlaps the heel, with the original live shaft right
+   // through the hands. Color-coordinated collars don't change that rig.
+   const metalFace=!['driver','wood','hybrid'].includes(kind);
+   const heel=metalFace&&!putter?offset(clubF,-.034,.003,-.006):offset(clubF,-.041,.009,-.014);
+   const neck=lerp(shaftTip,rig.grip,.055);
+   stem(heel,neck,putter?.010:.0105,putter?.007:.0075,strike,compact?8:12,'metal',false);
+   if(!compact)stem(lerp(heel,neck,.38),lerp(heel,neck,.68),.0108,.0092,inlay,10,'ceramic',false);
+   stem(handleTop,lerp(shaftTip,rig.grip,.036),putter?.008:.009,.006,mix(sole,alloy,.32),compact?8:12);
+   stem(handleTop,add(rig.grip,mul(handleAxis,.126)),.016,.014,mix(seal,crown,.29),compact?7:12,'rubber');
+   if(!compact)stem(handleTop,add(handleTop,mul(handleAxis,.013)),.014,.014,inlay,12,'ceramic');
+   const basis=[[0,0,0],...clubF.slice(1)];
+   const vertices=baked.verts.map(({p,n})=>({p:offset(clubF,...p),n:offset(basis,...n)}));
+   for(const [a,b,c,mat] of baked.triangles){
+    if(compact&&mat===5)continue;
+    const A=vertices[a],B=vertices[b],C=vertices[c];
+    emit(baked.palette[mat],baked.finish[mat],[A.p,B.p,C.p],mat===0||mat===5?undefined:[A.n,B.n,C.n]);
    }
-   for(const q of m.grooves)face(m.metalFace?darkMetal:seal,...q.map(p=>offset(clubF,...p)),'metal');
  }
  if(state.selectedClub&&!state.hideBag){
    // Static bag output can go to its own buffer. Tools that want the

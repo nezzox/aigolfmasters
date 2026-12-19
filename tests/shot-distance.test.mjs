@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {shotDistanceNotice,shotDistanceMeters,lastShotLabel} from '../shot-distance.mjs';
+import {shotDistanceNotice,shotDistanceMeters,lastShotLabel,shotFinishStats} from '../shot-distance.mjs';
 test('distance shows final displacement including bounce and roll from the tee and fairway',()=>{
  const shot={landing:[0,121],end:[0,145],frames:[{x:0,z:0},{x:0,y:18,z:121},{x:11,z:145}]};
  for(const [lie,label] of [['tee','Tee shot'],['fairway','Fairway shot'],['rough','Rough shot'],['heavy','Heavy rough shot']]){
@@ -22,19 +22,13 @@ test('leaderboard uses actual last position for short putts and formats empty ro
  assert.equal(lastShotLabel(undefined),'—');
 });
 
-test('recap judges the physical finish rather than first contact or penalty relief',async()=>{
- const {shotRecap,shotRecapText,recapDiagram}=await import('../shot-distance.mjs');
- const shot={landing:[4,154],end:[0,20],frames:[{phase:'contact',x:4,z:154},{phase:'roll',x:4,z:166}],result:'water'};
- const recap=shotRecap({from:[0,0],aim:[0,150],shot,planned:{landing:[0,154],end:[0,165]},loft:20,ring:{center:[0,165],radius:3}});
- assert.equal(recap.rollout,12);
- assert.deepEqual(recap.comparison,{right:4,ahead:1});
- assert.equal(recap.zone,false);
- const diagram=recapDiagram(recap);
- assert(Math.hypot(diagram.x-52,diagram.y-25)>diagram.radius);
- const inside=shotRecap({from:[0,0],aim:[0,150],shot,loft:20,ring:{center:[4,167],radius:3}});
- assert.equal(inside.zone,true);
- const scale=recapDiagram(inside);
- assert(Math.abs(Math.hypot(scale.x-52,scale.y-25)/scale.radius-1/3)<1e-10);
-
- assert.match(shotRecapText(recap),/Carry 154 m · Rollout 12 m · Total 166 m · 1.0 m long, 4.0 m right vs plan · Outside finish limit/);
+test('finish uses final position rather than carry or penalty relief',()=>{
+ const shot={landing:[0,121],end:[0,20],frames:[{phase:'contact',x:0,z:121},{phase:'roll',x:0,z:171}],result:'water'};
+ assert.deepEqual(shotFinishStats([0,0],shot,{end:[0,180]},[0,140]),{meters:171,deviation:5});
+});
+test('finish percentage includes lateral error and supports putts and aims without a forecast',()=>{
+ assert.equal(shotFinishStats([0,0],{end:[10,100]},{end:[0,100]}).deviation,10);
+ assert.deepEqual(shotFinishStats([1,1],{end:[1,6]},null,[1,5]),{meters:5,deviation:25});
+ assert.deepEqual(shotFinishStats([1,1],{end:[1,1]},null,[1,1]),{meters:0,deviation:null});
+ assert.equal(shotFinishStats([1,1],{end:[Infinity,1]},null,[1,1]),null);
 });
