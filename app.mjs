@@ -991,8 +991,12 @@ function drawMPLeaderboard(state){
    last.textContent=lastShotLabel(mpLastShots.get(p.id));
    row.append(name);
    const {strokes,par}=totalMP(p);
-   const status=p.active===false?'Left':p.connected===false?'Offline':p.done?(p.holeReason==='stroke_limit'?'Limit':'Holed'):state.phase==='planning'?(p.submitted?'Locked':'Planning'):state.phase==='finished'?'Done':p.ready?'Ready':'Watching';
-   for(const value of [status,p.active===false?'—':p.strokes,strokes?scoreLabel(strokes-par):'—'])row.insertCell().textContent=value;
+   const holed=p.done&&p.holeReason==='holed'&&Number.isInteger(p.strokes)&&p.strokes>0;
+   const status=p.active===false?'Left':holed?holeRating(currentHole.par,p.strokes):p.connected===false?'Offline'
+    :p.done?(p.holeReason==='stroke_limit'?'Limit':'Holed'):state.phase==='planning'?(p.submitted?'Locked':'Planning'):state.phase==='finished'?'Done':p.ready?'Ready':'Watching';
+   const statusCell=row.insertCell();
+   statusCell.title=statusCell.textContent=status;
+   for(const value of [p.active===false?'—':p.strokes,strokes?scoreLabel(strokes-par):'—'])row.insertCell().textContent=value;
    return row;
  });
  replaceMPList($('mp-roster'),rows);
@@ -1158,8 +1162,16 @@ function acknowledgeReplay(){
 function multiplayerResult(){
  const par=multiplayerHoles().reduce((n,h)=>n+h.par,0);
  const theScore=totalMP(mpSelf),board=$('scorecard-body'),table=document.createElement('table');
+ const roundComplete=mpState.finishedReason==='round_complete';
+ const lastIndex=mpState.hole-(mpState.firstHole??1);
+ const ratingFor=p=>{
+  const count=p.score?.[lastIndex];
+  return Number.isInteger(count)&&count>0?holeRating(currentHole.par,count):'—';
+ };
  const heading=table.createTHead().insertRow();
- for(const x of ['Place','Player','Holes','Strokes','Score','Prize']){const c=document.createElement('th');c.scope='col';c.textContent=x;heading.append(c);}
+ for(const x of ['Place','Player','Holes','Strokes','Score',...(roundComplete?['Last hole']:[]),'Prize']){
+  const c=document.createElement('th');c.scope='col';c.textContent=x;heading.append(c);
+ }
  const awards=new Map((mpState.prize?.awards??[]).map(award=>[award.playerId,award]));
  const ranked=mpState.players.map(p=>({p,award:awards.get(p.id),...totalMP(p)})).sort((a,b)=>
   (a.award?.place??99)-(b.award?.place??99)||(b.p.active!==false)-(a.p.active!==false)||(a.strokes-a.par)-(b.strokes-b.par));
@@ -1170,20 +1182,21 @@ function multiplayerResult(){
   if(award?.place===1)r.dataset.winner='';
   r.insertCell().textContent=award?.place??'—';
   name.scope='row';name.dir='auto';name.textContent=p.name;r.append(name);
-  for(const x of [p.score?.filter(x=>x!=null).length??0,strokes,p.active===false?'Left':scoreLabel(strokes-par),award?money(award.amount):'—'])r.insertCell().textContent=x;
+  for(const x of [p.score?.filter(x=>x!=null).length??0,strokes,p.active===false?'Left':scoreLabel(strokes-par),
+    ...(roundComplete?[ratingFor(p)]:[]),award?money(award.amount):'—'])r.insertCell().textContent=x;
  }
  board.replaceChildren(table);$('scorecard').open=true;mpReplay=null;
  $('result-shot-distance').textContent='';
  ui['result-kicker'].textContent=courseLabel().toUpperCase()+' · MULTIPLAYER';
  ui.rating.removeAttribute('data-hole-score');
  const lastHoleBadge=$('result-last-hole');
- const currentScore=mpSelf.score?.[mpState.hole-(mpState.firstHole??1)];
- const latestScore=mpState.finishedReason==='round_complete'&&Number.isInteger(currentScore)
+ const currentScore=mpSelf.score?.[lastIndex];
+ const latestScore=roundComplete&&Number.isInteger(currentScore)
   ?holeScoreBadge({hole:mpState.hole,par:currentHole.par,strokes:currentScore}):null;
  lastHoleBadge.replaceChildren(...(latestScore?[latestScore]:[]));
  lastHoleBadge.hidden=!latestScore;
  clearShotToast();
- ui.rating.textContent=mpState.finishedReason==='round_complete'?'Round complete.':'Round ended.';
+ ui.rating.textContent=roundComplete?'Round complete.':'Round ended.';
  ui['result-line'].textContent=mpSelf.name+' · '+theScore.strokes+' strokes · '+scoreLabel(theScore.strokes-theScore.par);
  const storage=prizeStorage(),epoch=progressSave?.prizeEpoch;
  const credit=recordMultiplayerPrize(storage,savePrefix,epoch,mpState,mpSelf.id);
@@ -1367,7 +1380,7 @@ function holeScoreBadge({hole,name,par,strokes}){
 }
 function showShotToast(stats,holeScore){
  const toast=$('shot-distance');
- // Keep your score visible even if another player's replay ends right after yours.
+ // Don't replace a named hole-out with an ordinary shot's distance.
  if(!holeScore&&toast.firstElementChild?.classList.contains('hole-score-badge'))return;
  clearShotToast();paintRecap(toast,stats);
  if(holeScore)toast.prepend(holeScoreBadge(holeScore));
@@ -1396,8 +1409,8 @@ function finish(t,quiet=false){
   const awards=r.playerId===mpSelf.id&&mpStrokeRewards?.turn===mpReplay.turn?mpStrokeRewards.awards:[];
   ui['scene-detail'].textContent=[detail,...awards.map(b=>b.label+': +'+money(b.amount)+(b.saved?'':' (not saved)'))].join(' · ');
   refreshHoleGoal();
-  const holeScore=r.playerId===mpSelf.id&&r.result==='holed'&&Number.isInteger(r.strokes)&&r.strokes>0
-   ?{hole:currentHole.number,par:currentHole.par,strokes:r.strokes}:null;
+  const holeScore=r.result==='holed'&&Number.isInteger(r.strokes)&&r.strokes>0
+   ?{hole:currentHole.number,name:mpReplay.player.name,par:currentHole.par,strokes:r.strokes}:null;
   if(!quiet&&(stats||holeScore))showShotToast(stats,holeScore);
   mpReplay.at=t+730;return;
  }

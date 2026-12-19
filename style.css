@@ -407,7 +407,7 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .hole-score-badge .hole-score-name,#result .result-wrap h2[data-hole-score]{
  font-size:clamp(1.05rem,3.8vw,2.1rem);line-height:1.04;font-weight:900;letter-spacing:.065em;
 }
-.hole-score-badge small{display:block;color:#e5edde;margin-top:4px;font-size:.73rem}
+.hole-score-badge small{display:block;color:#e5edde;margin-top:4px;font-size:.73rem;overflow-wrap:anywhere}
 #result-last-hole:not([hidden]){margin-top:8px}
 #result .result-wrap h2[data-hole-score]{display:block;padding:13px 10px;font-size:clamp(1.75rem,7vw,3.6rem)}
 @media(prefers-reduced-motion:no-preference){

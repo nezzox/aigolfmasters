@@ -7,7 +7,7 @@ import {pacificTreeCollision} from './pebble-world.mjs';
 import {makeTreeSweep,reboundFromTrunk,respondToCrown} from './shot-tree-contact.mjs';
 import {oldCourseTreeCollision} from './old-course-trees.mjs';
 import {starterClubs} from './equipment.mjs';
-import {dryRollingResistance,rollingResistance,shotBackspinRimSpeed,turfImpact} from './turf-contact.mjs';
+import {dryRollingResistance,rollingResistance,shotBackspinRimSpeed,turfImpact,fairwayRollSlopeBoost} from './turf-contact.mjs';
 export const clubs=[
  {name:'Driver',carry:231,roll:23,loft:20},{name:'5-iron',carry:169,roll:12,loft:25},
  {name:'Pitching wedge',carry:105,roll:6,loft:28},{name:'Sand wedge',carry:65,roll:3.2,loft:25},
@@ -394,7 +394,8 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
    }
    const lie=surface(x,z);
    const [gx,gz]=grade(x,z),slope=ROLL_GRAVITY/(1+gx*gx+gz*gz);
-   const ax=-gx*slope,az=-gz*slope,base=rollingResistance(lie,0,wet);
+   const baseAx=-gx*slope,baseAz=-gz*slope,boost=fairwayRollSlopeBoost(lie,baseAx,baseAz);
+   const ax=baseAx*boost,az=baseAz*boost,base=rollingResistance(lie,0,wet);
    if(speed<REST_SPEED&&Math.hypot(ax,az)<=base*1.03){vx=vz=0;break;}
    const drag=air?rollingResistance(lie,speed,wet,true,runProfile):base;
    // A real slope can break or even roll a slowing ball back, but rolling

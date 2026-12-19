@@ -18,6 +18,13 @@ const turf={
 };
 const get=lie=>turf[lie]??turf.rough;
 export const dryRollingResistance=lie=>get(lie).drag;
+// Strengthen the grade only on settled fairway roll. Leave flat lies,
+// green speed and every impact/bounce unchanged; cap the extra pull on banks.
+export function fairwayRollSlopeBoost(lie,ax,az){
+ if(lie!=='fairway')return 1;
+ const downhill=Math.hypot(ax,az);
+ return downhill>0?1+Math.min(1,.45/downhill):1;
+}
 export function rollingResistance(lie,speed,wet,lofted=false,runProfile=1){
  const s=get(lie),w=clamp(wet,0,1);
  return s.drag*(1+.27*w)+(lofted?(1+.25*w)*s.skid*speed*(1+.065*speed)/runProfile:0);
