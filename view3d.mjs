@@ -307,6 +307,11 @@ float turfFibre(vec2 axis,vec2 scale,float footprint){
 float turfEdge(float coverage,float footprint){
  return mix(smoothstep(.22,.78,coverage),coverage,smoothstep(.30,1.35,footprint));
 }
+// Cut borders tighter than the collar's gradual transition. Let the mip
+// coverage take over as the projected texels become smaller than a pixel.
+float mownEdge(float coverage,float footprint){
+ return mix(smoothstep(.36,.64,coverage),coverage,smoothstep(.16,.78,footprint));
+}
 void main(){
  if(skyPass>.5){
    vec2 film=(gl_FragCoord.xy/size*2.-1.)*rayScale;
@@ -347,28 +352,32 @@ void main(){
    float sandCandidate=trueGround?smoothstep(1.01,2.51,groundData.w):0.;
    float irregular=trueGround?clamp(groundData.w,0.,.98):.92;
    float green=trueGround?smoothstep(.25,.87,-groundData.w):0.;
-   float exactSand=-1.,cut=0.,firstCut=0.,heavyBed=0.,collar=0.,dampShore=0.,bankShore=0.;
+   float exactSand=-1.,sandLip=0.,cut=0.,firstCut=0.,heavyBed=0.,collar=0.,dampShore=0.,bankShore=0.;
    if(trueGround){
      vec2 uv=(p-paintBounds.xy)/paintBounds.zw;
      if(all(greaterThanEqual(uv,vec2(0.)))&&all(lessThanEqual(uv,vec2(1.)))){
        vec4 masks=texture(sourcePaint,uv);
        float waterMark=min(masks.r,min(masks.g,masks.b));
        green=turfEdge(max(0.,masks.r-waterMark),footprint);
-       cut=turfEdge(max(0.,masks.b-waterMark),footprint);
+       cut=mownEdge(max(0.,masks.b-waterMark),footprint);
        collar=max(0.,turfEdge(masks.a,footprint)-green);
+       if(mappedScene){
+         float unfilteredSand=max(0.,masks.g-waterMark);
+         exactSand=mownEdge(unfilteredSand,footprint);
+         sandCandidate=exactSand;
+         // A narrow inner lip reads as a cut in the sod without changing
+         // the sampled grade or drawing a dark contour around the grass.
+         sandLip=exactSand*(1.-smoothstep(.60,.97,unfilteredSand))*(1.-smoothstep(.12,.48,footprint));
+       }
        vec2 roughMasks=texture(detailTurfMap,uv).rg;
-       float clearRough=1.-max(max(green,cut),max(waterMark,masks.g));
-       firstCut=roughMasks.g*clearRough;
-       heavyBed=roughMasks.r*clearRough;
+       float clearRough=1.-max(max(green,cut),max(waterMark,mappedScene?max(0.,exactSand):masks.g));
+       firstCut=mownEdge(roughMasks.g,footprint)*clearRough;
+       heavyBed=mownEdge(roughMasks.r,footprint)*clearRough;
        // Rounded vertex colour and normals still provide the shape of the
        // ground. Short turf wins decisively on the correct side of its edge.
        base=mix(base,linearColor(shortTurf),cut*.93);
        float turf=1.-max(waterMark,masks.g-waterMark);
        irregular=mix(irregular,mix(max(.50,irregular),.055,cut),turf);
-       if(mappedScene){
-         exactSand=smoothstep(.11,.88,max(0.,masks.g-waterMark));
-         sandCandidate=exactSand;
-       }
        if(!mappedCoast&&landscapeCode>0){
          vec3 around=textureLod(sourcePaint,uv,3.3).rgb;
          dampShore=min(around.r,min(around.g,around.b))*(1.-waterMark);
@@ -420,8 +429,8 @@ void main(){
          float groundOnly=max(smoothstep(8.,31.,dist),smoothstep(.055,.20,footprint));
          float farWash=smoothstep(72.,178.,dist);
          vec3 ruffPaint=mix(vec3(.128,.376,.201),vec3(.277,.554,.262),islands);
-         vec3 heavyPaint=mix(vec3(.095,.331,.174),vec3(.300,.548,.230),islands);
-         ruffPaint=mix(ruffPaint,heavyPaint,smoothstep(.27,.75,heavyBed));
+         vec3 heavyPaint=mix(vec3(.090,.292,.169),vec3(.254,.495,.212),islands);
+         ruffPaint=mix(ruffPaint,heavyPaint,heavyBed);
          ruffPaint+=vec3(.133,.161,.060)*grain;
          ruffPaint=mix(ruffPaint,vec3(.209,.459,.225),.24*farWash);
          under=mix(under,ruffPaint,groundOnly*.93);
@@ -435,7 +444,7 @@ void main(){
        cutPaint+=vec3(.082,.091,.040)*fine;
        greenPaint+=vec3(.041,.062,.032)*fine;
        celGround=mix(under,cutPaint,cut);
-       celGround=mix(celGround,mix(under,cutPaint,.69)*vec3(1.09,1.,.98),firstCut*.98);
+       celGround=mix(celGround,mix(under,cutPaint,.65)*vec3(1.12,1.035,.98),firstCut*.98);
        celGround=mix(celGround,vec3(.36,.66,.23),collar*.72);
        celGround=mix(celGround,greenPaint,green);
        sand=mix(vec3(.88,.688,.425),vec3(1.,.876,.63),scallop*.48+.45);
@@ -458,6 +467,7 @@ void main(){
        }
      }
      celGround=mix(celGround,sand,max(0.,sandCandidate));
+     celGround*=1.-sandLip*.17;
      float bluff=smoothstep(.34,.72,1.-groundData.y)*(1.-max(max(cut,green),sandCandidate));
      celGround=mix(celGround,mix(vec3(.55,.41,.29),vec3(.72,.58,.40),smoothstep(-.22,.27,sin(pos.y*1.61+p.x*.03))),bluff*.92);
    }
@@ -1851,6 +1861,11 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
        const rgba=drawAtlas(heavyRoughPaintColor);
        heavyMask=new Uint8Array(width*height);
        for(let i=0;i<heavyMask.length;i++)heavyMask[i]=rgba[4*i];
+     }else if(celPreview&&(layout.theme==='hangar'||layout.theme==='polar')){
+       // These authored venues calculate the two rough lies without
+       // exporting their bands as scenery polygons. Paint their existing
+       // gameplay boundary into the same mask texture, not the height mesh.
+       heavyMask=sampleHeavyRoughMask(atlas,surface);
      }
      if(layout.modeledTee){
        // Replace only the tee's tiny raster window against the true lie so

@@ -62,7 +62,7 @@ test('dragging, zooming and changing aim do not regenerate terrain or local gree
  harness(({canvas,stats})=>{
   const map=planner(canvas()),from=[pin[0]+2,pin[1]-3],
    frame={from,target:pin,max:18,enabled:true,curve:0,green:true,putting:true};
-  map.draw(frame);
+  map.draw({...frame,moving:true});
   const generated=stats.rasters;
   assert.equal(generated,2,'course and green are each rasterized once');
   const centre=map.inverse([165,148.5]);
@@ -71,15 +71,15 @@ test('dragging, zooming and changing aim do not regenerate terrain or local gree
    const pan=panMapCentre(centre,i*.85,-i*.71,scale,[-220,220,360,540]);
    const zoom=1+(i%6)*.25;
    const anchor=zoomMapCentre(pan,pin,1,zoom);
-   map.draw({...frame,zoomLevel:zoom,centre:anchor,target:[pin[0]+i*.008,pin[1]]});
+   map.draw({...frame,moving:true,zoomLevel:zoom,centre:anchor,target:[pin[0]+i*.008,pin[1]]});
    const roundTrip=map.inverse(map.tx(pin));
    assert(roundTrip.every((v,k)=>Math.abs(v-pin[k])<1e-10));
   }
   assert.equal(stats.rasters,generated,'terrain/elevation pixels are reused');
-  map.draw({...frame,green:false,greenProjection:true,putting:false,centre});
-  map.draw({...frame,centre});
+  map.draw({...frame,moving:true,green:false,greenProjection:true,putting:false,centre});
+  map.draw({...frame,moving:true,centre});
   assert.equal(stats.rasters,generated,'club switches keep the cached elevation for the same ball');
-  map.draw({...frame,centre,from:[from[0]-4,from[1]]});
+  map.draw({...frame,moving:true,centre,from:[from[0]-4,from[1]]});
   assert.equal(stats.rasters,generated+1,'new ball position changes only the local green sheet');
  });
  selectHole(1);
@@ -94,4 +94,23 @@ test('the green contour cache contains real axis-aligned isolines and skips the 
   assert(lines.every(([a,b])=>Math.abs(a[1]-b[1])<1e-8));
   assert(lines.every(([a,b])=>Math.abs((a[0]+b[0])/2)<4&&a[1]>-.5&&a[1]<3.6));
  });
+});
+
+test('settled close zoom repaints a bounded viewport once and keeps aim coordinates',()=>{
+ selectHole(2);
+ harness(({canvas,stats})=>{
+  const map=planner(canvas()),frame={from:tee,target:pin,max:18,enabled:true,curve:0,zoomLevel:12,centre:tee};
+  map.draw({...frame,moving:true});
+  const generated=stats.rasters;
+  assert.equal(generated,1,'no new raster while scrolling');
+  map.draw(frame);
+  assert.equal(stats.rasters,generated+1);
+  const detail=stats.blits.at(-2);
+  assert(detail[0].width<=768&&detail[0].height<=768);
+  assert(detail[0].width>=330&&detail[0].height>=297);
+  map.draw({...frame,target:[tee[0]+1,tee[1]+2]});
+  assert.equal(stats.rasters,generated+1);
+  assert.deepEqual(map.inverse(map.tx(tee)),tee);
+ });
+ selectHole(1);
 });

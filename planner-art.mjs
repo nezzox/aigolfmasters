@@ -80,7 +80,10 @@ function paintVector(r,h,surface){
  ctx.beginPath();ctx.rect(x0,z0,x1-x0,z1-z0);ctx.clip();
  ctx.lineJoin='round';
  ctx.fillStyle=colors.rough[0];ctx.fillRect(x0,z0,x1-x0,z1-z0);
- if(Number.isFinite(h.seaLevel)&&typeof h.coastDistance==='function')coastInk(ctx,h,x0,x1,z0,z1);
+ if(Number.isFinite(h.seaLevel)&&typeof h.coastDistance==='function'){
+  const left=Math.max(x0,r.x0),right=Math.min(x1,r.x1),bottom=Math.max(z0,r.z0),top=Math.min(z1,r.z1);
+  if(left<right&&bottom<top)coastInk(ctx,h,left,right,bottom,top);
+ }
  const byKind=new Map(SURFACE_ORDER.map(k=>[k,[]]));
  for(const p of polygons)byKind.get(p.kind)?.push(p);
  for(const kind of [...SURFACE_ORDER].reverse()){
@@ -150,9 +153,17 @@ function paintSamples(r,surface){
  }
  ctx.putImageData(pixel,0,0);
 }
-export function courseSheet(layout,surface){
- const [x0,x1,z0,z1]=layout.bounds,ext=[x0-20,x1+20,z0-20,z1+20];
- const vector=typeof layout.scenery==='function',r=layer(ext,vector?2.36:1.04,1440);
+// Only replace a cached overview when it would visibly magnify its pixels.
+// Keep the new sheet around the visible viewport, not the entire hole.
+export function detailMapBounds(sheet,inverse,w,h,scale){
+ if(!sheet||scale<=1.28*Math.min(sheet.sx,sheet.sz))return null;
+ const [left,top]=inverse([-2,-2]),[right,bottom]=inverse([w+2,h+2]);
+ const ext=[Math.max(sheet.x0,left),Math.min(sheet.x1,right),Math.max(sheet.z0,bottom),Math.min(sheet.z1,top)];
+ return ext[1]>ext[0]&&ext[3]>ext[2]?ext:null;
+}
+export function courseSheet(layout,surface,detail=null){
+ const [x0,x1,z0,z1]=layout.bounds,ext=detail?.extent??[x0-20,x1+20,z0-20,z1+20];
+ const vector=typeof layout.scenery==='function',r=layer(ext,detail?.scale??(vector?2.36:1.04),detail?768:1440);
  r.ctx.fillStyle=mapBoard;r.ctx.fillRect(0,0,r.canvas.width,r.canvas.height);
  if(!vector)paintSamples(r,surface);
  else paintVector(r,layout,surface);
@@ -210,8 +221,8 @@ export function treeInk(ctx,placements,project,w,h,scale,sprites){
 
 // Cache the local green's true elevation and isolines in world space.
 // Relayout/pan/zoom never pay for the height sampler a second time.
-function greenSamples(r,height,isGreen){
- const step=6,w=r.canvas.width,h=r.canvas.height,n=Math.ceil(w/step)+1,m=Math.ceil(h/step)+1;
+function greenSamples(r,height,isGreen,step=6){
+ const w=r.canvas.width,h=r.canvas.height,n=Math.ceil(w/step)+1,m=Math.ceil(h/step)+1;
  const grid=Array.from({length:m},(_,j)=>Array.from({length:n},(_,i)=>{
   const p=samplePosition(r,i*step,j*step);return {p,y:height(...p),green:Number(isGreen(...p))};
  }));
@@ -241,27 +252,38 @@ export function greenSheet(from,pin,height,isGreen){
  // remainder of a large green in the lower-detail overview beneath it.
  const radius=clamp(distance*1.35+3.8,5.6,58);
  const g=layer([x-radius,x+radius,z-radius,z+radius],Math.max(7,180/radius),440);
- const {ctx,canvas:{width:w,height:h}}=g,img=ctx.createImageData(w,h);
- const samples=greenSamples(g,height,isGreen),{grid,step}=samples;
- if(img?.data){
-  const values=img.data;
-  for(let j=0;j<h;j+=2)for(let i=0;i<w;i+=2){
-   const u=(i+.5)/step,v=(j+.5)/step,c0=Math.floor(u),r0=Math.floor(v),fx=u-c0,fy=v-r0;
-   const a=grid[r0][c0],b=grid[r0][c0+1],c=grid[r0+1][c0],d=grid[r0+1][c0+1];
-   const weight=(key)=>(a[key]*(1-fx)+b[key]*fx)*(1-fy)+(c[key]*(1-fx)+d[key]*fx)*fy;
-   const coverage=weight('green');
-   if(coverage<.65)continue;
-   const [red,green,blue]=gradeRGBA[greenShade(weight('y'),range)];
-   const footprint=Math.max(Math.abs((i+.5)*2/w-1),Math.abs((j+.5)*2/h-1));
-   const alpha=Math.round(255*clamp((1-footprint)/.20,0,1)*clamp((coverage-.65)/.30,0,1));
-   for(let dy=0;dy<2&&j+dy<h;dy++)for(let dx=0;dx<2&&i+dx<w;dx++){
-    const idx=((j+dy)*w+i+dx)*4;
-    values[idx]=red;values[idx+1]=green;values[idx+2]=blue;values[idx+3]=alpha;
-   }
-  }
-  ctx.putImageData(img,0,0);
- }
+ const samples=greenSamples(g,height,isGreen);
+ paintGreenShading(g,samples,range,g,2);
  return {...g,relief:range,...contours(samples,isGreen,range,{...g,rim:radius*.08})};
+}
+// Keep the same elevation colors and feather at the original patch edge;
+// the view-dependent recrop only adds pixels, not a new contour datum.
+export function greenDetailSheet(original,extent,scale,height,isGreen){
+ const g=layer(extent,scale,768);
+ paintGreenShading(g,greenSamples(g,height,isGreen,3),original.relief,original,1);
+ return g;
+}
+function paintGreenShading(g,{grid,step},range,original,pixelStep){
+ const {ctx,canvas:{width:w,height:h}}=g,img=ctx.createImageData(w,h);
+ if(!img?.data)return;
+ const values=img.data;
+ for(let j=0;j<h;j+=pixelStep)for(let i=0;i<w;i+=pixelStep){
+  const u=(i+.5)/step,v=(j+.5)/step,c0=Math.floor(u),r0=Math.floor(v),fx=u-c0,fy=v-r0;
+  const a=grid[r0][c0],b=grid[r0][c0+1],c=grid[r0+1][c0],d=grid[r0+1][c0+1];
+  const weight=key=>(a[key]*(1-fx)+b[key]*fx)*(1-fy)+(c[key]*(1-fx)+d[key]*fx)*fy;
+  const coverage=weight('green');
+  if(coverage<.65)continue;
+  const [red,green,blue]=gradeRGBA[greenShade(weight('y'),range)];
+  const x=g.x0+(i+.5)/g.sx,z=g.z1-(j+.5)/g.sz;
+  const footprint=Math.max(Math.abs((x-original.x0)*2/(original.x1-original.x0)-1),
+    Math.abs((z-original.z0)*2/(original.z1-original.z0)-1));
+  const alpha=Math.round(255*clamp((1-footprint)/.20,0,1)*clamp((coverage-.65)/.30,0,1));
+  for(let dy=0;dy<pixelStep&&j+dy<h;dy++)for(let dx=0;dx<pixelStep&&i+dx<w;dx++){
+   const idx=((j+dy)*w+i+dx)*4;
+   values[idx]=red;values[idx+1]=green;values[idx+2]=blue;values[idx+3]=alpha;
+  }
+ }
+ ctx.putImageData(img,0,0);
 }
 export function paintGreenLines(ctx,g,scale,project){
  ctx.save();

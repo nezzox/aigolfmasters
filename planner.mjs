@@ -3,7 +3,7 @@ import {peerBallInk} from './ball3d.mjs';
 import {surface,height,burnZ,tee,pin,bounds,currentHole,OLD_COURSE_ID} from './course.mjs';
 import {dykeBunkers,dryStoneEdge} from './hole-two.mjs';
 import {pathPoint} from './golf.mjs';
-import {mapBoard,courseSheet,blitMapSheet,plannerTreePlacements,treeInk,greenSheet,paintGreenLines} from './planner-art.mjs';
+import {mapBoard,courseSheet,detailMapBounds,blitMapSheet,plannerTreePlacements,treeInk,greenSheet,greenDetailSheet,paintGreenLines} from './planner-art.mjs';
 const isGreen=(x,z)=>surface(x,z)==='green';
 const instrument={board:mapBoard,trace:'#89e2fa',aim:'#f5cf7a',pin:'#ff4657',peer:'#715dd2',peerLine:'#bfb3ff',light:'#edfaff',tag:'#122538'};
 const mapUnits=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100,200,500];
@@ -113,12 +113,12 @@ function offMapMarker(ctx,m,w,h,label){
 }
 export function planner(canvas){
  const ctx=canvas.getContext('2d'),base=document.createElement('canvas'),paper=base.getContext('2d');
- let tx=p=>p,inverse=p=>p,key='',scale=1,reliefKey='',relief=null,painted=null,layout,course,trees=[];
+ let tx=p=>p,inverse=p=>p,key='',scale=1,reliefKey='',relief=null,painted=null,layout,board,course,trees=[];
  const sprites=Object.create(null);
  const screen=e=>{
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
- function draw({from,target,max,curve,shot,ring,rollout,finish,actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,otherBalls=[]}){
+ function draw({from,target,max,curve,shot,ring,rollout,finish,actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,panning=false,moving=false,otherBalls=[]}){
    const w=canvas.width,h=canvas.height,old=currentHole.courseId===OLD_COURSE_ID,dyke=old&&currentHole.number===2,burn=old&&currentHole.number===1;
    const [x0,x1,z0,z1]=bounds;
    const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||greenProjection;
@@ -134,7 +134,7 @@ export function planner(canvas){
    }
    if(layout!==currentHole){
     layout=currentHole;
-    const board={...layout,bounds,tee,pin};
+    board={...layout,bounds,tee,pin};
     course=courseSheet(board,surface);trees=plannerTreePlacements(board);
     reliefKey='';relief=null;painted=null;
    }
@@ -143,15 +143,21 @@ export function planner(canvas){
     reliefKey=reliefID;
     relief=greenSheet(from,pin,height,isGreen);painted=null;
    }
-   if(painted!==zoomKey){
-    painted=zoomKey;
-    // The geometry and elevation ink live in world-space. Panning only
-    // composites cached sheets and paints the few visible live markers.
+   const settled=!panning&&!moving,paintKey=zoomKey+','+settled;
+   if(painted!==paintKey){
+    painted=paintKey;
+    // Keep motion cheap; re-render the visible crop at its actual scale
+    // when the zoom settles. Aim-only updates still reuse this backing canvas.
     if(base.width!==w)base.width=w;
     if(base.height!==h)base.height=h;
     paper.fillStyle=instrument.board;paper.fillRect(0,0,w,h);
-    blitMapSheet(paper,course,tx);
-    if(green&&relief){blitMapSheet(paper,relief,tx);paintGreenLines(paper,relief,scale,tx);}
+    const extent=settled?detailMapBounds(course,inverse,w,h,scale):null;
+    blitMapSheet(paper,extent?courseSheet(board,surface,{extent,scale}):course,tx);
+    if(green&&relief){
+     const crop=settled?detailMapBounds(relief,inverse,w,h,scale):null;
+     blitMapSheet(paper,crop?greenDetailSheet(relief,crop,scale,height,isGreen):relief,tx);
+     paintGreenLines(paper,relief,scale,tx);
+    }
     drawGrid(paper,tx,inverse,w,h,scale);
     const visibleTrees=treeInk(paper,trees,tx,w,h,scale,sprites);
     paper.lineWidth=1;paper.strokeStyle='#91b3c189';paper.setLineDash([2,4]);
