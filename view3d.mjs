@@ -1,3 +1,4 @@
+import {NATIVE_BARK} from './plant-bark.mjs';
 import {ARENA_POSTER_MATERIAL,buildCreativeArt,liveVenueBoard,confineIndoorCamera} from './creative-venue-art.mjs';
 import {courseFinish,shoreWaterline} from './course-finish.mjs';
 import {augustaCreekLevel} from './augusta-12-art.mjs';
@@ -78,7 +79,7 @@ void main(){
    pos.xz+=plantWind/(1.+length(plantWind))*flex*.48*sin(plantPhase.x+.9*p.x+.38*p.z);
    pos.y-=smoothstep(42.,58.,distance(eye,p))*.58;
  }
- if(material==37&&terrainNormal.w<.5){
+ if((material==37||material==${NATIVE_BARK})&&terrainNormal.w<.5){
   float h=blenderUv.x,phase=p.x*.07+p.z*.145;
   vec2 heading=plantWind/(1.+length(plantWind));
   pos.xz+=heading*h*h*blenderUv.y*(.48+.38*sin(phase+plantPhase.x)+.14*sin(phase*1.78+plantPhase.y));
@@ -1160,7 +1161,7 @@ void main(){
      float dark=1.-smoothstep(.035,.33,max(c.r,max(c.g,c.b)));
      base+=vec3(.006,.007,.008)*dark;
    }
- }else if(material>=36&&material<=39){
+ }else if((material>=36&&material<=39)||material==${NATIVE_BARK}){
    // Baked glTF paint and geometry are drawn in the same native color,
    // depth and shadow graph as the original course. Material map layer 0
    // is white for vertex-color models; nonzero layers are Blender albedo.
@@ -1184,7 +1185,12 @@ void main(){
      float grain=texture(stoneMap,pos.xz*1.51+pos.y*vec2(.41,.78)).r-.49;
      base*=1.+grain*.095*nearDetail;
    }
-   if(material==37){rough=.90;foliage=.66;}
+   if(material==${NATIVE_BARK}){
+     float close=1.-smoothstep(.035,.22,footprint);
+     float fibre=noise(pos.xz*9.5+pos.y*vec2(.31,-.23))*.7+noise(pos.xz*21.+pos.y*.43)*.3;
+     base*=mix(1.,.77+.39*fibre,close);
+     rough=.94;
+   }else if(material==37){rough=.90;foliage=.66;}
    else if(material==38){rough=.31;metal=.18;base=mix(base,linearColor(skyColor(reflect(-view,n),.15)),.11+.30*pow(1.-abs(dot(n,view)),4.));}
    else if(material==39){rough=.42;metal=.46;}
    else rough=.84;
@@ -1421,6 +1427,13 @@ void main(){
      vec3 blossomInk=mix(vec3(.71,.55,.72),vec3(.99,.88,.95),mid);
      blossomInk=mix(blossomInk,vec3(1.11,1.05,1.04),bright);
      srgb=clamp(pigment*blossomInk+vec3(.045,.018,.024),0.,1.);
+   }else if(material==${NATIVE_BARK}){
+     // Leaf ink is intentionally green. Keep solid wood in a neutral warm
+     // ramp, including shadow, while preserving the Blender vertex detail.
+     vec3 pigment=toDisplay(base);
+     vec3 woodInk=mix(vec3(.53,.49,.47),vec3(.88,.81,.72),mid);
+     woodInk=mix(woodInk,vec3(1.09,1.00,.88),bright);
+     srgb=mix(vec3(.35,.25,.16),pigment,.72)*woodInk;
    }else if(foliage>.1||material==37){
      vec3 pigment=toDisplay(base);
      float variegation=clamp(dot(pigment,vec3(.21,.72,.07))*.8,0.,.65);

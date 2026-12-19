@@ -5,6 +5,7 @@ import * as T from './golf-render-lab/vendor/three/build/three.module.js';
 import {loadBuildings,installBuildings} from './golf-render-lab/buildings.mjs';
 import {yardLayout} from './golf-render-lab/clubhouse-yard-layout.mjs';
 import {coursePropLayout} from './course-prop-layout.mjs';
+import {NATIVE_BARK,nativeTreeMesh,bakedBarkFaces} from './plant-bark.mjs';
 
 export const SCENERY_SURFACE=36,SCENERY_LEAF=37,SCENERY_GLASS=38,SCENERY_METAL=39;
 const top=new T.Vector3(0,1,0),chunkSize=42,swardKinds=['rough','fairway','green'],atlasSize=256;
@@ -125,7 +126,7 @@ function pushPart(parts,node,matrix,tint=null,isPlant=false,tintEnamelOnly=false
   const stored=[mat.color?.r??1,mat.color?.g??1,mat.color?.b??1];
   if(tint&&(!tintEnamelOnly||mat.name.startsWith('Field enamel'))){stored[0]*=tint.r;stored[1]*=tint.g;stored[2]*=tint.b;}
   parts.push({positions,index,normal,color,uv,matrix,matrixNormal:new T.Matrix3().getNormalMatrix(matrix),
-   start,count,mat,rgb:stored,kind:category(mat,mat.name,isPlant),corners,chunk});
+   start,count,mat,rgb:stored,kind:category(mat,mat.name,isPlant),tree:isPlant&&nativeTreeMesh(node.name),corners,chunk});
  }
 }
 function collect(root,parts,isPlant=false){
@@ -151,12 +152,18 @@ function toGeometry(parts,textureMap){
  const count=parts.reduce((s,p)=>s+p.count,0),p=new Float32Array(count*7),normal=new Float32Array(count*4),uv=new Float32Array(count*2),ranges=[];
  let k=0;
  const P=new T.Vector3(),N=new T.Vector3(),C=new T.Color();
- const cache=new WeakMap();
+ const cache=new WeakMap(),barkByPrototype=new WeakMap();
  for(const bin of bins){
   const bounds=new T.Box3(),start=k;
   for(const a of bin){
    bounds.union(a.corners);
    const tex=textureMap.get(a.mat.map)??0,normalLayer=textureMap.get(a.mat.normalMap)??0,plant=a.kind===SCENERY_LEAF&&!tex;
+   let bark=null;
+   if(plant&&a.tree&&a.color){
+    if(!barkByPrototype.has(a.positions))
+     barkByPrototype.set(a.positions,bakedBarkFaces(a.color,a.index,a.index?.count??a.positions.count));
+    bark=barkByPrototype.get(a.positions);
+   }
    // Encode once per prototype and tint; plain material cases avoid per-vertex gamma.
    let colors=null;
    if(a.color){
@@ -174,7 +181,7 @@ function toGeometry(parts,textureMap){
     P.fromBufferAttribute(a.positions,j).applyMatrix4(a.matrix);
     if(a.normal)N.fromBufferAttribute(a.normal,j).applyMatrix3(a.matrixNormal).normalize();else N.set(0,0,0);
     const u=k*7,v=k*4,w=k*2,m=j*3;
-    p[u]=P.x;p[u+1]=P.y;p[u+2]=P.z;p[u+3]=colors?colors[m]:C.r;p[u+4]=colors?colors[m+1]:C.g;p[u+5]=colors?colors[m+2]:C.b;p[u+6]=a.kind;
+    p[u]=P.x;p[u+1]=P.y;p[u+2]=P.z;p[u+3]=colors?colors[m]:C.r;p[u+4]=colors?colors[m+1]:C.g;p[u+5]=colors?colors[m+2]:C.b;p[u+6]=bark?.[Math.floor(i/3)]?NATIVE_BARK:a.kind;
     normal[v]=N.x;normal[v+1]=N.y;normal[v+2]=N.z;normal[v+3]=tex+normalLayer/256;
     if(plant){
       uv[w]=clamp(a.positions.getY(j),0,1.15);uv[w+1]=clamp((a.corners.max.y-a.corners.min.y)*.035,.035,.23);

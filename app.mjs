@@ -380,7 +380,7 @@ function equipClub(id){
  $('shop-status').textContent=cost?'Bought and equipped '+c.label+'.':'Equipped '+c.label+'.';
  renderShop();
 }
-const zoomLevels=[.5,.75,1,1.5,2.25,3.4,5.1,7.6,11.4,17.1],fitZoom=2,standardZoomLimit=7;
+const zoomLevels=[.5,.75,1,1.5,2.25,3.4,5.1,7.6,11.4,17.1,25.6],fitZoom=2;
 let zoomIndex=fitZoom,zoomCentre=null,lastWheel=0,mapPan=null,panPaint=0;
 let muted=Boolean(read('mute',false)),volume=normalizeVolume(read('volume',1));
 const volumeInput=$('sound-volume');
@@ -500,12 +500,12 @@ const pace=()=>club().loft?1:Number(ui.pace.value)/100;
 const minStroke=()=>club().loft?.38:.018;
 const greenMap=()=>surface(...from)==='green'||!club().loft&&distance(from,pin)<35;
 const closeGreenView=()=>greenMap()&&!club().loft;
-const zoomLimit=()=>club().kind==='wedge'||club().slot?.startsWith('wedge-')?zoomLevels.length-1:standardZoomLimit;
+const zoomLimit=zoomLevels.length-1;
 let viewportGreen=null;
 const newLieRules=()=>!inMatch()||!mp.legacy;
 function changeZoom(index,anchor=null,reset=false){
- // Club changes retain a close-up; only new zoom-in requests are restricted.
- index=cl(index,0,Math.max(zoomIndex,zoomLimit()));
+ // Zoom is a map control, independent of the selected club or current lie.
+ index=cl(index,0,zoomLimit);
  if(phase!=='plan'||index===zoomIndex&&!reset)return;
  if(reset){zoomCentre=null;viewportGreen=closeGreenView();}
  else{
@@ -613,7 +613,7 @@ function rangeUpdate(){
  const showZoom=isPlan;
  ui['green-tools'].hidden=!showZoom;
  ui['zoom-out'].disabled=zoomIndex===0;ui['zoom-fit'].disabled=zoomIndex===fitZoom&&!zoomCentre;
- ui['zoom-in'].disabled=zoomIndex>=zoomLimit();
+ ui['zoom-in'].disabled=zoomIndex>=zoomLimit;
  ui['zoom-value'].value=zoomLevels[zoomIndex]+'×';
  greenGradeKey.hidden=!greenMap();
  ui['green-read'].textContent=greenMap()?'Darker turf is higher. Closer contours mean a steeper slope.':'Select a line on the map and adjust the pace.';
