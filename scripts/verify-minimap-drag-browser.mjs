@@ -46,7 +46,7 @@ try {
  const scale=await map.evaluate(m=>[m.width/m.clientWidth,m.height/m.clientHeight]);
  const xy=(x,y)=>[box.x+x*box.width,box.y+y*box.height];
  await page.mouse.click(...xy(.50,.75));
- await page.waitForFunction(()=>document.querySelector('#map-shot-description').textContent.includes('Dots show individual simulated stops'));
+ await page.waitForFunction(()=>document.querySelector('#map-shot-description').textContent.includes('circle: up to '));
  const cdp=await page.context().newCDPSession(page);
  const cputhrottle=Number(process.env.QA_CPU??3);
  await cdp.send('Emulation.setCPUThrottlingRate',{rate:cputhrottle});
@@ -60,7 +60,7 @@ try {
  const during=await page.evaluate(()=>structuredClone(dragQA));
  await map.evaluate(m=>m.addEventListener('pointerup',()=>{dragQA.released=performance.now();},{once:true,capture:true}));
  await page.mouse.up();
- await page.waitForFunction(()=>document.querySelector('#map-shot-description').textContent.includes('Dots show individual simulated stops')&&document.querySelector('#shot-forecast').getAttribute('aria-busy')==='false');
+ await page.waitForFunction(()=>document.querySelector('#map-shot-description').textContent.includes('circle: up to ')&&document.querySelector('#shot-forecast').getAttribute('aria-busy')==='false');
  const after=await page.evaluate(()=>structuredClone(dragQA));
  const deltas=during.aim.slice(1).map((a,i)=>a[0]-during.aim[i][0]).sort((a,b)=>a-b);
  const gap=deltas.at(-1),p95=deltas[Math.floor(deltas.length*.95)];

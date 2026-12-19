@@ -67,7 +67,7 @@ try {
   const [x0,x1,z0,z1]=h.bounds,scale=Math.min((ch-45)/(z1-z0),(cw-32)/(x1-x0));
   const X=cw/2+(x-(x0+x1)/2)*scale,Y=ch/2-(z-(z0+z1)/2)*scale;
   await map.click({position:{x:X*box.width/cw,y:Y*box.height/ch}});
-  await p.waitForFunction(()=>document.querySelector('#map-shot-description').textContent.includes('Dots show individual simulated stops')&&document.querySelector('#shot-forecast').getAttribute('aria-busy')==='false');
+  await p.waitForFunction(()=>document.querySelector('#map-shot-description').textContent.includes('circle: up to ')&&document.querySelector('#shot-forecast').getAttribute('aria-busy')==='false');
  };
  await Promise.all([aim(a,direct),aim(c,around)]);
  const watching=c.waitForResponse(async r=>r.url().includes('/api/')&&r.ok()&&(await r.json().catch(()=>null))?.state?.phase==='replay',{timeout:45000});

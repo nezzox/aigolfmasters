@@ -26,8 +26,8 @@ try {
   };
   proto.stroke=function(...args){
    if(this.canvas.id==='map'&&frame){
-    if(/(#a1ecfbaf|rgba\(161, 236, 251)/.test(this.strokeStyle))frame.area=this.globalAlpha;
-    if(this.strokeStyle==='#89e2fa'&&this.lineWidth===2)frame.roll=this.globalAlpha;
+    if(/(#a1ecfbea|rgba\(161, 236, 251)/.test(this.strokeStyle))frame.area=this.globalAlpha;
+    if(this.strokeStyle==='#89e2fa'&&Math.abs(this.lineWidth-1.45)<.01)frame.roll=this.globalAlpha;
     if(this.strokeStyle==='#f5cf7a')frame.aim=this.globalAlpha;
    }
    return stroke.apply(this,args);
@@ -51,12 +51,12 @@ try {
  const frames=await page.evaluate(n=>forecastQA.frames.slice(n),n);
  console.log('frames after aim edits:',JSON.stringify(frames.map(({area,roll,aim})=>[area,roll,aim])));
  assert(frames.length>=5);
- assert(frames.every(f=>f.area>0&&f.roll>0&&f.aim===1),'the trajectory and stop area must not disappear, and the aim cross stays fully visible');
+ assert(frames.every(f=>f.area>0&&f.roll>0&&f.aim===1),'the trajectory and landing circle must not disappear, and the aim cross stays fully visible');
  assert(frames.some(f=>f.area<1&&f.roll===f.area),'previous complete estimate is visibly dimmed while updating');
  assert.equal(frames.at(-1).area,1);
  assert.equal(new Set(frames.map(f=>JSON.stringify([f.mapWidth,f.mapHeight,f.key]))).size,1,'map geometry stays fixed');
  assert.equal(await forecast.getAttribute('aria-busy'),'false');
  assert.equal(await forecast.isVisible(),false);
- assert.match(await page.locator('#map-shot-description').textContent(),/Dots show individual simulated stops/);
+ assert.match(await page.locator('#map-shot-description').textContent(),/circle: up to /);
  assert.deepEqual(errors,[]);
 }finally{await browser.close();}

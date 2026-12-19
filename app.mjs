@@ -670,21 +670,21 @@ function updateMap(){
   (lastMapForecast.odds?.finishRing&&!dispersion&&forecastBusy)));
  const draft=drag&&dragPreview;
  const preview=draft??(previous?lastMapForecast.preview:currentPreview);
- const odds=draft?null:previous?lastMapForecast.odds:currentPreview?dispersion:null;
+ const odds=draft?lastMapForecast?.odds:previous?lastMapForecast.odds:currentPreview?dispersion:null;
  if(hasAim&&!previous&&currentPreview)lastMapForecast={from,hole:currentHole,clubId,preview:currentPreview,odds};
  const description=$('map-shot-description');
  const finishRing=hasAim?odds?.finishRing:null,landingRing=hasAim&&!putting?odds?.ring:null;
  const metres=radius=>radius>0&&radius<.01?'<0.01':radius.toLocaleString('en-GB',{maximumFractionDigits:radius<1?2:1});
  const descriptionText=!hasAim||!preview?'':[
-  draft?'Gold cross: current aim. The line refreshes as you drag. The full stop area updates when you release.':previous?'Gold cross: current aim. The dimmed forecast shows the previous aim while the new estimate is calculated.':'Gold cross: aim point. Blue line: predicted roll.',
-  putting?'':'Dashed line: predicted flight and first bounce.',
-  finishRing&&!previous?'Blue stop area: up to '+metres(finishRing.radius)+' m from the predicted stop with your current golfer, club and conditions. Dots show individual simulated stops, excluding penalty relief.':'',
+  'Gold curve and cross: current aim. Light-blue line: the simulated ball path.',
+  draft?'The dimmed circle is the last complete estimate. It updates when you release.':previous?'The dimmed estimate shows the previous aim while the new one is calculated.':'',
+  !previous&&!draft&&(putting?finishRing:landingRing)?(putting?'Blue finish circle: up to ':'Blue landing circle: up to ')+metres((putting?finishRing:landingRing).radius)+' m from the predicted '+(putting?'stop':'landing')+' with your current golfer, club and conditions.':'',
  ].filter(Boolean).join(' ');
  if(description.textContent!==descriptionText)description.textContent=descriptionText;
  const described=[players?key.id:null,descriptionText?description.id:null].filter(Boolean).join(' ');
  if(described){if(ui.map.getAttribute('aria-describedby')!==described)ui.map.setAttribute('aria-describedby',described);}
  else if(ui.map.hasAttribute('aria-describedby'))ui.map.removeAttribute('aria-describedby');
- const badges=plan.draw({from,target,max:max(),curve:curve(),shot:preview,landingRing,finishRing,possibleStops:finishRing?odds.stops:[],previous:previous&&!draft,aimDragging:Boolean(drag),hasAim,enabled:true,green,putting,greenProjection:viewportGreen??green,
+ const badges=plan.draw({from,target,max:max(),curve:curve(),shot:preview,landingRing,finishRing,possibleStops:finishRing?odds.stops:undefined,previous:previous&&!draft,staleRing:previous||Boolean(draft),hasAim,enabled:true,green,putting,greenProjection:viewportGreen??green,
    zoomLevel:zoomLevels[zoomIndex],centre:zoomCentre,panning:Boolean(mapPan),moving:motionMap,otherBalls});
  const w=ui.map.width,h=ui.map.height;
  const [cx,cy]=plan.tx(pin),cup=green?cupMarkerPosition(cx,cy,w,h):{x:cx,y:cy};

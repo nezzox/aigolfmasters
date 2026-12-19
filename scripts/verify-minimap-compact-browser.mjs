@@ -27,7 +27,7 @@ async function geometry(p){
    return [x,y,width,height,m.width,m.height,document.querySelector('#planner-scroll').scrollTop];
  });
 }
-const settled=p=>p.waitForFunction(()=>document.querySelector('#map-shot-description').textContent.includes('Dots show individual simulated stops')&&document.querySelector('#shot-forecast').getAttribute('aria-busy')==='false');
+const settled=p=>p.waitForFunction(()=>document.querySelector('#map-shot-description').textContent.includes('circle: up to ')&&document.querySelector('#shot-forecast').getAttribute('aria-busy')==='false');
 async function aim(p){
  const m=p.locator('#map'),box=await m.boundingBox();
  await p.mouse.move(box.x+box.width*.65,box.y+box.height*.52);

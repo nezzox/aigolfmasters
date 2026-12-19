@@ -35,12 +35,12 @@ try {
     for(const [x,y] of pts.slice(1)) await p.mouse.move(box.x+x*box.width,box.y+y*box.height,{steps:5});
     await p.mouse.up();
   }
-  await p.waitForFunction(()=>document.querySelector('#map-shot-description').textContent.includes('Dots show individual simulated stops'));
+  await p.waitForFunction(()=>document.querySelector('#map-shot-description').textContent.includes('circle: up to '));
   // Repeat after an already-visible forecast: this triggered the strongest jumping.
   for(let i=0;i<8;i++)await p.keyboard.press('ArrowUp');
   // A dimmed previous area may still be painted while the new estimate runs.
   await p.waitForFunction(()=>document.querySelector('#shot-forecast').getAttribute('aria-busy')==='false'
-    &&document.querySelector('#map-shot-description').textContent.includes('Dots show individual simulated stops'));
+    &&document.querySelector('#map-shot-description').textContent.includes('circle: up to '));
   const sizes=await p.evaluate(()=>window.mapSizes),distinct=[...new Set(sizes.map(({height})=>height))];
   const baseline=process.env.QA_BASELINE==='1';
   console.log(name+': '+distinct.join(' ↔ ')+' CSS pixels; '+sizes.length+' measurements');
@@ -48,7 +48,7 @@ try {
   else{
    assert(sizes.length>=5);
    for(const prop of ['x','y','width','height','w','h'])assert.equal(new Set(sizes.map(s=>s[prop])).size,1,name+' '+prop+' shifted');
-   assert.match(await p.locator('#map-shot-description').textContent(),/Dots show individual simulated stops/);
+   assert.match(await p.locator('#map-shot-description').textContent(),/circle: up to /);
    assert.equal(await p.locator('#map-forecast-key').count(),0);
    assert.equal(await p.locator('#shot-forecast').isVisible(),false);
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
