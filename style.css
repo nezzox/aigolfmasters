@@ -61,6 +61,13 @@ h1 em{font-size:.5em;display:inline-block;font-weight:400;letter-spacing:-.035em
 .planner :focus-visible{outline:2px solid #a9ebfa;outline-offset:2px}
 .planner #map:focus-visible{outline-offset:-3px}
 .map-wind{position:absolute;inset:8px auto auto 8px;z-index:1;pointer-events:none;display:flex;align-items:center;gap:5px;padding:3px 6px 3px 4px;border:1px solid #86d6eb9c;border-radius:4px;background:#102536f5;color:#e6f8ff;box-shadow:0 2px 6px #050d13a1;font:650 .65rem/1.05 ui-monospace,monospace;white-space:nowrap}
+.map-forecast-key{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 11px;margin:4px 0 2px;color:#d4edf6;font-size:.69rem;line-height:1.15}
+.map-forecast-key[hidden],.map-forecast-key[data-putting="true"] .key-air,.map-forecast-key[data-bound="false"] .key-stop{display:none}
+.map-forecast-key span{display:inline-flex;align-items:center;gap:4px}
+.map-forecast-key span::before{content:"";width:11px;border-top:2px solid #89e2fa}
+.map-forecast-key .key-aim::before{content:"+";width:auto;border:0;color:#f5cf7a;font-weight:900}
+.map-forecast-key .key-air::before{border-top:2px dashed #fff2cd}
+.map-forecast-key .key-stop::before{width:7px;height:7px;border:1px solid #a1ecfb;border-radius:50%;background:#58d8fa44}
 .map-wind[data-corner="tr"]{inset:8px 8px auto auto}
 .map-wind[data-corner="br"]{inset:auto 8px 8px auto}
 .map-wind svg{display:block;flex:none;color:#90ecf0;transform-origin:50% 50%}

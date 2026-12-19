@@ -503,6 +503,9 @@ const closeGreenView=()=>greenMap()&&!club().loft;
 const zoomLimit=zoomLevels.length-1;
 let viewportGreen=null;
 const newLieRules=()=>!inMatch()||!mp.legacy;
+// Solo and multiplayer both plan with the local golfer's equipment and skills.
+const plannedShotInputs=()=>({from:[...from],target:[...target],club:club(),curve:curve(),spin:spin(),pace:pace(),
+ skills:mySkills(),weather,liePenalty:newLieRules()});
 function changeZoom(index,anchor=null,reset=false){
  // Zoom is a map control, independent of the selected club or current lie.
  index=cl(index,0,zoomLimit);
@@ -555,7 +558,7 @@ function queueForecast(edit=true){
  if(!edit&&can&&(out.getAttribute('aria-busy')==='true'||performance.now()-lastForecastAt<2800))return;
  clearTimeout(forecastTimer);forecastAbort?.abort();
  if(!can){out.setAttribute('aria-busy','false');out.value='';return;}
- const spec={from:[...from],target:[...target],club:club(),curve:curve(),spin:spin(),pace:pace(),skills:mySkills(),weather,liePenalty:newLieRules()};
+ const spec=plannedShotInputs();
  const hole=currentHole.number;
  const ctl=new AbortController();forecastAbort=ctl;
  if(!out.textContent)out.textContent='Estimating shot success…';
@@ -644,18 +647,23 @@ function updateMap(){
  const key=$('map-player-balls'),players=otherBalls.map(({number,name})=>number+': '+name).join(', ');
  const playerDescription=players?'Other players’ balls: '+players:'';
  if(key.textContent!==playerDescription)key.textContent=playerDescription;
- const description=$('map-shot-description'),ring=dispersion?.ring;
- const active=Boolean(ring&&Number.isFinite(ring.radius));
- if(active){
-  const radius=ring.radius>0&&ring.radius<.01?'<0.01':ring.radius.toLocaleString('en-GB',{maximumFractionDigits:ring.radius<1?2:1});
-  description.textContent=putting
-   ?'Finish limit: '+radius+' m from the predicted stop. A penalty drop is separate.'
-   :'Landing limit: '+radius+' m from the first contact marker. The shaded fan shows possible paths after first contact.';
- }else if(description.textContent)description.textContent='';
- const described=[players?key.id:null,active?description.id:null].filter(Boolean).join(' ');
+ const hasAim=distance(from,target)>=minStroke();
+ const description=$('map-shot-description'),preview=snapshot?.preview;
+ const finishRing=hasAim?dispersion?.finishRing:null,landingRing=hasAim&&!putting?dispersion?.ring:null;
+ const trackKey=$('map-forecast-key');
+ trackKey.hidden=!hasAim||!preview;
+ trackKey.dataset.putting=String(putting);
+ trackKey.dataset.bound=String(Boolean(finishRing));
+ const metres=radius=>radius>0&&radius<.01?'<0.01':radius.toLocaleString('en-GB',{maximumFractionDigits:radius<1?2:1});
+ description.textContent=trackKey.hidden?'':[
+  'Gold cross: aim point. Blue line: predicted roll.',
+  putting?'':'Dashed line: predicted flight and first bounce.',
+  finishRing?'Blue stop area: up to '+metres(finishRing.radius)+' m from the predicted stop with your current golfer, club and conditions. Dots show individual simulated stops, excluding penalty relief.':'',
+ ].filter(Boolean).join(' ');
+ const described=[players?key.id:null,description.textContent?description.id:null].filter(Boolean).join(' ');
  if(described)ui.map.setAttribute('aria-describedby',described);
  else ui.map.removeAttribute('aria-describedby');
- const badges=plan.draw({from,target,max:max(),curve:curve(),shot:snapshot?.preview,ring:active?ring:null,rollout:active?dispersion.rollout:null,finish:active?dispersion.finishRing.center:null,hasAim:distance(from,target)>=minStroke(),enabled:true,green,putting,greenProjection:viewportGreen??green,
+ const badges=plan.draw({from,target,max:max(),curve:curve(),shot:preview,landingRing,finishRing,possibleStops:finishRing?dispersion.stops:[],hasAim,enabled:true,green,putting,greenProjection:viewportGreen??green,
    zoomLevel:zoomLevels[zoomIndex],centre:zoomCentre,panning:Boolean(mapPan),moving:motionMap,otherBalls});
  const w=ui.map.width,h=ui.map.height;
  const [cx,cy]=plan.tx(pin),cup=green?cupMarkerPosition(cx,cy,w,h):{x:cx,y:cy};
@@ -693,7 +701,7 @@ function queuePreview(){
  const skills=mySkills();
  previewRequest=!committingSolo&&skills&&phase==='plan'&&!ui['shot-planner'].hidden&&distance(from,target)>=minStroke()?{
   course:currentCourse.id,hole:currentHole.number,
-  spec:{from:[...from],target:[...target],club:club(),curve:curve(),spin:spin(),pace:pace(),skills,weather,liePenalty:newLieRules()},
+  spec:plannedShotInputs(),
  }:null;
  if(previewRequest)void paintShotPreview();
 }
@@ -1289,8 +1297,7 @@ function lock(){
   return;
  }
  const lie=from,hole=currentHole,n=strokes+1,reference=snapshot?.preview,ring=dispersion?.finishRing;
- const spec={from:[...from],target:[...target],club:club(),curve:curve(),spin:spin(),skills:careerSkills(),weather,pace:pace(),
-  seed:(season%100003)+hole.number*1021+n+23,liePenalty:newLieRules()};
+ const spec={...plannedShotInputs(),seed:(season%100003)+hole.number*1021+n+23};
  committingSolo=true;
  wakeAudio();ui.swing.disabled=true;
  ui['scene-detail'].textContent='Preparing stroke…';

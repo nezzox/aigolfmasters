@@ -71,7 +71,7 @@ export async function forecastShot(spec,{hole=currentHole.number,signal,samples=
  // The two physical points answer different questions. Separate the first
  // touchdown from the ending position after all bounces and roll.
  const center=shotPhysicalPoint(nominal,air),finishCenter=shotPhysicalPoint(nominal,false);
- const misses=[0],finishMisses=[0],rolloutPoints=[];
+ const misses=[0],finishMisses=[0],rolloutPoints=[],stops=[];
  if(air)collectRollout(rolloutPoints,nominal,center,finishCenter);
  let hits=0,holed=0,sliceStart=performance.now();
  for(let i=0;i<count;i++){
@@ -80,6 +80,7 @@ export async function forecastShot(spec,{hole=currentHole.number,signal,samples=
   if(dropped)holed++;
   const point=shotPhysicalPoint(result,air);
   const finish=shotPhysicalPoint(result,false);
+  stops.push(finish);
   misses.push(distance(point,center));finishMisses.push(distance(finish,finishCenter));
   if(air)collectRollout(rolloutPoints,result,point,finish);
   if(kind==='cup'?dropped:legal&&distance(point,inputs.target)<=tolerance)hits++;
@@ -92,6 +93,6 @@ export async function forecastShot(spec,{hole=currentHole.number,signal,samples=
  const chance=Math.round(100*hits/count);
  const [low,high]=exact?[chance,chance]:interval(hits,count);
  return {ring:{center,radius:shotRingRadius(misses),exact},finishRing:{center:finishCenter,radius:shotRingRadius(finishMisses),exact},
-   rollout:air&&exact?rolloutEnvelope(rolloutPoints):[],chance,low,high,tolerance,kind,hits,samples:count,
+   stops,rollout:air&&exact?rolloutEnvelope(rolloutPoints):[],chance,low,high,tolerance,kind,hits,samples:count,
    cupChance:air?null:Math.round(100*holed/count)};
 }

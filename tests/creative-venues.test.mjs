@@ -95,3 +95,32 @@ test('all Skyfoundry advert and data-board footprints stay off playable lies',as
   }
  }
 });
+
+test('all polar icefields and sign feet intersect snow even across steep hills',async()=>{
+ const {holes}=await loadCourse(POLAR_ID);
+ for(const h of holes){
+  for(const p of h.sceneryPoints().filter(p=>['polar-icefield','polar-marker'].includes(p.kind))){
+   const vertices=buildCreativeArt({
+    tri:(out,_col,_mat,...p)=>out.push(...p),
+    hole:{...h,sceneryPoints:()=>[p]},ground:h.height
+   }).grounded;
+   const buried=vertices.filter(([x,y,z])=>y<h.height(x,z)-.12);
+   assert(buried.length>30,h.name+' '+p.kind);
+   if(p.kind==='polar-icefield'){
+    const [x0,z0]=p.location;
+    for(const side of [-1,1]){
+     assert(buried.some(([x,,z])=>(x-x0)*side>6&&Math.abs(z-z0)>2),h.name);
+    }
+    assert(vertices.some(([x,y,z])=>y>h.height(x,z)+3),h.name);
+   }else{
+    const [x0,z0]=p.location,{yaw,scale}=p.tag;
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    for(const side of [-1,1]){
+     assert(buried.filter(([x,y,z])=>
+      ((x-x0)*c+(z-z0)*s)*side>.35*scale&&Math.abs(y-h.height(x,z)+.2*scale)<.001
+     ).length>=10,h.name+' both sign posts');
+    }
+   }
+  }
+ }
+});

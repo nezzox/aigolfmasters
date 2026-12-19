@@ -4,6 +4,14 @@ import {surface,height,burnZ,tee,pin,bounds,currentHole,OLD_COURSE_ID} from './c
 import {dykeBunkers,dryStoneEdge} from './hole-two.mjs';
 import {pathPoint} from './golf.mjs';
 import {mapBoard,courseSheet,detailMapBounds,blitMapSheet,plannerTreePlacements,treeInk,greenSheet,greenDetailSheet,paintGreenLines} from './planner-art.mjs';
+// Use the very same ground track the shot simulator gives to the replay.
+export function shotMapTrack(shot,putting){
+ const frames=shot?.frames??[],points=frames.map(({x,z})=>[x,z]);
+ const contact=putting?0:frames.findIndex(f=>f.phase==='contact');
+ const flight=putting?[]:contact<0?points:points.slice(0,contact+1);
+ const roll=contact<0?[]:points.slice(contact);
+ return {flight,roll,landing:!putting&&contact>=0?points[contact]:null,stop:shotPhysicalPoint(shot)};
+}
 const isGreen=(x,z)=>surface(x,z)==='green';
 const instrument={board:mapBoard,trace:'#89e2fa',aim:'#f5cf7a',pin:'#ff4657',peer:'#715dd2',peerLine:'#bfb3ff',light:'#edfaff',tag:'#122538'};
 const mapUnits=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100,200,500];
@@ -118,7 +126,7 @@ export function planner(canvas){
  const screen=e=>{
     const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height];
  };
- function draw({from,target,max,curve,shot,ring,rollout,finish,actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,panning=false,moving=false,otherBalls=[]}){
+ function draw({from,target,max,curve,shot,landingRing,finishRing,possibleStops=[],actual,enabled,hasAim=true,green=false,greenProjection=green,putting=false,zoomLevel=1,centre=null,panning=false,moving=false,otherBalls=[]}){
    const w=canvas.width,h=canvas.height,old=currentHole.courseId===OLD_COURSE_ID,dyke=old&&currentHole.number===2,burn=old&&currentHole.number===1;
    const [x0,x1,z0,z1]=bounds;
    const dist=Math.hypot(pin[0]-from[0],pin[1]-from[1]),near=dist<35||greenProjection;
@@ -213,67 +221,42 @@ export function planner(canvas){
      if(!green){ctx.beginPath();ctx.arc(...tx(from),max*scale,0,Math.PI*2);ctx.strokeStyle='#a6ebc36b';ctx.lineWidth=1;ctx.setLineDash([3,5]);ctx.stroke();ctx.setLineDash([]);}
    }
    if(enabled&&hasAim){
-     const landing=tx(target);
-     const drawRing=ring?.radius>0;
-     if(!putting&&rollout?.length>=3){
-      ctx.save();
-      const start=tx(ring.center),end=tx(finish);
-      const ink=ctx.createLinearGradient(...start,...(Math.hypot(end[0]-start[0],end[1]-start[1])>.1?end:[end[0],end[1]-1]));
-      ink.addColorStop(0,'#36c1c71a');ink.addColorStop(1,'#43e4d44d');
-      ctx.beginPath();
-      for(const [i,p] of rollout.entries())i?ctx.lineTo(...tx(p)):ctx.moveTo(...tx(p));
-      ctx.closePath();ctx.fillStyle=ink;ctx.fill();
-      ctx.strokeStyle='#68efdaaa';ctx.lineWidth=1.2;ctx.stroke();
-      ctx.restore();
-     }
-     if(drawRing){
-      ctx.beginPath();ctx.arc(...tx(ring.center),ring.radius*scale,0,Math.PI*2);
-      ctx.fillStyle='#74d4ec28';ctx.fill();
-     }
-     if(shot&&!putting){
-       const touchdown=ring?.center??shotPhysicalPoint(shot,true);
-       ctx.strokeStyle=instrument.trace;ctx.lineWidth=1.45;ctx.setLineDash([4,3]);ctx.beginPath();
-       ctx.moveTo(...tx(from));
-       const landingFrame=shot.frames.findIndex(f=>f.phase==='contact');
-       const stop=landingFrame>=0?landingFrame:shot.frames.length-1;
-       for(let i=3;i<stop;i+=3){const f=shot.frames[i];ctx.lineTo(...tx([f.x,f.z]));}
-       ctx.lineTo(...tx(touchdown));ctx.stroke();
-       ctx.beginPath();ctx.moveTo(...tx(touchdown));ctx.lineTo(...tx(shotPhysicalPoint(shot,false)));ctx.stroke();ctx.setLineDash([]);
-     }
-     const reach=Math.hypot(target[0]-from[0],target[1]-from[1]);
-     ctx.beginPath();ctx.moveTo(...tx(from));
-     for(let i=1;i<=35;i++)ctx.lineTo(...tx(pathPoint(from,target,curve,i/35)));
-     ctx.lineWidth=4;ctx.strokeStyle='#111f31b9';ctx.stroke();ctx.lineWidth=1.8;ctx.strokeStyle=instrument.aim;ctx.stroke();
-     if(!putting&&reach*scale>24)dot(pathPoint(from,target,curve,.5),5,instrument.aim,instrument.board);
-     if(putting){
-      ctx.strokeStyle=instrument.aim;ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(landing[0]-4,landing[1]);ctx.lineTo(landing[0]+4,landing[1]);ctx.moveTo(landing[0],landing[1]-4);ctx.lineTo(landing[0],landing[1]+4);ctx.stroke();
-      if(shot?.frames.length>1){
-       ctx.save();ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(...tx(from));
-       const end=shot.frames.length-1,skip=Math.max(1,Math.floor(end/85));
-       for(let i=skip;i<end;i+=skip){const f=shot.frames[i];ctx.lineTo(...tx([f.x,f.z]));}
-       const last=shot.frames[end];ctx.lineTo(...tx([last.x,last.z]));
-       ctx.setLineDash([4,3]);ctx.lineWidth=3.8;ctx.strokeStyle=instrument.board;ctx.stroke();
-       ctx.lineWidth=1.9;ctx.strokeStyle=instrument.trace;ctx.stroke();ctx.restore();
-      }
-     }else{
-      dot(target,6.6,instrument.aim,instrument.board);
-      ctx.beginPath();
-      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
-       ctx.moveTo(landing[0]+dx*4,landing[1]+dy*4);ctx.lineTo(landing[0]+dx*9,landing[1]+dy*9);
-      }
-      ctx.strokeStyle=instrument.aim;ctx.lineWidth=1.1;ctx.stroke();
-     }
-     if(drawRing){
-      // Keep the true-scale boundary visible even when the aim marker overlaps it.
+     const aim=tx(target),track=shotMapTrack(shot,putting);
+     const area=(ring,fill,edge,dashes)=>{
+      if(!(ring?.radius>0))return;
       ctx.save();ctx.beginPath();ctx.arc(...tx(ring.center),ring.radius*scale,0,Math.PI*2);
-      ctx.strokeStyle='#13243abe';ctx.lineWidth=3.1;ctx.stroke();
-      ctx.strokeStyle='#a1ecfbea';ctx.lineWidth=1.5;ctx.setLineDash([5,3]);ctx.stroke();
-      ctx.restore();
+      ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=edge;ctx.lineWidth=1.35;
+      ctx.setLineDash(dashes);ctx.stroke();ctx.restore();
+     };
+     if(track.landing)area(landingRing,'#fff2cd14','#fff2cdbd',[3,4]);
+     area(finishRing,'#58d8fa20','#a1ecfbaf',[3,3]);
+     for(const stop of possibleStops)dot(stop,1.35,null,'#8ee6fb4d');
+     const trace=(points,color,dashes)=>{
+      if(points.length<2)return;
+      ctx.save();ctx.lineJoin='round';ctx.lineCap='round';ctx.setLineDash(dashes);
+      ctx.beginPath();ctx.moveTo(...tx(points[0]));
+      for(let i=1;i<points.length;i++)ctx.lineTo(...tx(points[i]));
+      ctx.lineWidth=4;ctx.strokeStyle=instrument.board;ctx.stroke();
+      ctx.lineWidth=2;ctx.strokeStyle=color;ctx.stroke();ctx.restore();
+     };
+     // Until a simulation arrives, show a subdued guide, never a fake roll.
+     const reach=Math.hypot(target[0]-from[0],target[1]-from[1]);
+     if(!shot){
+      trace([from,...Array.from({length:35},(_,i)=>pathPoint(from,target,curve,(i+1)/35))],'#f5cf7a83',[2,5]);
      }
-     const stop=finish??shotPhysicalPoint(shot,false);
-     if(stop)dot(stop,3.1,instrument.board,instrument.trace);
-     const touch=putting?null:ring?.center??shotPhysicalPoint(shot,true);
-     if(touch)dot(touch,4.8,instrument.trace,stop&&Math.hypot(...tx(touch).map((v,i)=>v-tx(stop)[i]))<3?null:instrument.board);
+     trace(track.flight,'#fff2cd',[4,4]);
+     trace(track.roll,instrument.trace,[]);
+     if(!putting&&reach*scale>24)dot(pathPoint(from,target,curve,.5),4,'#f5cf7ab0',instrument.board);
+     // Keep the aim editable, but don't draw a second competing trajectory.
+     ctx.beginPath();
+     for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      ctx.moveTo(aim[0]+dx*3,aim[1]+dy*3);ctx.lineTo(aim[0]+dx*8,aim[1]+dy*8);
+     }
+     ctx.strokeStyle=instrument.aim;ctx.lineWidth=1.5;ctx.stroke();
+     const stop=finishRing?.center??track.stop;
+     const touch=track.landing;
+     if(!putting&&touch)dot(touch,4.2,'#fff2cd',null);
+     if(stop)dot(stop,3.8,instrument.board,instrument.trace);
    }
    const f=cupMarkerPosition(...flag,w,h);
    if(f.off)offMapMarker(ctx,f,w,h,green?'CUP OFF MAP':'PIN OFF MAP');

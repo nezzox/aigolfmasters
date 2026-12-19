@@ -42,3 +42,25 @@ façades. Rerun a failed pass after corrections and recheck adjacent stages
 affected by changes; do not count repeated identical commands as five passes.
 Keep the last audited build hash separate from later changes. Confirm original
 public multiplayer and saved rounds in a staged package before any cutover.
+
+## Mandatory terrain contact gate for every new or revised course
+
+Applies to True Courses and Creative Courses. Check all holes in the packaged
+game, not only the Blender turntable. A buried house, floating tree, floating
+ice or rock, or a gap under a prop is a release blocker.
+
+- **Buildings:** Check the actual foundation footprint along edges and at all
+  corners, not just its origin. Keep floors, doors and steps clear of the
+  terrain. Add a graded pad, skirt or supports on slopes instead of sinking
+  the building or leaving a floating edge.
+- **Vegetation and props:** Check the base of each placed model against the
+  final rendered terrain. Trees, cacti and tall props must stay grounded at
+  their visible roots. For broad pieces like rocks, bridges and ice, check
+  multiple points across the footprint; intended spans still need seated
+  supports. Use one ground placement across levels of detail.
+- **Verify in the browser:** Inspect tee and green flyovers, a ground-level
+  view, the steepest slopes, shorelines and any near/far model swaps. Check
+  each distinct asset family, not just one example of a hole. Run automated
+  footprint/contact assertions where the placement data is available and
+  retain screenshots for the most exposed placements. A passing collision
+  or playability test alone does not clear visual grounding.

@@ -5,12 +5,13 @@ import {hangarRoof} from './courses/creative-venues.mjs';
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const numberSegments=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg'];
 const strokes={a:[0,1.8,.85,1.8],b:[.90,1.72,.90,.97],c:[.90,.84,.90,.08],d:[0,0,.85,0],e:[0,.08,0,.84],f:[0,.97,0,1.72],g:[0,.90,.85,.90]};
-function append(tri,out,key,x,y,z,{yaw=0,scale=1,width=1}={}){
+function append(tri,out,key,x,y,z,{yaw=0,scale=1,width=1,seat}={}){
  const [p,groups]=venueMeshes[key],c=Math.cos(yaw),s=Math.sin(yaw),u=scale*.001;
  const pts=[];
  for(let i=0;i<p.length;i+=3){
   const A=p[i]*u*width,B=p[i+2]*u;
-  pts.push([x+A*c-B*s,y+p[i+1]*u,z+A*s+B*c]);
+  const X=x+A*c-B*s,Y=p[i+1]*u,Z=z+A*s+B*c;
+  pts.push([X,seat?seat(X,Y,Z):y+Y,Z]);
  }
  for(const [paint,indices] of groups){
   const [r,g,b,mat]=venuePalette[paint];
@@ -102,16 +103,23 @@ export function buildCreativeArt({tri,quad,box,hole,ground,arenaPoster=false}){
   for(const {kind,location:[x,z],tag} of hole.sceneryPoints()){
    if(!keys[kind])continue;
    const scale=tag.scale,yaw=tag.yaw;
-   // Seat solid bases to the highest point within their footprint,
-   // extending a snow plinth to the ground over the surrounding grade.
-   const foundation=kind==='polar-igloo'?2.4*scale:kind==='polar-icefield'?3.8*scale:scale*.45;
+   if(kind==='polar-icefield'){
+    // A field spans several independent ice peaks across the hillside.
+    // Follow rendered snow at each vertex, with the low shelves buried.
+    append(tri,grounded,keys[kind],x,0,z,{yaw,scale,seat:(X,Y,Z)=>ground(X,Z)+Y-.28*scale});
+    continue;
+   }
+   const foundation=kind==='polar-igloo'?2.4*scale:scale*.45;
    const samples=[[0,0],[1,0],[-1,0],[0,1],[0,-1]].map(([u,v])=>ground(x+u*foundation,z+v*foundation));
    const y=(Math.max(...samples)+ground(x,z))*.5-.10;
    if(kind==='polar-igloo'||kind==='polar-snowman'){
     const low=Math.min(...samples)-.38;
     box(grounded,x,(low+y)/2,z,foundation*1.68,y-low+.13,foundation*1.58,[.81,.91,.96],43);
    }
-   append(tri,grounded,keys[kind],x,y,z,{yaw,scale});
+   // Only the marker's foot rings move; the sign and top of each post
+   // remain level even when the feet stand at different elevations.
+   const seat=kind==='polar-marker'?(X,Y,Z)=>Y<0?ground(X,Z)+Y:y+Y:undefined;
+   append(tri,grounded,keys[kind],x,y,z,{yaw,scale,seat});
   }
  }
  return {shell,grounded,boards:[]};
