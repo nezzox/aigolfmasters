@@ -1,6 +1,6 @@
 let pending=null;
 
-export function playCareerIntro({muted=false}={}){
+export function playCareerIntro({muted=false,volume=1}={}){
  if(pending)return pending;
  const dialog=document.createElement('dialog');
  dialog.className='career-intro';
@@ -8,6 +8,7 @@ export function playCareerIntro({muted=false}={}){
  const video=document.createElement('video');
  video.playsInline=true;
  video.muted=muted;
+ video.volume=volume;
  video.preload='none';
  video.setAttribute('aria-label','Career introduction video');
  const footer=document.createElement('footer');

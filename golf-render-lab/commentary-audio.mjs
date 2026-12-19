@@ -41,7 +41,7 @@ async function followupClip(category,take,context){
 export function makeCommentary(button,caption,{preferenceKey=defaultPref,labels={}}={}){
  const copy={...labelsSv,...labels};
  let enabled=false,loadPromise,buffer,manifest,context,source,hideTimer;
- let last=null,spoken=0,lastError=false,loadState='idle',turn=0;
+ let last=null,spoken=0,lastError=false,loadState='idle',turn=0,volume=1,activeGain;
  const take=createLinePicker();
  try{enabled=localStorage.getItem(preferenceKey)==='on';}catch{}
  const update=()=>{
@@ -51,7 +51,7 @@ export function makeCommentary(button,caption,{preferenceKey=defaultPref,labels=
  };
  function stop(){
   turn++;clearTimeout(hideTimer);caption.hidden=true;
-  if(source){const previous=source;source=null;try{previous.stop();}catch{}}
+  if(source){const previous=source;source=null;activeGain=null;try{previous.stop();}catch{}}
  }
  function unlock(){
   if(!enabled)return;
@@ -77,12 +77,12 @@ export function makeCommentary(button,caption,{preferenceKey=defaultPref,labels=
   if(!context||context.state!=='running'||!audioData)return true;
   try{
    const audio=context.createBufferSource(),gain=context.createGain();
-   gain.gain.value=.59;audio.buffer=audioData;
+   gain.gain.value=.59*volume;audio.buffer=audioData;
    audio.connect(gain);gain.connect(context.destination);
-   source=audio;
+   source=audio;activeGain=gain;
    audio.onended=()=>{
     audio.disconnect();gain.disconnect();
-    if(source===audio){source=null;next?.();}
+    if(source===audio){source=null;activeGain=null;next?.();}
    };
    audio.start(0,offset,duration);spoken++;
   }catch{lastError=true;update();}
@@ -112,6 +112,10 @@ export function makeCommentary(button,caption,{preferenceKey=defaultPref,labels=
  addEventListener('pagehide',stop);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
  update();
- return {unlock,play,stop,get enabled(){return enabled;},
+ function setVolume(value){
+  volume=typeof value==='number'&&Number.isFinite(value)?Math.min(1,Math.max(0,value)):1;
+  if(activeGain)activeGain.gain.setTargetAtTime(.59*volume,context.currentTime,.035);
+ }
+ return {unlock,play,stop,setVolume,get enabled(){return enabled;},
   status:()=>({enabled,loadState,last,spoken,playing:Boolean(source),context:context?.state??null})};
 }

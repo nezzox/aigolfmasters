@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-79.1">
+  <meta name="agm-build" content="true-courses-79.2">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · 79 Preview</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-79.1">
-  <link rel="stylesheet" href="./cel-preview.css?v=true-courses-79.1">
+  <link rel="stylesheet" href="./style.css?v=true-courses-79.2">
+  <link rel="stylesheet" href="./cel-preview.css?v=true-courses-79.2">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <script type="importmap" data-native-3d>{"imports":{"three":"./golf-render-lab/vendor/three/build/three.module.js","three/addons/":"./golf-render-lab/vendor/three/addons/"}}</script>
-  <script type="module" src="./game-entry.mjs?v=true-courses-79.1"></script>
+  <script type="module" src="./game-entry.mjs?v=true-courses-79.2"></script>
 </head>
 <body class="anime-edition">
   <main class="game-shell" aria-label="Game view">
@@ -22,6 +22,10 @@
       <strong class="brand"><i aria-hidden="true">◈</i> AI GOLF MASTERS</strong>
       <span class="edition">ANIME EDITION</span>
       <button id="sound" class="glass small" type="button" aria-pressed="false" aria-label="Mute sound">Sound on</button>
+      <label id="volume-control" class="glass small" for="sound-volume" title="Game volume">
+        <span>Volume</span><input id="sound-volume" type="range" min="0" max="100" step="1" value="100" aria-label="Game volume">
+        <output id="sound-volume-value" for="sound-volume" aria-hidden="true">100%</output>
+      </label>
       <button id="update-game" class="glass small" type="button" disabled aria-label="No update detected" title="No update detected">
         <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 8A6.5 6.5 0 1 0 16 13m.5-9v4h-4"/></svg><span>Update</span>
       </button>

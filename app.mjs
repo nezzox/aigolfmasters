@@ -21,7 +21,7 @@ import {robotStudio} from './robot-studio.mjs';
 import {hasLinksRobotTrim} from './native-blender-robot.mjs';
 import {planner,cupMarkerPosition,panMapCentre,zoomMapCentre} from './planner.mjs?v=mapzoom1';
 import {SWING_IMPACT,SWING_SIDE,CLUB_PICKUP_MS,swingAnimation,bagCameraFocus,bagFacing,defaultRobotColors} from './robot3d.mjs?v=bag2';
-import {bindAudioResume,createGolfAudio,robotMotionCues} from './audio.mjs';
+import {bindAudioResume,createGolfAudio,normalizeVolume,robotMotionCues} from './audio.mjs';
 import {ballRotationTrack,interpolatedBallRotation,STILL_BALL,ballGroundWeight} from './ball3d.mjs';
 
 import {holeRating,holeResult,roundTotal,scoreLabel,ROUND_OPTIONS,multiplayerSections,validCheckpoint} from './round.mjs';
@@ -29,7 +29,7 @@ import {weatherForVenue,windRead} from './weather.mjs';
 import {makeWeatherPresentation} from './weather-visuals.mjs';
 import {playerNameSetup} from './player-name.mjs';
 import {playCareerIntro} from './career-intro.mjs';
-import {makeCommentary} from './golf-render-lab/commentary-audio.mjs';
+import {makeCommentary} from './golf-render-lab/commentary-audio.mjs?v=volume1';
 import * as commentaryLines from './golf-render-lab/commentary-lines.mjs';
 import {liveMultiplayerStroke,startStrokeCommentary} from './round-commentary.mjs';
 import {CAREER_FILE_LIMIT,careerFile,readCareerFile,installCareer} from './career-file.mjs';
@@ -363,7 +363,8 @@ function equipClub(id){
 }
 const zoomLevels=[.5,.75,1,1.5,2.25,3.4,5.1,7.6,11.4,17.1],fitZoom=2,standardZoomLimit=7;
 let zoomIndex=fitZoom,zoomCentre=null,lastWheel=0,mapPan=null,panPaint=0;
-let muted=Boolean(read('mute',false));
+let muted=Boolean(read('mute',false)),volume=normalizeVolume(read('volume',1));
+const volumeInput=$('sound-volume');
 const audio=createGolfAudio();
 const commentatorCaption=$('commentator-caption');
 const commentator=makeCommentary($('commentator-toggle'),commentatorCaption,{
@@ -375,12 +376,19 @@ function quietCommentary(){
  activeSwing?.commentator?.interrupt();
  commentator.stop();
 }
-audio.mute(muted);
+audio.mute(muted);applyVolume();
 function wakeAudio(){audio.weather(weather);void audio.unlock();if(!muted)commentator.unlock();}
 bindAudioResume(document,{
  shouldResume:()=>!muted&&!startingCareer&&!audio.running,
  resume:wakeAudio,
 });
+function applyVolume(){
+ audio.setVolume(volume);commentator.setVolume(volume);
+ const percent=Math.round(volume*100);
+ volumeInput.value=String(percent);
+ volumeInput.setAttribute('aria-valuetext',percent+'%');
+ $('sound-volume-value').value=percent+'%';
+}
 function updateSound(){
  ui.sound.textContent=muted?'Sound off':'Sound on';
  ui.sound.setAttribute('aria-label',muted?'Unmute sound':'Mute sound');
@@ -764,7 +772,7 @@ async function startSoloRound(){
   // Initialize the sound engine within the click, but leave the film as
   // the only soundtrack until the player skips it or it finishes.
   audio.mute(true);void audio.unlock();
-  try{await playCareerIntro({muted});}
+  try{await playCareerIntro({muted,volume});}
   catch{/* An unavailable video should never block a round. */}
   finally{startingCareer=false;audio.mute(muted);}
   if(careerBusy())return;
@@ -1936,6 +1944,9 @@ if(surveyRequest&&!draftMulti)ui['menu-multiplayer'].hidden=true;
 ui.sound.onclick=()=>{
  muted=!muted;audio.mute(muted);save('mute',muted);updateSound();
  if(!muted)wakeAudio();else quietCommentary();
+};
+volumeInput.oninput=()=>{
+ volume=normalizeVolume(volumeInput.valueAsNumber/100);applyVolume();save('volume',volume);
 };
 ui.fullscreen.hidden=!document.documentElement.requestFullscreen||!document.fullscreenEnabled;
 ui.fullscreen.onclick=async()=>{

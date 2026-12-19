@@ -605,3 +605,10 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .planner .club-label:has(#course-club-art:not([hidden])) select{width:100%;max-width:none}
 .planner .plan-controls:has(#putt-tools:not([hidden])) .club-label:has(#course-club-art:not([hidden])){grid-template-columns:2.45em minmax(0,1fr)}
 .planner .plan-controls:has(#putt-tools:not([hidden])) .club-label:has(#course-club-art:not([hidden]))>span{grid-column:1/-1}
+
+/* Sound mute and the saved master level are independent controls. */
+#volume-control{display:flex;align-items:center;gap:6px;flex-shrink:0;white-space:nowrap;letter-spacing:0}
+#sound-volume{width:clamp(48px,8vw,100px);height:22px;margin:0;accent-color:var(--lime);cursor:pointer}
+#sound-volume-value{min-width:3.1ch;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:700px){#volume-control>span{display:none}#volume-control{gap:4px;padding-block:2px}}
+@media(max-width:360px){#volume-control{gap:2px;padding-inline:4px}#sound-volume{width:42px}}

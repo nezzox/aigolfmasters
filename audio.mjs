@@ -29,8 +29,9 @@ export function bindAudioResume(target,{shouldResume,resume}){
  for(const name of events)target.addEventListener(name,onInput);
  return ()=>{for(const name of events)target.removeEventListener(name,onInput);};
 }
+export const normalizeVolume=value=>typeof value==='number'&&Number.isFinite(value)?clamp(value,0,1):1;
 export function createGolfAudio(){
- let ctx,master,fx,amb,wetLoop,windSource,windGain,muted=false,loading,servo;
+ let ctx,master,fx,amb,wetLoop,windSource,windGain,muted=false,volume=1,loading,servo;
  let weatherState={side:0,tail:0,wet:0};
  const samples={};
  function gainBus(volume,target){
@@ -65,7 +66,7 @@ export function createGolfAudio(){
   if(!ctx){
    const C=globalThis.AudioContext||globalThis.webkitAudioContext;if(!C)return Promise.resolve();
    try{
-    ctx=new C();master=gainBus(muted?0:.74,ctx.destination);
+    ctx=new C();master=gainBus(muted?0:.74*volume,ctx.destination);
     const limiter=ctx.createDynamicsCompressor();limiter.threshold.value=-14;limiter.ratio.value=5;limiter.connect(master);
     fx=gainBus(.85,limiter);amb=gainBus(.52*.25,limiter); // Wind and rain only: -75%.
     const w=bed(noise(5,true),0,'lowpass',310);windSource=w.s;windGain=w.g;
@@ -91,8 +92,10 @@ export function createGolfAudio(){
  function mute(yes){
   muted=Boolean(yes);
   if(muted)servo?.stop();
-  if(master) master.gain.setTargetAtTime(muted?0:.74,ctx.currentTime,.06);
+  updateMaster();
  }
+ function updateMaster(){if(master)master.gain.setTargetAtTime(muted?0:.74*volume,ctx.currentTime,.035);}
+ function setVolume(value){volume=normalizeVolume(value);updateMaster();}
  function weather(w){weatherState=w??{};updateWeather();}
  function sample(key,vol=1,rate=1,delay=0){
   if(!ctx||ctx.state!=='running'||!samples[key])return false;
@@ -160,5 +163,5 @@ export function createGolfAudio(){
   }
  }
 
- return {unlock,mute,weather,shot,impact,cue,robotMotion,robotServo,get running(){return ctx?.state==='running';}};
+ return {unlock,mute,setVolume,weather,shot,impact,cue,robotMotion,robotServo,get running(){return ctx?.state==='running';}};
 }
