@@ -380,7 +380,7 @@ function equipClub(id){
  $('shop-status').textContent=cost?'Bought and equipped '+c.label+'.':'Equipped '+c.label+'.';
  renderShop();
 }
-const zoomLevels=[.5,.75,1,1.5,2.25,3.4,5.1,7.6,11.4,17.1,25.6],fitZoom=2;
+const zoomLevels=[.5,.75,1,1.5,2.25,3.4,5.1,7.6,11.4,17.1,25.6,38.4],fitZoom=2;
 let zoomIndex=fitZoom,zoomCentre=null,lastWheel=0,mapPan=null,panPaint=0;
 let muted=Boolean(read('mute',false)),volume=normalizeVolume(read('volume',1));
 const volumeInput=$('sound-volume');
@@ -500,15 +500,14 @@ const pace=()=>club().loft?1:Number(ui.pace.value)/100;
 const minStroke=()=>club().loft?.38:.018;
 const greenMap=()=>surface(...from)==='green'||!club().loft&&distance(from,pin)<35;
 const closeGreenView=()=>greenMap()&&!club().loft;
-const zoomLimit=zoomLevels.length-1;
+const zoomLimit=()=>zoomLevels.length-(club().kind==='wedge'?1:2);
 let viewportGreen=null;
 const newLieRules=()=>!inMatch()||!mp.legacy;
 // Solo and multiplayer both plan with the local golfer's equipment and skills.
 const plannedShotInputs=()=>({from:[...from],target:[...target],club:club(),curve:curve(),spin:spin(),pace:pace(),
  skills:mySkills(),weather,liePenalty:newLieRules()});
 function changeZoom(index,anchor=null,reset=false){
- // Zoom is a map control, independent of the selected club or current lie.
- index=cl(index,0,zoomLimit);
+ index=cl(index,0,zoomLimit());
  if(phase!=='plan'||index===zoomIndex&&!reset)return;
  if(reset){zoomCentre=null;viewportGreen=closeGreenView();}
  else{
@@ -616,7 +615,7 @@ function rangeUpdate(){
  const showZoom=isPlan;
  ui['green-tools'].hidden=!showZoom;
  ui['zoom-out'].disabled=zoomIndex===0;ui['zoom-fit'].disabled=zoomIndex===fitZoom&&!zoomCentre;
- ui['zoom-in'].disabled=zoomIndex>=zoomLimit;
+ ui['zoom-in'].disabled=zoomIndex>=zoomLimit();
  ui['zoom-value'].value=zoomLevels[zoomIndex]+'×';
  greenGradeKey.hidden=!greenMap();
  ui['green-read'].textContent=greenMap()?'Darker turf is higher. Closer contours mean a steeper slope.':'Select a line on the map and adjust the pace.';
@@ -1750,7 +1749,9 @@ ui.map.addEventListener('keydown',e=>{
   else changeZoom(zoomIndex+(e.key==='-'?-1:1));
   return;
  }
- const step=closeGreenView()?cl((e.shiftKey?6:1.75)/plan.scale,.004,.085):2,dir={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,step],ArrowDown:[0,-step]}[e.key];
+ const step=closeGreenView()?cl((e.shiftKey?6:1.75)/plan.scale,.004,.085)
+   :club().kind==='wedge'?(e.shiftKey?1:.5):2;
+ const dir={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,step],ArrowDown:[0,-step]}[e.key];
  if(dir){e.preventDefault();adjust([target[0]+dir[0],target[1]+dir[1]]);}
 });
 ui['zoom-in'].onclick=()=>changeZoom(zoomIndex+1);
@@ -1763,9 +1764,9 @@ ui.map.addEventListener('wheel',e=>{
  lastWheel=now;changeZoom(zoomIndex+(e.deltaY<0?1:-1),inputMap(e));
 },{passive:false});
 ui.club.onchange=()=>{
- // Keep the requested zoom and aim; lofted shots from the green use the
- // whole-hole projection so players can actually aim off the green.
+ // Keep the same view centre when leaving the wedge-only zoom step.
  if(surface(...from)==='green')viewportGreen=closeGreenView();
+ if(zoomIndex>zoomLimit())changeZoom(zoomLimit(),plan.inverse([ui.map.width/2,ui.map.height/2]));
  adjust();
 };
 ui.curve.oninput=ui.spin.oninput=ui.pace.oninput=()=>adjust();
