@@ -1,3 +1,5 @@
+import {loadCityAssets} from './city-venue-art.mjs';
+import {LANTERN_DISTRICT_ID} from './courses/lantern-district.mjs';
 import {shotVideoCapture} from './shot-video.mjs';
 import {courseLoading,yieldForPaint} from './course-loading.mjs';
 import {shotDistanceMeters,lastShotLabel,shotFinishStats} from './shot-distance.mjs';
@@ -6,7 +8,7 @@ import {mountBuildUpdate} from './build-update.mjs';
 import {localMultiplayerPrizeTotal,multiplayerPrizePool,recordMultiplayerPrize} from './multiplayer-prizes.mjs';
 import {HOLE_GOAL_REWARD,getHoleGoal} from './multiplayer-hole-goals.mjs';
 import {hasMultiplayerHoleGoalReward,localShotRewardTotal,recordMultiplayerShotRewards,shotTouchdownReward} from './shot-rewards.mjs';
-import {tee,pin,bounds,height,surface,currentHole,currentCourse,selectHole,holes,loadCourse,getCourse,OLD_COURSE_ID,COURSE_CATALOG} from './course.mjs';
+import {tee,pin,bounds,height,surface,currentHole,currentCourse,selectHole,holes,loadCourse as loadGameplayCourse,getCourse,OLD_COURSE_ID,COURSE_CATALOG} from './course.mjs';
 import {addressCamera,planningCamera,cinematicFrameDelta,ballChasePose,smoothTrackingView} from './course-camera.mjs';
 import {makePresentationPacer,startGameLoop} from './game-loop.mjs';
 import {flagApproachTime,flagLiftProgress} from './flag-cloth.mjs';
@@ -46,6 +48,11 @@ const $=id=>document.getElementById(id);
 const showCourseLoading=courseLoading($('course-loading'));
 const ui=Object.fromEntries(['scene','map','view-label','scene-title','scene-detail','skip-fly','replay-fly','fatal','weather-bar','weather-text','open-build','club','curve','spin','curve-value','spin-value','lie','swing','strokes','build','close-build','portrait','parts','skills','steps-left','balance','robot-form','start','result','rating','result-line','purse','again','result-main-menu','shot-planner','fullscreen','sound','green-tools','zoom-in','zoom-out','zoom-fit','zoom-value','putt-tools','pace','pace-value','green-read','main-menu','open-menu','menu-home','menu-single','menu-multiplayer','menu-shop','menu-bag','menu-skills','menu-panel-multiplayer','menu-panel-courses','menu-panel-shop','menu-panel-bag','menu-panel-skills','menu-workshop','menu-close','hole-card','hole-par','hole-length','hole-icon','round-score','result-kicker'].map(id=>[id,$(id)]));
 const portraitPlan=matchMedia('(max-width:700px) and (orientation:portrait)');
+async function loadCourse(id,options){
+ const course=await loadGameplayCourse(id,options);
+ if(id===LANTERN_DISTRICT_ID)await loadCityAssets();
+ return course;
+}
 const cl=(n,a,b)=>Math.max(a,Math.min(n,b)), distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const lieNames={tee:'Tee',fairway:'Fairway',green:'Green',rough:'Rough',heavy:'Deep rough',sand:'Bunker',gravel:'Path / hardpan',water:'Water',out:'Out of bounds'};
 const skillLabels={power:'Power',control:'Control',curve:'Curve',spin:'Spin'};
@@ -1486,7 +1493,7 @@ function shotEvents(track,events,index,audible){
  while(track.nextEvent<events.length&&events[track.nextEvent].frame<=index){
    const event=events[track.nextEvent++];
    if(!audible)continue;
-   if(event.kind==='cup'||event.kind==='water'||event.kind==='tree'||event.kind==='stone')audio.impact(event.kind,event.speed);
+   if(event.kind==='cup'||event.kind==='water'||event.kind==='tree'||event.kind==='stone'||event.kind==='building')audio.impact(event.kind==='building'?'stone':event.kind,event.speed);
    else if(event.kind==='impact'&&(event.speed??0)>.7)audio.impact(event.surface,event.speed);
  }
 }

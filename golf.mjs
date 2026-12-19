@@ -1,3 +1,4 @@
+import {cityBlockSweep,cityWallRebound} from './city-collision.mjs';
 import {makeStoneSweep,reboundFromStone} from './rough-stones.mjs';
 import {courseBotany,decorationLie} from './course-botany.mjs';
 import {shotNoiseSeed,SHOT_OUTCOME_COUNT} from './shot-outcomes.mjs';
@@ -110,7 +111,9 @@ function activeObstacleSweep(){
  const h=currentHole,shape=currentCourse.holes[h.number-1];
  let index=obstacleIndexes.get(shape);
  if(obstacleIndexes.has(shape))obstacleIndexes.delete(shape);
- else{
+ else if(h.cityBlocks?.length){
+   index=cityBlockSweep(h.cityBlocks,PHYSICAL_BALL_RADIUS);
+ }else{
    const layout={...h,bounds,tee,pin};
    const model=h.courseId===OLD_COURSE_ID?oldCourseTreeCollision:h.theme==='pacific-coast'?pacificTreeCollision:surveyTreeCollision;
    const tree=makeTreeSweep(model(layout,height),PHYSICAL_BALL_RADIUS);
@@ -234,18 +237,18 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
    return true;
  }
  function hitObstacle(hit,a,b,velocity,phase){
-   const {t,normal,id,kind='trunk'}=hit,crown=kind==='crown',stone=kind==='stone';
+   const {t,normal,id,kind='trunk'}=hit,crown=kind==='crown',stone=kind==='stone',building=kind==='building';
    // Bark rebounds from the struck side. Leaf contact starts at the
    // entry point and is remembered so it can't restart on every frame.
    [x,y,z]=a.map((v,i)=>v+(b[i]-v)*t+(crown?0:normal[i]*.001));
    if(crown){
      crownContacts.add(id);
      [vx,vy,vz]=respondToCrown(velocity,normal,hit.resistance);
-   }else [vx,vy,vz]=(stone?reboundFromStone:reboundFromTrunk)(velocity,normal);
+   }else [vx,vy,vz]=(building?cityWallRebound:stone?reboundFromStone:reboundFromTrunk)(velocity,normal);
    if(phase==='roll'&&(!stone||vy<.15)){y=groundY(x,z);vy=0;}
    push(phase==='roll'&&vy>0?'bounce':phase,t);
-   record(stone?'stone':'tree',Math.hypot(...velocity)*(crown?.55:1),surface(x,z));
-   Object.assign(events.at(-1),stone?{stoneId:id,contact:kind}:{treeId:id,contact:kind});
+   record(building?'building':stone?'stone':'tree',Math.hypot(...velocity)*(crown?.55:1),surface(x,z));
+   Object.assign(events.at(-1),building?{buildingId:id,contact:kind}:stone?{stoneId:id,contact:kind}:{treeId:id,contact:kind});
  }
  function tryObstacle(a,b,velocity,phase,limit=1){
    if(!obstacleSweep)return false;

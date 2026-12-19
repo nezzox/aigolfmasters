@@ -8,6 +8,7 @@ const habitat=(herb,seed,stone,gravel,leaf,bloom)=>{
 // Relative prevalence and dry-weather colour of local, modelled species,
 // not a botanical inventory. This table only influences rendered cover.
 const region=Object.freeze({
+ 17:habitat(.05,.06,0,[.40,.41,.45],[.32,.45,.32],[.55,.59,.37]), // Maintained greenway
  16:habitat(.05,.13,.19,[.62,.45,.29],[.40,.41,.19],[.77,.57,.30]), // Copper Spires: sage and dry stone
  14:habitat(.05,.13,.06,[.58,.65,.70],[.37,.52,.46],[.58,.68,.67]), // Frosted Arctic grass
  15:habitat(.02,.05,0,[.40,.43,.48],[.30,.44,.33],[.48,.61,.41]), // Maintained indoor turf

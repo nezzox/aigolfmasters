@@ -166,6 +166,16 @@ export function planner(canvas){
      blitMapSheet(paper,crop?greenDetailSheet(relief,crop,scale,height,isGreen):relief,tx);
      paintGreenLines(paper,relief,scale,tx);
     }
+    if(currentHole.cityBlocks){
+     const paintRect=({x,z,w:bw,d},fill,edge)=>{
+      const [a,b]=tx([x-bw/2,z+d/2]),[c,dn]=tx([x+bw/2,z-d/2]);
+      if(c<0||dn<0||a>w||b>h)return;
+      paper.fillStyle=fill;paper.fillRect(a,b,c-a,dn-b);
+      if(edge){paper.strokeStyle=edge;paper.lineWidth=1;paper.strokeRect(a+.5,b+.5,c-a,dn-b);}
+     };
+     for(const road of currentHole.cityRoads)paintRect(road,road.kind==='plaza'?'#514c4c':'#352f42','#7c6875');
+     for(const block of currentHole.cityBlocks)paintRect(block,block.role==='obstacle'?'#6a4455':'#303144',block.role==='obstacle'?'#ffc383':'#8c8092');
+    }
     drawGrid(paper,tx,inverse,w,h,scale);
     const visibleTrees=treeInk(paper,trees,tx,w,h,scale,sprites);
     paper.lineWidth=1;paper.strokeStyle='#91b3c189';paper.setLineDash([2,4]);

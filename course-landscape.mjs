@@ -23,6 +23,7 @@ import {TURNBERRY_LIGHT_GRID} from './course-registry.mjs';
 import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,grownCrown} from './vegetation.mjs';
 
 const ids={
+ 'lantern-district':'lantern-city',
  [COPPER_SPIRES_ID]:'desert-canyon',[HANGAR_ID]:'hangar',[POLAR_ID]:'polar','elderwild-highlands':'elderwild',[SAKURA_ID]:'sakura','granvik-golf-club':'nordic','ullna-golf-cc':'nordic',
  'abu-dhabi-national':'desert','emirates-majlis':'desert','royal-melbourne-west':'sandbelt',
  'tpc-sawgrass-stadium':'wetland','augusta-national':'georgia','bethpage-black':'northeast',
@@ -32,6 +33,7 @@ const ids={
  'torrey-pines-south':'cliffs','valderrama':'iberian','wentworth-west':'northeast'
 };
 const profiles=Object.freeze({
+ 'lantern-city':{code:17,rough:[.270,.407,.275],heavy:[.225,.339,.251],sand:[.805,.704,.546],grass:[.32,.48,.29],wild:'none',bed:'open',treeCap:0},
  'desert-canyon':{code:16,rough:[.461,.461,.269],heavy:[.565,.444,.285],sand:[.891,.705,.465],grass:[.322,.482,.207],wild:'none',bed:'arid',treeCap:0},
  hangar:{code:15,rough:[.204,.352,.269],heavy:[.133,.239,.211],sand:[.739,.683,.587],grass:[.304,.475,.314],wild:'none',bed:'open',treeCap:0},
  polar:{code:14,rough:[.315,.490,.443],heavy:[.211,.369,.363],sand:[.763,.779,.730],grass:[.345,.491,.401],wild:'none',bed:'open',treeCap:0},
@@ -706,7 +708,7 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
  if(h.theme==='swedish-woodland')drawGranvikScenery({tri,quad,bar,built,MAT,groundHeight,points:shape.points,
   waterAt:(x,z)=>{const pond=lakes.lakeAt(x,z);return pond?(waterlines?.get(pond)?.(x,z)??pond.level):null;}});
  const habitatLie=new Set(['rough','heavy','scrub','heath','wood','grassland','bare_rock','rock']);
- if(h.theme!=='hangar'&&h.theme!=='polar')localCourseProps({out:foliage,tri,quad,MAT,code:env.code,number:h.number,route:h.route??[h.tee,h.pin],
+ if(h.theme!=='hangar'&&h.theme!=='polar'&&h.theme!=='lantern-city')localCourseProps({out:foliage,tri,quad,MAT,code:env.code,number:h.number,route:h.route??[h.tee,h.pin],
   ground:groundHeight,allowed:(x,z,pad)=>{
     const k=h.mappedAt(x,z);
     return inView(x,z)&&clear(x,z,pad)&&(habitatLie.has(k)||k===null&&env.code===1);

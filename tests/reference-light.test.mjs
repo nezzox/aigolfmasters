@@ -5,14 +5,15 @@ import {referenceLight} from '../reference-light.mjs';
 
 test('every one of the published courses has a bounded lighting profile',()=>{
  const courses=COURSE_CATALOG.filter(c=>c.status==='published');
- assert.equal(courses.length,28);
+ assert.equal(courses.length,29);
  for(const {id:courseId,holeCount} of courses)for(let number=1;number<=holeCount;number++){
   const p=referenceLight({courseId,number,bearing:number*19.5});
   const altitude=p.sun[1]/Math.hypot(...p.sun);
-  assert.ok(altitude>.4&&altitude<.8);
+  if(courseId==='lantern-district')assert.ok(altitude>.15&&altitude<.3);
+  else assert.ok(altitude>.4&&altitude<.8);
   assert.ok(p.radius>=48&&p.radius<=80);
   assert.ok(p.sky.every((value,i)=>value>p.bounce[i]&&value>0&&value<=1));
-  assert.ok(p.direct.every(value=>value>=1&&value<=3));
+  assert.ok(p.direct.every(value=>value>=(courseId==='lantern-district'?.7:1)&&value<=3));
  }
  assert.equal(referenceLight({courseId:'unpublished-or-fictional'}),null);
 });

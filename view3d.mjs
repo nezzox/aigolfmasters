@@ -1,3 +1,5 @@
+import {buildCityArt,cityLightsFor,CITY_MATERIAL_GLOW} from './city-venue-art.mjs';
+import {cityBlockSweep} from './city-collision.mjs';
 import {NATIVE_BARK} from './plant-bark.mjs';
 import {ARENA_POSTER_MATERIAL,buildCreativeArt,liveVenueBoard,confineIndoorCamera} from './creative-venue-art.mjs';
 import {courseFinish,shoreWaterline} from './course-finish.mjs';
@@ -154,7 +156,8 @@ uniform vec3 teeShade;
 // share one sampler uniform so WebGL's 16-sampler implementations can link.
 uniform sampler2D sourcePaint, detailTurfMap, linksSkyMap;
 uniform vec4 paintBounds;
-uniform int landscapeCode;
+uniform int landscapeCode,cityLightCount;
+uniform vec4 cityLamps[16];
 uniform vec3 surveyedSand,shortTurf,roughEarth;
 out vec4 outColor;
 const float PI=3.1415926536;
@@ -326,6 +329,16 @@ void main(){
      bg+=glow*vec3(.02,.31,.24);
      float wisps=smoothstep(.64,.80,noise(ray.xz*17.+ray.y*36.))*smoothstep(.12,.22,ray.y);
      bg=mix(bg,vec3(.93,.94,.98),wisps*.41);
+   }else if(landscapeCode==17){
+     float high=smoothstep(-.05,.64,ray.y);
+     bg=mix(vec3(.48,.318,.355),vec3(.093,.137,.263),high);
+     float west=pow(max(0.,dot(normalize(vec3(.68,.02,-.58)),ray)),4.);
+     float cloud=noise(ray.xz*12.+ray.y*25.)*.63+noise(ray.xz*25.-ray.y*19.)*.37;
+     float ribbons=smoothstep(.45,.71,cloud)*(1.-smoothstep(.17,.61,ray.y));
+     bg+=west*vec3(.30,.135,.064)*(1.-high)*.82;
+     bg=mix(bg,bg*.63+vec3(.06,.029,.045),ribbons*.61);
+     float ember=smoothstep(.92,.995,noise(floor(ray.xz*270.)))*smoothstep(.39,.82,ray.y);
+     bg+=ember*.11;
    }else if(landscapeCode==15)bg=vec3(.114,.162,.232);
    else if(landscapeCode==16){
      float lower=1.-smoothstep(.04,.44,ray.y);
@@ -1462,6 +1475,30 @@ void main(){
    vec3 distant=courseArt.x>2.5?vec3(.23,.268,.224):vec3(.19,.27,.25);
    srgb=mix(srgb,srgb*.59+distant,background*.53);
  }
+ if(landscapeCode==17){
+   // Amber pools from the actual Blender luminaires, rather than a yellow
+   // tint over the whole scene. Cool skylight still separates silhouettes.
+   bool glow=material==${CITY_MATERIAL_GLOW};
+   float pool=0.,hot=0.;
+   for(int i=0;i<16;i++){
+     if(i>=cityLightCount)break;
+     vec3 toLamp=cityLamps[i].xyz-pos;
+     float radial=dot(toLamp.xz,toLamp.xz);
+     if(radial>675.||abs(toLamp.y)>18.)continue;
+     float r2=max(.2,dot(toLamp,toLamp));
+     float incidence=.18+.82*max(0.,dot(n,toLamp*inversesqrt(r2)));
+     float beam=(1.-smoothstep(86.,675.,radial))*(toLamp.y>0.?1.:.4);
+     pool+=cityLamps[i].w*incidence*beam*5.2/(2.9+.058*r2);
+     hot+=cityLamps[i].w*(1.-smoothstep(1.0,128.,radial))*beam*.11;
+   }
+   vec3 after=srgb*vec3(.64,.73,.96);
+   if(trueGround&&groundData.w>9.0)after=mix(after,vec3(.112,.127,.163),.52);
+   after+=min(1.50,pool)*vec3(.76,.44,.142)*(srgb*.62+.14);
+   after+=hot*vec3(.36,.14,.026);
+   if(glow)after=mix(c*vec3(1.18,1.08,.96),vec3(1.,.88,.62),.13);
+   if(material==${MAT.ball})after=max(after,srgb*.83);
+   srgb=after;
+ }
  if(trueGround&&landscapeCode==14){
    float snow=smoothstep(1.7,7.8,groundData.w);
    float cold=noise(pos.xz*.18),paper=noise(pos.xz*.88);
@@ -1498,12 +1535,12 @@ void main(){
    floor*=1.-seams*.46;
    srgb=mix(srgb*vec3(.88,.96,1.10),floor,apron);
  }
- float haze=landscapeCode==15?.00039:mix(.00077,.00128,monterey)+.00285*wet+.00115*rain;
+ float haze=landscapeCode==17?.00192:landscapeCode==15?.00039:mix(.00077,.00128,monterey)+.00285*wet+.00115*rain;
  float lowAir=1.+.21*smoothstep(.10,.82,1.-abs(view.y));
  float fog=(1.-exp2(-max(0.,dist-6.)*haze*lowAir))*.87;
  float towardSun=pow(max(0.,dot(-view,sun)),5.)*(1.-wet)*(.20+.46*lowAir);
  vec3 air=mix(mix(vec3(.66,.75,.81),vec3(.62,.73,.81),monterey),vec3(.84,.80,.69),towardSun*.38);
- vec3 fogCol=landscapeCode==15?vec3(.19,.26,.34):landscapeCode==14?vec3(.70,.81,.92):mix(air,vec3(.54,.61,.66),max(wet,rain*.72));
+ vec3 fogCol=landscapeCode==17?vec3(.261,.22,.316):landscapeCode==15?vec3(.19,.26,.34):landscapeCode==14?vec3(.70,.81,.92):mix(air,vec3(.54,.61,.66),max(wet,rain*.72));
  outColor=vec4(mix(srgb,fogCol,fog),coverage);
 }`;
 const depthVertex=`#version 300 es
@@ -1790,7 +1827,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const nativeSamples=gl.getParameter(gl.SAMPLES),plantAA=nativeSamples>1;
  const resolveEdges=createAntialias(gl,makeProgram,nativeSamples),drawRain=createRainOverlay(gl,makeProgram);
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','celArt','farTurfPreview','augustaArt','augustaReference','animeArt','courseArt','finishWater','finishEdge','vegetationPreview','detailTurfMap','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksSkyMap','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn', 'nativeArtwork','nativeSward','arenaPosterLayer'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','celArt','farTurfPreview','augustaArt','augustaReference','animeArt','courseArt','finishWater','finishEdge','vegetationPreview','detailTurfMap','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksSkyMap','paintBounds','landscapeCode','cityLightCount','cityLamps[0]','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn', 'nativeArtwork','nativeSward','arenaPosterLayer'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024),small=makeDepthTarget(gl,512),fine=makeDepthTarget(gl,1536),plantDepth=makeDepthTarget(gl,COVER_SHADOW_SIZE);
@@ -1972,7 +2009,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  function makeHoleGeometry(){
  const layout=currentHole,mapped=typeof layout.scenery==='function';
  const pebble=layout.theme==='pacific-coast';
- const polar=layout.theme==='polar',indoor=layout.theme==='hangar',canyon=layout.theme==='desert-canyon',creativeTerrain=polar||indoor||canyon;
+ const city=layout.theme==='lantern-city',polar=layout.theme==='polar',indoor=layout.theme==='hangar',canyon=layout.theme==='desert-canyon',creativeTerrain=polar||indoor||canyon;
  // The same coastal material treatment follows the Monterey course.
  const monterey=pebble;
  const celArt=celPreview&&layout.courseId==='pebble-beach'&&layout.number===7;
@@ -2002,7 +2039,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const bankBed=(pond,x,z,y)=>pond.bedY(x,z,y,Boolean(augustaArt||shoreFinish),
    pond===creek?augustaCreekLevel(pond.level,x,z):(waterlines.get(pond)?.(x,z)??pond.level));
  const turf=env?.grass??(pebble?[.321,.430,.218]:[.335,.396,.193]),rough=env?.rough??(pebble?[.346,.413,.234]:[.394,.398,.224]),heavy=env?.heavy??(pebble?[.382,.409,.241]:[.426,.402,.228]);
- const off=polar?[.90,.94,.97]:indoor?[.27,.33,.41]:canyon?[.68,.425,.246]:env?.code===1?[.691,.591,.419]:env?.code===6?[.577,.511,.357]:env?env.rough.map(v=>v*.93):[.397,.390,.225];
+ const off=city?[.20,.22,.26]:polar?[.90,.94,.97]:indoor?[.27,.33,.41]:canyon?[.68,.425,.246]:env?.code===1?[.691,.591,.419]:env?.code===6?[.577,.511,.357]:env?env.rough.map(v=>v*.93):[.397,.390,.225];
  const grass={tee:env?.grass??[.313,.386,.180],fairway:turf,green:[.352,.426,.207],rough,heavy,out:off,water:[.273,.30,.23],sand:env?.sand??[.67,.55,.37],beach:[.655,.584,.459],gravel:[.55,.50,.40]};
  const aliases={bare_rock:'gravel',rock:'gravel',wood:'heavy',scrub:'heavy','short-grass':'fairway',building:'out'};
  const classify=(x,z)=>{
@@ -2206,7 +2243,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const aesthetics=buildWorld({tri,quad,box,bar,at,fringe,groundHeight:renderedGround,lakes,replaced:native,augustaReference,waterlines,shoreFinish});
  // Layer curated-height clumps behind the cut edges, without adding mesh
  // to greens, fairways, paths or water. Heights and types vary by habitat.
- const venue=creativeTerrain?buildCreativeArt({tri,quad,box,hole:{...layout,bounds,tee,pin},ground:renderedGround,arenaPoster:Boolean(nativeMap.arenaPosterLayer)}):{shell:[],grounded:[],boards:[]};
+ const venue=city?buildCityArt({hole:layout,ground:renderedGround,tri}):creativeTerrain?buildCreativeArt({tri,quad,box,hole:{...layout,bounds,tee,pin},ground:renderedGround,arenaPoster:Boolean(nativeMap.arenaPosterLayer)}):{shell:[],grounded:[],boards:[]};
  const brushRoute=layout.route??[tee,pin];
  const brushRegion=env?.code??(pebble?11:8);
  const brushLand=new Set(['rough','heavy','scrub','heath','wood','grassland']);
@@ -2222,7 +2259,9 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
      aesthetics.foliage.push(...A,0,1,t,mat,...B,1,1,t,mat,...C,1,0,t,mat,...A,0,1,t,mat,...C,1,0,t,mat,...D,0,0,t,mat);
    }
  }
- const sightObstacles=makeShotOccluders(aesthetics.foliage,aesthetics.built);
+ const courseSight=makeShotOccluders(aesthetics.foliage,aesthetics.built);
+ const citySight=city?cityBlockSweep(layout.cityBlocks,.06):null;
+ const sightObstacles=citySight?{ray:(a,b)=>Boolean(citySight(a,b,.985)||courseSight.ray(a,b))}:courseSight;
  if(linksArt&&!celArt){
    // Scenic-only rough banks. Ground lies and the shot/camera collision
    // inputs above stay unchanged. Capped, batched cards, no extra pass.
@@ -2349,6 +2388,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const sand=(currentHole.bunkers??[]).slice(0,20).flatMap(a=>a.slice(0,4));
  const start=tee,end=pin;
  const flightObstacles=[...(aesthetics.flightTrees??[]),
+   ...(city?layout.cityBlocks.map(b=>({x:b.x,z:b.z,top:b.y+b.height,radius:Math.hypot(b.w,b.d)*.5})):[]),
    ...flightStructureVolumes(aesthetics.built,renderedGround,new Set([MAT.stone,MAT.roof,MAT.glass,MAT.metal]))];
  let flight;
  const flyover=progress=>{
@@ -2371,7 +2411,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    celTufts:[tuftMesh?.positions??[],tuftMesh?.normals??[]],
    terrain:[land,landNormal],structures:[structures],venueShell:[venue.shell],venueProps:[venue.grounded],
    native:[native.geometry.positions,native.geometry.normals,native.geometry.uv],teeMarks:[aesthetics.teeMarks],plants:[plantTiles.packed,plantTiles.normals],water:[aesthetics.water],sea:[sea]
- },venueBoards:venue.boards,nativeRanges:native.geometry.ranges,nativeStats:native.stats,linksArt,celArt,augustaArt,augustaReference,animeArt,regionalFinish,tuftRanges:tuftMesh?.ranges??[],renderedGround,guardShot:gameplayCameraGuard(sightObstacles,renderedGround),flyover,ranges:plantTiles.ranges,terrainRanges,hy,sm,tm,gm,solar,lighting,monterey,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
+ },cityLights:venue.lights??[],city,venueBoards:venue.boards,nativeRanges:native.geometry.ranges,nativeStats:native.stats,linksArt,celArt,augustaArt,augustaReference,animeArt,regionalFinish,tuftRanges:tuftMesh?.ranges??[],renderedGround,guardShot:gameplayCameraGuard(sightObstacles,renderedGround),flyover,ranges:plantTiles.ranges,terrainRanges,hy,sm,tm,gm,solar,lighting,monterey,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
  }
  let hole=makeHoleGeometry();
  const flagMesh=makeFlagClothMesh(MAT.flag),flagWind={},pole=[];
@@ -2705,7 +2745,11 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    canvas.dataset.style=hole.animeArt?'anime':hole.celArt?'cel':'native';
    canvas.dataset.celTufts=String(geometry.celTufts.count/3);
    canvas.dataset.sceneryMode=(stats.triangles||geometry.venueProps.count||geometry.venueShell.count)?'blender':'native-fallback';
-   canvas.dataset.creativeVenue=currentHole.shell?'hangar':currentHole.theme==='polar'?'polar':currentHole.theme==='desert-canyon'?'desert-canyon':'';
+   canvas.dataset.creativeVenue=hole.city?'lantern-city':currentHole.shell?'hangar':currentHole.theme==='polar'?'polar':currentHole.theme==='desert-canyon'?'desert-canyon':'';
+   if(hole.city){
+     canvas.dataset.cityLamps=String(hole.cityLights.length);
+     canvas.dataset.cityMeshTriangles=String((geometry.venueShell.count+geometry.venueProps.count)/3);
+   }else{delete canvas.dataset.cityLamps;delete canvas.dataset.cityMeshTriangles;}
    canvas.dataset.blenderTrees=stats.trees.map(t=>t.id).join(',');
    canvas.dataset.blenderBuildings=stats.buildings.map(b=>b.id).join(',');
    canvas.dataset.blenderYard=stats.yards.map(p=>p.kind).join(',');
@@ -2716,6 +2760,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    if(!bakeStaticShadow)return;
    const casters=[geometry.structures,geometry.plants,geometry.native];
    if(currentHole.theme==='desert-canyon')casters.push(geometry.venueProps);
+   if(hole.city)casters.push(geometry.venueShell);
    shadowPass(stat,hole.sm,casters);
    if(hole.lighting)shadowPass(fine,hole.gm,casters);
    if(geometry.teeMarks.count)shadowPass(small,hole.tm,[geometry.teeMarks]);
@@ -2839,7 +2884,12 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    gl.uniform3fv(loc.waterProfile,currentHole.water??[0,0,0]);
    gl.uniform4fv(loc.coastalProfile,coastalProfile);
    gl.uniform4fv(loc.paintBounds,hole.paint?.bounds??[0,0,1,1]);
-   gl.uniform1i(loc.landscapeCode,env?.code??0);gl.uniform3fv(loc.surveyedSand,surveyedSand);gl.uniform3fv(loc.shortTurf,hole.shortTurf);
+   gl.uniform1i(loc.landscapeCode,hole.city?17:env?.code??0);
+   if(hole.city){
+     const lamps=cityLightsFor(hole.cityLights,eye,ball?[ball.x,0,ball.z]:look);
+     gl.uniform1i(loc.cityLightCount,lamps.length/4);
+     if(lamps.length)gl.uniform4fv(loc['cityLamps[0]'],lamps);
+   }else gl.uniform1i(loc.cityLightCount,0);gl.uniform3fv(loc.surveyedSand,surveyedSand);gl.uniform3fv(loc.shortTurf,hole.shortTurf);
    gl.uniform3fv(loc.roughEarth,hole.botany.gravel);
    gl.uniform1f(loc.wet,wet);gl.uniform1f(loc.rain,rain);gl.uniform2f(loc.windWorld,windX,windZ);
    gl.uniform1f(loc.skyPhotoMix,visualReveal(clock,skyDecodedAt,1200));

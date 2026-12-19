@@ -31,6 +31,8 @@ The v26 route uses the 79.12 recovery-shot tuning. Deploy it as a new
 service and endpoint before publishing the web build. Keep the v25 service
 running for active lobbies: their browser redirects to the archived 79.11
 client so it still uses the original physics.
+The v27 route adds Lantern District and solid city building contacts. Keep v26
+active for existing lobbies; their client remains pinned to 79.12.
 Default bind is `127.0.0.1:8793`.
 The only default browser origin is `https://nezzox.github.io`; extra comma
 separated *exact origins*, not URLs with paths or wildcards, can be supplied via
