@@ -651,11 +651,11 @@ function updateMap(){
  const description=$('map-shot-description'),preview=snapshot?.preview;
  const finishRing=hasAim?dispersion?.finishRing:null,landingRing=hasAim&&!putting?dispersion?.ring:null;
  const trackKey=$('map-forecast-key');
- trackKey.hidden=!hasAim||!preview;
+ trackKey.hidden=!hasAim;
  trackKey.dataset.putting=String(putting);
  trackKey.dataset.bound=String(Boolean(finishRing));
  const metres=radius=>radius>0&&radius<.01?'<0.01':radius.toLocaleString('en-GB',{maximumFractionDigits:radius<1?2:1});
- description.textContent=trackKey.hidden?'':[
+ description.textContent=!hasAim||!preview?'':[
   'Gold cross: aim point. Blue line: predicted roll.',
   putting?'':'Dashed line: predicted flight and first bounce.',
   finishRing?'Blue stop area: up to '+metres(finishRing.radius)+' m from the predicted stop with your current golfer, club and conditions. Dots show individual simulated stops, excluding penalty relief.':'',
