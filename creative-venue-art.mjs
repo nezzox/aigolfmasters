@@ -17,21 +17,55 @@ function append(tri,out,key,x,y,z,{yaw=0,scale=1,width=1}={}){
   for(let i=0;i<indices.length;i+=3)tri(out,col,mat,pts[indices[i]],pts[indices[i+1]],pts[indices[i+2]]);
  }
 }
+// The 29 m Blender models are scaled to under 11 m wide. The full footprint belongs on
+// the apron, including support legs and a small clearance around them.
+export const ARENA_BOARD_SCALE=.37;
+const boardHalfWidth=15.5,boardDepth=[-1.855,3.015];
+function boardPoint({x,z,yaw,scale=ARENA_BOARD_SCALE},u,v){
+ const c=Math.cos(yaw),s=Math.sin(yaw);
+ return [x+(u*c-v*s)*scale,z+(u*s+v*c)*scale];
+}
+function apronFootprint(hole,board){
+ const {halfWidth,start,sectionLength}=hole.shell;
+ for(let u=-boardHalfWidth;u<=boardHalfWidth;u++){
+  for(const v of [boardDepth[0],0,1.5,boardDepth[1]]){
+   const [x,z]=boardPoint(board,u,v);
+   if(Math.abs(x)>halfWidth-7||z<=start+1||z>=start+sectionLength-1||hole.mappedAt(x,z)!=='out')return false;
+  }
+ }
+ return true;
+}
 export function placeArenaBoards(hole,ground){
  if(!hole.shell)return [];
  const boards=[];
- const {halfWidth}=hole.shell,[,pz]=hole.pin;
+ const {halfWidth,start,sectionLength}=hole.shell,[,pz]=hole.pin;
+ const offsets=[0,...Array.from({length:18},(_,i)=>[-3*(i+1),3*(i+1)]).flat()];
  for(let i=0;i<Math.max(1,Math.floor(pz/95));i++){
   const z=42+i*95,sign=i%2?-1:1;
-  for(const [s,key] of [[sign,'arena_promo'],[-sign,'arena_live']]){
-   const x=s*clamp(Math.abs(hole.fairway(z))+39,34,halfWidth-16);
-   const y=Math.min(ground(x-12,z),ground(x+12,z),ground(x,z))-.12;
-   boards.push({x,y,z,key});
+  for(const [preferred,key] of [[sign,'arena_promo'],[-sign,'arena_live']]){
+   const candidates=[preferred,-preferred].flatMap(side=>offsets.map(offset=>({
+    x:side*(halfWidth-12.5),z:clamp(z+offset,start+8,start+sectionLength-8),yaw:-side*Math.PI*5/12,scale:ARENA_BOARD_SCALE,key
+   })));
+   const board=candidates.find(b=>boards.every(prior=>Math.abs(prior.x-b.x)>20||Math.abs(prior.z-b.z)>=13)&&apronFootprint(hole,b));
+   if(!board)continue;
+   const supports=[-13,13].map(u=>ground(...boardPoint(board,u,1.15)));
+   boards.push({...board,y:Math.min(...supports,ground(board.x,board.z))-.12});
   }
  }
  return boards;
 }
-export function buildCreativeArt({tri,quad,box,hole,ground}){
+export const ARENA_POSTER_MATERIAL=44;
+function appendArenaPoster(out,board){
+ // The poster fits the existing Blender display inset and does not add
+ // geometry to the side lane. This unlit material uses the two colour
+ // channels as UVs, keeping the ordinary static vertex layout unchanged.
+ const corners=[[-13.28,2.66,0,1],[13.28,2.66,1,1],[13.28,15.34,1,0],[-13.28,15.34,0,0]];
+ for(const index of [0,1,2,0,2,3]){
+  const [u,y,U,V]=corners[index],[x,z]=boardPoint(board,u,-.72);
+  out.push(x,board.y+y*board.scale,z,U,V,0,ARENA_POSTER_MATERIAL);
+ }
+}
+export function buildCreativeArt({tri,quad,box,hole,ground,arenaPoster=false}){
  const shell=[],grounded=[];
  if(hole.theme==='hangar'){
   const {start,halfWidth,bays,sectionLength}=hole.shell, width=halfWidth/60;
@@ -39,7 +73,10 @@ export function buildCreativeArt({tri,quad,box,hole,ground}){
   append(tri,shell,'arena_bulkhead',0,0,start+sectionLength,{width});
   append(tri,shell,'arena_bulkhead',0,0,start,{width,yaw:Math.PI});
   const boards=placeArenaBoards(hole,ground);
-  for(const board of boards)append(tri,grounded,board.key,board.x,board.y,board.z);
+  for(const board of boards){
+   append(tri,grounded,board.key,board.x,board.y,board.z,{yaw:board.yaw,scale:board.scale});
+   if(arenaPoster&&board.key==='arena_promo')appendArenaPoster(grounded,board);
+  }
   // A continuous floor-side maintenance lane follows the apron. Red/white
   // signs, floor stripes and guide lights alternate at each steel span.
   for(const sign of [-1,1]){
@@ -78,14 +115,20 @@ export function buildCreativeArt({tri,quad,box,hole,ground}){
 // no snapshots of players outside the game). Position signals are the
 // current robot, current ball including elevation, and connected players.
 export function liveVenueBoard({tri,quad,out,boards,hole,eye,ball,robot,peers=[],clock}){
- const matrices=boards.filter(b=>b.key==='arena_live'&&Math.hypot(eye[0]-b.x,eye[2]-b.z)<188&&eye[2]<b.z);
+ const matrices=boards.filter(b=>{
+  const dx=eye[0]-b.x,dz=eye[2]-b.z;
+  return b.key==='arena_live'&&Math.hypot(dx,dz)<188&&dx*Math.sin(b.yaw)-dz*Math.cos(b.yaw)>0;
+ });
  if(!matrices.length)return;
  const [x0,x1,z0,z1]=hole.bounds;
  const toGrid=([x,z])=>[clamp((z-z0)/(z1-z0),.02,.98)*16-11,clamp((x-x0)/(x1-x0),.025,.975)*6.25+5.25];
  const trace=hole.route.map(toGrid);
  const tint=[[.95,.49,.21],[.54,.70,1],[.69,.99,.37],[.98,.52,.71],[.86,.65,1]];
- for(const {x,y,z} of matrices){
-  const p=(u,v,d=0)=>[x-u,y+v,z-.508-d], mat=24;
+ for(const board of matrices){
+  const p=(u,v,d=0)=>{
+   const [x,z]=boardPoint(board,-u,-.508-d);
+   return [x,board.y+v*board.scale,z];
+  },mat=24;
   const line=(u,v,U,V,w,col)=>{
    const a=U-u,b=V-v,r=Math.hypot(a,b)||1,A=-b*w/r,B=a*w/r;
    quad(out,col,mat,p(u-A,v-B),p(U-A,V-B),p(U+A,V+B),p(u+A,v+B));

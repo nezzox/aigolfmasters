@@ -91,7 +91,8 @@
  box-shadow:0 4px #154a686b,0 8px 22px #133e5945;
  scrollbar-color:#64a7b3 #e0f3f1;
 }
-.anime-edition .mp-leaderboard thead th{background:#1b5874;color:#fff4d1;border-color:#76b8c5;font-weight:850}
+.anime-edition .mp-leaderboard thead th{background:#1b5874;color:#fff4d1;border-color:#76b8c5;font-weight:850;text-shadow:none}
+.anime-edition .mp-leaderboard tbody tr>*{background:#f1faf3;color:#193e51;text-shadow:none}
 .anime-edition .mp-leaderboard tbody tr:nth-child(even)>*{background:#dff2ee}
 .anime-edition .mp-leaderboard tbody tr+tr>*{border-color:#b1d5d9}
 .anime-edition .mp-leaderboard tbody tr[data-self]>*{background:#ffe5a0;color:#563c13}

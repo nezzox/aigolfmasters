@@ -20,6 +20,11 @@ async function loadSwardFields(){
  }));
  return images;
 }
+async function loadArenaPoster(){
+ if(typeof createImageBitmap!=='function')return null;
+ const response=await fetch(known('skyfoundry-dangerous-waters.jpg'));
+ return response.ok?createImageBitmap(await response.blob()):null;
+}
 export function loadNativeScenery({celVegetation=false}={}){
  if(shared.has(celVegetation))return shared.get(celVegetation);
  const task=(async()=>{
@@ -43,12 +48,12 @@ export function loadNativeScenery({celVegetation=false}={}){
     loader.then(run=>run(known('clubhouse-yard.glb'))),
     loader.then(run=>run(known('pebble-7-cliffs.glb'))),loadSwardFields(),
     celVegetation?loader.then(run=>run(known('augusta-12-bank.glb'))):null,
-    optionalProps]);
+    optionalProps,loadArenaPoster()]);
   const result=await Promise.race([settled,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),7500);})]);
   clearTimeout(timer);
   if(!result)return null;
-  const [buildings,vegetation,yard,cliff,sward,augustaBank,props]=result.map(v=>v.status==='fulfilled'?v.value:null);
-  return buildings||vegetation||yard||cliff||sward||augustaBank||props?{buildings,vegetation,yard,cliff,sward,augustaBank,props}:null;
+  const [buildings,vegetation,yard,cliff,sward,augustaBank,props,arenaPoster]=result.map(v=>v.status==='fulfilled'?v.value:null);
+  return buildings||vegetation||yard||cliff||sward||augustaBank||props||arenaPoster?{buildings,vegetation,yard,cliff,sward,augustaBank,props,arenaPoster}:null;
  })();
  shared.set(celVegetation,task);
  return task;
@@ -70,11 +75,12 @@ export function sceneryTextureArray(gl,kit,unit=7){
  });
  const sward=kit?.sward?.length===swardKinds.length?kit.sward:[];
  const swardLayers=sward.length?sward.map((_,i)=>layers.length+1+i):[0,0,0];
+ const arenaPosterLayer=kit?.arenaPoster?layers.length+sward.length+1:0;
  const N=atlasSize,tex=gl.createTexture(),canvas=document.createElement('canvas');
  canvas.width=canvas.height=N;
  const ctx=canvas.getContext('2d',{alpha:false});
  gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D_ARRAY,tex);
- gl.texStorage3D(gl.TEXTURE_2D_ARRAY,9,gl.RGBA8,N,N,layers.length+sward.length+1);
+ gl.texStorage3D(gl.TEXTURE_2D_ARRAY,9,gl.RGBA8,N,N,layers.length+sward.length+1+Number(Boolean(arenaPosterLayer)));
  ctx.fillStyle='#fff';ctx.fillRect(0,0,N,N);
  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,0,N,N,1,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
  for(const [i,image] of layers.entries()){
@@ -86,13 +92,17 @@ export function sceneryTextureArray(gl,kit,unit=7){
  // strands in RGBA, including an independent (not composited) alpha.
  for(const [i,image] of sward.entries())
   gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,swardLayers[i],N,N,1,gl.RGBA,gl.UNSIGNED_BYTE,image);
+ if(arenaPosterLayer){
+  ctx.drawImage(kit.arenaPoster,0,0,N,N);
+  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,arenaPosterLayer,N,N,1,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
+ }
  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.REPEAT);
  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.REPEAT);
  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
  gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
  gl.activeTexture(gl.TEXTURE0);
- return {texture:tex,layers:byTexture,count:layers.length,swardLayers};
+ return {texture:tex,layers:byTexture,count:layers.length,swardLayers,arenaPosterLayer};
 }
 function category(mat,id,meshIsPlant){
  if(meshIsPlant)return SCENERY_LEAF;

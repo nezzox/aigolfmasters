@@ -78,3 +78,20 @@ test('authored roof rises over all sanctioned tee shots in the indoor venue',asy
   }
  }finally{selectHole(1);}
 });
+
+test('all Skyfoundry advert and data-board footprints stay off playable lies',async()=>{
+ const {holes}=await loadCourse(HANGAR_ID);
+ for(const h of holes){
+  const boards=placeArenaBoards(h,h.height);
+  assert(boards.some(b=>b.key==='arena_promo')&&boards.some(b=>b.key==='arena_live'),h.name);
+  for(const {x,z,yaw,scale} of boards){
+   assert(scale*29<=11,h.name);
+   const s=Math.sin(yaw),c=Math.cos(yaw);
+   for(let u=-14.5;u<=14.5;u+=.5)for(let v=-.855;v<=2.015;v+=.25){
+    const U=x+(u*c-v*s)*scale,V=z+(u*s+v*c)*scale;
+    assert.equal(h.mappedAt(U,V),'out',h.name);
+    assert(Math.abs(U)<h.shell.halfWidth-7,h.name);
+   }
+  }
+ }
+});

@@ -1,4 +1,4 @@
-import {buildCreativeArt,liveVenueBoard,confineIndoorCamera} from './creative-venue-art.mjs';
+import {ARENA_POSTER_MATERIAL,buildCreativeArt,liveVenueBoard,confineIndoorCamera} from './creative-venue-art.mjs';
 import {courseFinish,shoreWaterline} from './course-finish.mjs';
 import {augustaCreekLevel} from './augusta-12-art.mjs';
 import {SOLID_STONE_MIN} from './rough-stones.mjs';
@@ -124,6 +124,7 @@ in vec2 armorUV;
 uniform bool armorPass,armorHasMap;
 in vec2 nativeUV;
 uniform highp sampler2DArray nativeArtwork;
+uniform float arenaPosterLayer;
 uniform vec3 nativeSward;
 uniform vec3 eye, rightDir, upDir, forwardDir, sun;
 uniform float monterey,refLighting,linksArt,celArt,vegetationPreview,augustaArt,augustaReference,animeArt,farTurfPreview;
@@ -1048,6 +1049,9 @@ void main(){
    float flecks=texture(stoneMap,pos.xz*.72+pos.y*.91).r;
    base*=.69+.38*flecks+.41*bedding;
    rough=mix(.92,.56,wet);
+ }else if(material==${ARENA_POSTER_MATERIAL}){
+   outColor=vec4(texture(nativeArtwork,vec3(clamp(c.xy,.002,.998),arenaPosterLayer)).rgb,1.);
+   return;
  }else if(material==41){
    float panelNoise=noise(vec2(pos.x*.9,pos.y*.58));
    outColor=vec4(clamp(c*(1.15+.46*panelNoise)+vec3(.014,.035,.074),0.,1.),1.);
@@ -1437,7 +1441,9 @@ void main(){
    vec3 drift=mix(vec3(.65,.78,.88),vec3(.94,.97,.99),smoothstep(.04,.96,.53*cold+.31*paper+.16*clamp(n.y,0.,1.)));
    srgb=mix(srgb,drift+glitter*.33,snow);
  }else if(trueGround&&landscapeCode==15){
-   float apron=smoothstep(2.2,8.,groundData.w);
+   // The service apron is tagged 12, while bunker sand is tagged 8.4.
+   // Keep the concrete expansion joints above the entire sand range.
+   float apron=smoothstep(8.65,11.50,groundData.w);
    float seams=1.-smoothstep(.015,.04,min(abs(fract(pos.x*.17+.5)-.5),abs(fract(pos.z*.17+.5)-.5)));
    seams*=1.-smoothstep(.12,.38,footprint);
    vec3 floor=mix(vec3(.17,.22,.29),vec3(.34,.39,.45),noise(pos.xz*.19));
@@ -1736,7 +1742,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const nativeSamples=gl.getParameter(gl.SAMPLES),plantAA=nativeSamples>1;
  const resolveEdges=createAntialias(gl,makeProgram,nativeSamples),drawRain=createRainOverlay(gl,makeProgram);
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','celArt','farTurfPreview','augustaArt','augustaReference','animeArt','courseArt','finishWater','finishEdge','vegetationPreview','detailTurfMap','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksSkyMap','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn','nativeArtwork','nativeSward'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','celArt','farTurfPreview','augustaArt','augustaReference','animeArt','courseArt','finishWater','finishEdge','vegetationPreview','detailTurfMap','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksSkyMap','paintBounds','landscapeCode','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn', 'nativeArtwork','nativeSward','arenaPosterLayer'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024),small=makeDepthTarget(gl,512),fine=makeDepthTarget(gl,1536),plantDepth=makeDepthTarget(gl,COVER_SHADOW_SIZE);
@@ -2147,7 +2153,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const aesthetics=buildWorld({tri,quad,box,bar,at,fringe,groundHeight:renderedGround,lakes,replaced:native,augustaReference,waterlines,shoreFinish});
  // Layer curated-height clumps behind the cut edges, without adding mesh
  // to greens, fairways, paths or water. Heights and types vary by habitat.
- const venue=creativeTerrain?buildCreativeArt({tri,quad,box,hole:{...layout,bounds,tee,pin},ground:renderedGround}):{shell:[],grounded:[],boards:[]};
+ const venue=creativeTerrain?buildCreativeArt({tri,quad,box,hole:{...layout,bounds,tee,pin},ground:renderedGround,arenaPoster:Boolean(nativeMap.arenaPosterLayer)}):{shell:[],grounded:[],boards:[]};
  const brushRoute=layout.route??[tee,pin];
  const brushRegion=env?.code??(pebble?11:8);
  const brushLand=new Set(['rough','heavy','scrub','heath','wood','grassland']);
@@ -2901,6 +2907,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    nativeBridge=bridge;
    nativeKit=kit;nativeMap=map;
    gl.useProgram(scene);gl.uniform3fv(loc.nativeSward,map.swardLayers);
+   gl.uniform1f(loc.arenaPosterLayer,map.arenaPosterLayer??0);
    gl.deleteTexture(previous.texture);
    // Initial play waits behind the existing loading screen. All later
    // holes reuse decoded assets and bake through the ordinary transition.
