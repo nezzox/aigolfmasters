@@ -13,6 +13,7 @@ export function shotMapTrack(shot,putting){
  const roll=contact<0?[]:points.slice(contact);
  return {flight,roll,landing:!putting&&contact>=0?points[contact]:null,stop:shotPhysicalPoint(shot)};
 }
+const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const isGreen=(x,z)=>surface(x,z)==='green';
 const instrument={board:mapBoard,trace:'#89e2fa',aim:'#f5cf7a',pin:'#ff4657',peer:'#715dd2',peerLine:'#bfb3ff',light:'#edfaff',tag:'#122538'};
 const mapUnits=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100,200,500];
@@ -52,7 +53,6 @@ export function cupMarkerPosition(x,y,w,h){
 // everyone may start at the same tee, but never move the actual ball.
 export function playerBallBadges(players,project,w,h,reserved=[]){
  const inset=13,cx=w/2,cy=h/2;
- const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
  const inFrame=([x,y])=>x>=inset&&x<=w-inset&&y>=inset&&y<=h-inset;
  const taken=reserved.filter(([x,y])=>x>=0&&x<=w&&y>=0&&y<=h);
  return players.map(({number,ball})=>{
@@ -106,6 +106,13 @@ export function panMapCentre(centre,dx,dy,scale,limits){
 export function zoomMapCentre(centre,focus,oldZoom,newZoom){
  const ratio=oldZoom/newZoom;
  return focus.map((v,i)=>v+(centre[i]-v)*ratio);
+}
+// Keep the familiar fit-view nudge, then step in proportion to the
+// visible scale. Deep zoom no longer makes a single tap jump across the map.
+export function keyboardAimStep({zoom,scale,green=false,wedge=false,shift=false}){
+ const fitScale=scale/zoom;
+ const base=green?clamp((shift?6:1.75)/fitScale,.004,.085):wedge?(shift?1:.5):2;
+ return base/Math.max(1,zoom);
 }
 function offMapMarker(ctx,m,w,h,label){
  ctx.save();
@@ -176,8 +183,13 @@ export function planner(canvas){
       paper.fillStyle=fill;paper.fillRect(a,b,c-a,dn-b);
       if(edge){paper.strokeStyle=edge;paper.lineWidth=1;paper.strokeRect(a+.5,b+.5,c-a,dn-b);}
      };
-     for(const road of currentHole.cityRoads)paintRect(road,road.kind==='plaza'?'#514c4c':'#352f42','#7c6875');
-     for(const block of currentHole.cityBlocks)paintRect(block,block.role==='obstacle'?'#6a4455':'#303144',block.role==='obstacle'?'#ffc383':'#8c8092');
+     if(currentHole.theme==='ashfall'){
+      for(const road of currentHole.cityRoads)paintRect(road,'#5a5146','#82705c');
+      for(const block of currentHole.cityBlocks)paintRect(block,block.role==='obstacle'?'#67463c':'#594b3d',block.role==='obstacle'?'#f5a982':'#958168');
+     }else{
+      for(const road of currentHole.cityRoads)paintRect(road,road.kind==='plaza'?'#514c4c':'#352f42','#7c6875');
+      for(const block of currentHole.cityBlocks)paintRect(block,block.role==='obstacle'?'#6a4455':'#303144',block.role==='obstacle'?'#ffc383':'#8c8092');
+     }
     }
     drawGrid(paper,tx,inverse,w,h,scale);
     const visibleTrees=treeInk(paper,trees,tx,w,h,scale,sprites);

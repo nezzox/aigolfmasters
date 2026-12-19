@@ -1,4 +1,6 @@
 import {loadCityAssets} from './city-venue-art.mjs';
+import {ASHFALL_COUNTY_ID} from './courses/ashfall-county.mjs';
+import {loadAshfallAssets} from './ashfall-venue-art.mjs';
 import {LANTERN_DISTRICT_ID} from './courses/lantern-district.mjs';
 import {shotVideoCapture} from './shot-video.mjs';
 import {courseLoading,yieldForPaint} from './course-loading.mjs';
@@ -20,7 +22,7 @@ import {forecastShot} from './shot-forecast.mjs';
 import {clubComparison} from './club-comparison.mjs';
 import {robotStudio} from './robot-studio.mjs';
 import {hasLinksRobotTrim} from './native-blender-robot.mjs';
-import {planner,cupMarkerPosition,panMapCentre,zoomMapCentre} from './planner.mjs?v=mapzoom1';
+import {planner,cupMarkerPosition,panMapCentre,zoomMapCentre,keyboardAimStep} from './planner.mjs?v=mapzoom1';
 import {SWING_IMPACT,SWING_SIDE,CLUB_PICKUP_MS,swingAnimation,bagCameraFocus,bagFacing,defaultRobotColors} from './robot3d.mjs?v=bag2';
 import {bindAudioResume,createGolfAudio,normalizeVolume,robotMotionCues} from './audio.mjs';
 import {ballRotationTrack,interpolatedBallRotation,STILL_BALL,ballGroundWeight} from './ball3d.mjs';
@@ -50,6 +52,7 @@ const portraitPlan=matchMedia('(max-width:700px) and (orientation:portrait)');
 async function loadCourse(id,options){
  const course=await loadGameplayCourse(id,options);
  if(id===LANTERN_DISTRICT_ID)await loadCityAssets();
+ if(id===ASHFALL_COUNTY_ID)await loadAshfallAssets();
  return course;
 }
 const cl=(n,a,b)=>Math.max(a,Math.min(n,b)), distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -1795,8 +1798,8 @@ ui.map.addEventListener('keydown',e=>{
   else changeZoom(zoomIndex+(e.key==='-'?-1:1));
   return;
  }
- const step=closeGreenView()?cl((e.shiftKey?6:1.75)/plan.scale,.004,.085)
-   :club().kind==='wedge'?(e.shiftKey?1:.5):2;
+ const step=keyboardAimStep({zoom:zoomLevels[zoomIndex],scale:plan.scale,
+  green:closeGreenView(),wedge:club().kind==='wedge',shift:e.shiftKey});
  const dir={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,step],ArrowDown:[0,-step]}[e.key];
  if(dir){e.preventDefault();adjust([target[0]+dir[0],target[1]+dir[1]]);}
 });

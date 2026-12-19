@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {panMapCentre,zoomMapCentre,playerBallBadges,tacticalGridStep,planner} from '../planner.mjs';
+import {panMapCentre,zoomMapCentre,playerBallBadges,tacticalGridStep,planner,keyboardAimStep} from '../planner.mjs';
 import {pin} from '../course.mjs';
 
 test('map view follows the right drag in screen coordinates at different zoom levels',()=>{
@@ -73,4 +73,19 @@ test('switching club can change contour mode without moving a manually framed ma
  }finally{
    if(prior===undefined)delete globalThis.document;else globalThis.document=prior;
  }
+});
+
+test('keyboard precision increases in world space with every zoom stop',()=>{
+ const stops=[.5,.75,1,1.5,2.25,3.4,5.1,7.6,11.4,17.1,25.6,38.4];
+ for(const input of [{},{wedge:true},{wedge:true,shift:true},{green:true},{green:true,shift:true}]){
+  const at=z=>keyboardAimStep({scale:12*z,zoom:z,...input});
+  assert.equal(at(.5),at(1));
+  assert.equal(at(.75),at(1));
+  for(let i=3;i<stops.length;i++)assert(at(stops[i])>0&&at(stops[i])<at(stops[i-1]));
+  for(const z of stops.slice(2))assert(Math.abs(at(z)*z-at(1))<1e-12);
+ }
+ assert.equal(keyboardAimStep({zoom:1,scale:12}),2);
+ assert.equal(keyboardAimStep({zoom:1,scale:12,wedge:true}),.5);
+ assert.equal(keyboardAimStep({zoom:1,scale:12,wedge:true,shift:true}),1);
+ assert.equal(keyboardAimStep({zoom:1,scale:40,green:true}),.04375);
 });

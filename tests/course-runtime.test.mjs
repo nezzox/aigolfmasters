@@ -13,11 +13,11 @@ const fetchFile=async url=>{
  assert.match(url.pathname,/\/courses\/pebble\.(?:geo|height)\.json$/);
  return {ok:true,json:async()=>JSON.parse(await readFile(url,'utf8'))};
 };
-test('catalog preserves the real layouts and lists seven original courses',async()=>{
+test('catalog preserves the real layouts and lists eight original courses',async()=>{
  assert.equal(COURSE_CATALOG.filter(c=>!c.creative).length,22);
- assert.deepEqual(COURSE_CATALOG.filter(c=>c.creative).map(c=>c.id),['sakura-valley','granvik-golf-club','elderwild-highlands','skyfoundry-championship','north-pole-open','copper-spires','lantern-district']);
- assert.equal(new Set(COURSE_CATALOG.map(c=>c.id)).size,29);
- assert.deepEqual(COURSE_CATALOG.filter(c=>c.status==='published').map(c=>c.id),TRUE_COURSES_RELEASED?COURSE_CATALOG.map(c=>c.id):[OLD_COURSE_ID,'ullna-golf-cc','ulriksdals-gk','sakura-valley','granvik-golf-club','elderwild-highlands','skyfoundry-championship','north-pole-open','copper-spires','lantern-district']);
+ assert.deepEqual(COURSE_CATALOG.filter(c=>c.creative).map(c=>c.id),['sakura-valley','granvik-golf-club','elderwild-highlands','skyfoundry-championship','north-pole-open','copper-spires','lantern-district','ashfall-county']);
+ assert.equal(new Set(COURSE_CATALOG.map(c=>c.id)).size,30);
+ assert.deepEqual(COURSE_CATALOG.filter(c=>c.status==='published').map(c=>c.id),TRUE_COURSES_RELEASED?COURSE_CATALOG.map(c=>c.id):[OLD_COURSE_ID,'ullna-golf-cc','ulriksdals-gk','sakura-valley','granvik-golf-club','elderwild-highlands','skyfoundry-championship','north-pole-open','copper-spires','lantern-district','ashfall-county']);
  assert.equal(getCourse().holes,holes);
  assert.equal(getCourse('pebble-beach'),null);
  if(!TRUE_COURSES_RELEASED)await assert.rejects(loadCourse('augusta-national',{fetchFile}),/No playable survey/);

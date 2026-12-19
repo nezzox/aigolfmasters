@@ -13,6 +13,10 @@ const colors={
  water:['#356e88','#152f49'],sand:['#bd9965','#69513b'],
  gravel:['#78827b','#46514e'],building:['#75758b','#2d3146'],
 };
+const ashfallColors={
+ ...colors,heavy:['#514938','#383729'],rough:['#595739','#45452c'],
+ fairway:['#82945a','#3e5936'],sand:['#bd9b72','#775b43'],
+};
 const sourceCode={beach:'sand',bare_rock:'gravel',rock:'gravel',wetland:'heavy',
  heath:'heavy',scrub:'heavy',wood:'heavy',grassland:'rough','short-grass':'fairway'};
 const blend=(a,b,t)=>Math.round(a+(b-a)*t);
@@ -79,7 +83,8 @@ function paintVector(r,h,surface){
  ctx.save();northUp(r);
  ctx.beginPath();ctx.rect(x0,z0,x1-x0,z1-z0);ctx.clip();
  ctx.lineJoin='round';
- ctx.fillStyle=h.theme==='desert-canyon'?'#6c4833':colors.rough[0];ctx.fillRect(x0,z0,x1-x0,z1-z0);
+ const style=h.theme==='ashfall'?ashfallColors:colors;
+ ctx.fillStyle=h.theme==='ashfall'?'#544237':h.theme==='desert-canyon'?'#6c4833':colors.rough[0];ctx.fillRect(x0,z0,x1-x0,z1-z0);
  if(Number.isFinite(h.seaLevel)&&typeof h.coastDistance==='function'){
   const left=Math.max(x0,r.x0),right=Math.min(x1,r.x1),bottom=Math.max(z0,r.z0),top=Math.min(z1,r.z1);
   if(left<right&&bottom<top)coastInk(ctx,h,left,right,bottom,top);
@@ -87,7 +92,7 @@ function paintVector(r,h,surface){
  const byKind=new Map(SURFACE_ORDER.map(k=>[k,[]]));
  for(const p of polygons)byKind.get(p.kind)?.push(p);
  for(const kind of [...SURFACE_ORDER].reverse()){
-  const entry=colors[sourceCode[kind]??kind];
+  const entry=style[sourceCode[kind]??kind];
   if(!entry)continue;
   ctx.fillStyle=entry[0];ctx.strokeStyle=entry[1];
   for(const p of byKind.get(kind)){

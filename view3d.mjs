@@ -1,3 +1,4 @@
+import {buildAshfallArt} from './ashfall-venue-art.mjs';
 import {buildCityArt,cityLightsFor,CITY_MATERIAL_GLOW} from './city-venue-art.mjs';
 import {cityBlockSweep} from './city-collision.mjs';
 import {NATIVE_BARK} from './plant-bark.mjs';
@@ -339,6 +340,14 @@ void main(){
      bg=mix(bg,bg*.63+vec3(.06,.029,.045),ribbons*.61);
      float ember=smoothstep(.92,.995,noise(floor(ray.xz*270.)))*smoothstep(.39,.82,ray.y);
      bg+=ember*.11;
+   }else if(landscapeCode==18){
+     float high=smoothstep(-.04,.64,ray.y);
+     bg=mix(vec3(.69,.53,.355),vec3(.243,.314,.332),high);
+     float n=noise(ray.xz*9.7+ray.y*24.)*.63+noise(ray.xz*23.-ray.y*15.)*.37;
+     float cloud=smoothstep(.43,.71,n)*(1.-smoothstep(.42,.89,ray.y));
+     float glow=pow(max(0.,dot(ray,normalize(sun))),12.);
+     bg=mix(bg,bg*.63+vec3(.09,.031,.009),cloud*.66);
+     bg+=glow*vec3(.34,.21,.091);
    }else if(landscapeCode==15)bg=vec3(.114,.162,.232);
    else if(landscapeCode==16){
      float lower=1.-smoothstep(.04,.44,ray.y);
@@ -479,6 +488,12 @@ void main(){
            vec3 dryTurf=mix(celGround*vec3(1.,.88,.84),grit,.40+.20*heavyBed);
            celGround=mix(dryTurf,celGround*vec3(.93,.93,.87),smoothstep(.02,.84,prepared));
            sand=mix(sand,vec3(.893,.716,.461),.46);
+         }else if(landscapeCode==18){
+           float dryPatch=smoothstep(.22,.78,noise(p*vec2(.13,.21)));
+           vec3 grit=mix(vec3(.39,.326,.219),vec3(.62,.487,.305),dryPatch);
+           vec3 dryTurf=mix(celGround*vec3(1.,.86,.70),grit,.40+.23*heavyBed);
+           celGround=mix(dryTurf,celGround*vec3(.95,.94,.84),smoothstep(.02,.84,prepared));
+           sand=mix(sand,vec3(.738,.625,.460),.52);
          }else if(landscapeCode==1){
            float dune=smoothstep(.22,.74,noise(p*vec2(.085,.132)));
            vec3 dry=mix(vec3(.685,.526,.305),vec3(.923,.765,.486),dune);
@@ -1525,6 +1540,13 @@ void main(){
    vec3 mineral=mix(crust,layer,slope*.67+.11);
    mineral*=mix(.72,1.10,(.46+.54*NoL)*mix(.66,1.,shadow))*(1.-seam*.09);
    srgb=mix(srgb,mineral,stone);
+ }else if(trueGround&&landscapeCode==18){
+   // Weathered hardpan and ash sit beyond the tufts, not across the course.
+   float ash=smoothstep(8.7,11.6,groundData.w);
+   float erosion=noise(pos.xz*.052),grain=noise(pos.xz*.34),fines=noise(pos.xz*1.65);
+   vec3 crust=mix(vec3(.34,.283,.222),vec3(.62,.484,.315),smoothstep(.14,.83,erosion*.64+grain*.36));
+   crust*=mix(.83,1.09,fines)*mix(.77,1.06,NoL)*mix(.65,1.,shadow);
+   srgb=mix(srgb*vec3(.95,.90,.80)+vec3(.021,.012,.001),crust,ash);
  }else if(trueGround&&landscapeCode==15){
    // The service apron is tagged 12, while bunker sand is tagged 8.4.
    // Keep the concrete expansion joints above the entire sand range.
@@ -1535,12 +1557,12 @@ void main(){
    floor*=1.-seams*.46;
    srgb=mix(srgb*vec3(.88,.96,1.10),floor,apron);
  }
- float haze=landscapeCode==17?.00192:landscapeCode==15?.00039:mix(.00077,.00128,monterey)+.00285*wet+.00115*rain;
+ float haze=landscapeCode==18?.00174:landscapeCode==17?.00192:landscapeCode==15?.00039:mix(.00077,.00128,monterey)+.00285*wet+.00115*rain;
  float lowAir=1.+.21*smoothstep(.10,.82,1.-abs(view.y));
  float fog=(1.-exp2(-max(0.,dist-6.)*haze*lowAir))*.87;
  float towardSun=pow(max(0.,dot(-view,sun)),5.)*(1.-wet)*(.20+.46*lowAir);
  vec3 air=mix(mix(vec3(.66,.75,.81),vec3(.62,.73,.81),monterey),vec3(.84,.80,.69),towardSun*.38);
- vec3 fogCol=landscapeCode==17?vec3(.261,.22,.316):landscapeCode==15?vec3(.19,.26,.34):landscapeCode==14?vec3(.70,.81,.92):mix(air,vec3(.54,.61,.66),max(wet,rain*.72));
+ vec3 fogCol=landscapeCode==18?vec3(.57,.456,.323):landscapeCode==17?vec3(.261,.22,.316):landscapeCode==15?vec3(.19,.26,.34):landscapeCode==14?vec3(.70,.81,.92):mix(air,vec3(.54,.61,.66),max(wet,rain*.72));
  outColor=vec4(mix(srgb,fogCol,fog),coverage);
 }`;
 const depthVertex=`#version 300 es
@@ -2009,7 +2031,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  function makeHoleGeometry(){
  const layout=currentHole,mapped=typeof layout.scenery==='function';
  const pebble=layout.theme==='pacific-coast';
- const city=layout.theme==='lantern-city',polar=layout.theme==='polar',indoor=layout.theme==='hangar',canyon=layout.theme==='desert-canyon',creativeTerrain=polar||indoor||canyon;
+ const city=layout.theme==='lantern-city',ashfall=layout.theme==='ashfall',polar=layout.theme==='polar',indoor=layout.theme==='hangar',canyon=layout.theme==='desert-canyon',creativeTerrain=polar||indoor||canyon||ashfall;
  // The same coastal material treatment follows the Monterey course.
  const monterey=pebble;
  const celArt=celPreview&&layout.courseId==='pebble-beach'&&layout.number===7;
@@ -2039,7 +2061,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const bankBed=(pond,x,z,y)=>pond.bedY(x,z,y,Boolean(augustaArt||shoreFinish),
    pond===creek?augustaCreekLevel(pond.level,x,z):(waterlines.get(pond)?.(x,z)??pond.level));
  const turf=env?.grass??(pebble?[.321,.430,.218]:[.335,.396,.193]),rough=env?.rough??(pebble?[.346,.413,.234]:[.394,.398,.224]),heavy=env?.heavy??(pebble?[.382,.409,.241]:[.426,.402,.228]);
- const off=city?[.20,.22,.26]:polar?[.90,.94,.97]:indoor?[.27,.33,.41]:canyon?[.68,.425,.246]:env?.code===1?[.691,.591,.419]:env?.code===6?[.577,.511,.357]:env?env.rough.map(v=>v*.93):[.397,.390,.225];
+ const off=city?[.20,.22,.26]:ashfall?[.55,.44,.30]:polar?[.90,.94,.97]:indoor?[.27,.33,.41]:canyon?[.68,.425,.246]:env?.code===1?[.691,.591,.419]:env?.code===6?[.577,.511,.357]:env?env.rough.map(v=>v*.93):[.397,.390,.225];
  const grass={tee:env?.grass??[.313,.386,.180],fairway:turf,green:[.352,.426,.207],rough,heavy,out:off,water:[.273,.30,.23],sand:env?.sand??[.67,.55,.37],beach:[.655,.584,.459],gravel:[.55,.50,.40]};
  const aliases={bare_rock:'gravel',rock:'gravel',wood:'heavy',scrub:'heavy','short-grass':'fairway',building:'out'};
  const classify=(x,z)=>{
@@ -2243,7 +2265,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const aesthetics=buildWorld({tri,quad,box,bar,at,fringe,groundHeight:renderedGround,lakes,replaced:native,augustaReference,waterlines,shoreFinish});
  // Layer curated-height clumps behind the cut edges, without adding mesh
  // to greens, fairways, paths or water. Heights and types vary by habitat.
- const venue=city?buildCityArt({hole:layout,ground:renderedGround,tri}):creativeTerrain?buildCreativeArt({tri,quad,box,hole:{...layout,bounds,tee,pin},ground:renderedGround,arenaPoster:Boolean(nativeMap.arenaPosterLayer)}):{shell:[],grounded:[],boards:[]};
+ const venue=ashfall?buildAshfallArt({hole:layout,ground:renderedGround,tri}):city?buildCityArt({hole:layout,ground:renderedGround,tri}):creativeTerrain?buildCreativeArt({tri,quad,box,hole:{...layout,bounds,tee,pin},ground:renderedGround,arenaPoster:Boolean(nativeMap.arenaPosterLayer)}):{shell:[],grounded:[],boards:[]};
  const brushRoute=layout.route??[tee,pin];
  const brushRegion=env?.code??(pebble?11:8);
  const brushLand=new Set(['rough','heavy','scrub','heath','wood','grassland']);
@@ -2260,7 +2282,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    }
  }
  const courseSight=makeShotOccluders(aesthetics.foliage,aesthetics.built);
- const citySight=city?cityBlockSweep(layout.cityBlocks,.06):null;
+ const citySight=(city||ashfall)?cityBlockSweep(layout.cityBlocks,.06):null;
  const sightObstacles=citySight?{ray:(a,b)=>Boolean(citySight(a,b,.985)||courseSight.ray(a,b))}:courseSight;
  if(linksArt&&!celArt){
    // Scenic-only rough banks. Ground lies and the shot/camera collision
@@ -2388,7 +2410,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const sand=(currentHole.bunkers??[]).slice(0,20).flatMap(a=>a.slice(0,4));
  const start=tee,end=pin;
  const flightObstacles=[...(aesthetics.flightTrees??[]),
-   ...(city?layout.cityBlocks.map(b=>({x:b.x,z:b.z,top:b.y+b.height,radius:Math.hypot(b.w,b.d)*.5})):[]),
+   ...((city||ashfall)?layout.cityBlocks.map(b=>({x:b.x,z:b.z,top:b.y+b.height,radius:Math.hypot(b.w,b.d)*.5})):[]),
    ...flightStructureVolumes(aesthetics.built,renderedGround,new Set([MAT.stone,MAT.roof,MAT.glass,MAT.metal]))];
  let flight;
  const flyover=progress=>{
@@ -2745,7 +2767,9 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    canvas.dataset.style=hole.animeArt?'anime':hole.celArt?'cel':'native';
    canvas.dataset.celTufts=String(geometry.celTufts.count/3);
    canvas.dataset.sceneryMode=(stats.triangles||geometry.venueProps.count||geometry.venueShell.count)?'blender':'native-fallback';
-   canvas.dataset.creativeVenue=hole.city?'lantern-city':currentHole.shell?'hangar':currentHole.theme==='polar'?'polar':currentHole.theme==='desert-canyon'?'desert-canyon':'';
+   canvas.dataset.creativeVenue=currentHole.theme==='ashfall'?'ashfall':hole.city?'lantern-city':currentHole.shell?'hangar':currentHole.theme==='polar'?'polar':currentHole.theme==='desert-canyon'?'desert-canyon':'';
+   if(currentHole.theme==='ashfall')canvas.dataset.ashfallMeshTriangles=String((geometry.venueShell.count+geometry.venueProps.count)/3);
+   else delete canvas.dataset.ashfallMeshTriangles;
    if(hole.city){
      canvas.dataset.cityLamps=String(hole.cityLights.length);
      canvas.dataset.cityMeshTriangles=String((geometry.venueShell.count+geometry.venueProps.count)/3);
@@ -2760,7 +2784,8 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    if(!bakeStaticShadow)return;
    const casters=[geometry.structures,geometry.plants,geometry.native];
    if(currentHole.theme==='desert-canyon')casters.push(geometry.venueProps);
-   if(hole.city)casters.push(geometry.venueShell);
+   if(hole.city||currentHole.theme==='ashfall')casters.push(geometry.venueShell);
+   if(currentHole.theme==='ashfall')casters.push(geometry.venueProps);
    shadowPass(stat,hole.sm,casters);
    if(hole.lighting)shadowPass(fine,hole.gm,casters);
    if(geometry.teeMarks.count)shadowPass(small,hole.tm,[geometry.teeMarks]);

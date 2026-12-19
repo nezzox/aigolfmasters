@@ -1,6 +1,7 @@
 import {landscapeProfile} from './course-landscape.mjs';
 
 const settings={
+ ashfall:{family:'ashfall',sky:3,mow:.055,water:[.17,.23,.18],edge:[.47,.36,.25]},
  city:{family:'city',sky:1,mow:.108,water:[.10,.28,.40],edge:[.30,.31,.39]},
  canyon:{family:'canyon',sky:3,mow:.067,water:[.16,.45,.51],edge:[.56,.36,.226]},
  hangar:{family:'hangar',sky:1,mow:.145,water:[.12,.40,.51],edge:[.30,.37,.45]},
@@ -17,7 +18,7 @@ const settings={
 };
 export function courseFinish(id,hole){
  const code=landscapeProfile(id).code;
- const key=code===17?'city':code===16?'canyon':code===15?'hangar':code===14?'polar':code===13?'nordic':code===12?'sakura':id==='pebble-beach'||code===9?'coast':id==='st-andrews-old'||code===8?'links':
+ const key=code===18?'ashfall':code===17?'city':code===16?'canyon':code===15?'hangar':code===14?'polar':code===13?'nordic':code===12?'sakura':id==='pebble-beach'||code===9?'coast':id==='st-andrews-old'||code===8?'links':
    code===1?'arid':code===2||code===6?'sandbelt':code===3?'wet':code===10?'mediterranean':'park';
  const skyOffset=Array.from(id).reduce((sum,c)=>(sum*31+c.charCodeAt(0))%997,0)/997;
  return {...settings[key],skyOffset,reference:id==='augusta-national'&&hole===12||id==='pebble-beach'&&hole===7};
