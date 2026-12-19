@@ -33,7 +33,7 @@ import {makeCommentary} from './golf-render-lab/commentary-audio.mjs?v=volume1';
 import * as commentaryLines from './golf-render-lab/commentary-lines.mjs';
 import {liveMultiplayerStroke,startStrokeCommentary} from './round-commentary.mjs';
 import {CAREER_FILE_LIMIT,careerFile,readCareerFile,installCareer} from './career-file.mjs';
-import {createMultiplayer,multiplayerEndpoint,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,joinPreviousGolfRoom,previousGolfPage,GOLF_MULTIPLAYER_API} from './multiplayer-client.mjs?v=purse1';
+import {createMultiplayer,multiplayerEndpoint,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,joinPreviousGolfRoom,previousGolfPage,hasGolfSeat,SESSION_KEY,GOLF_MULTIPLAYER_API} from './multiplayer-client.mjs?v=purse1';
 
 // The measured survey remains a local QA option until art and all holes
 // have been reviewed. Its save namespace cannot overwrite a main round.
@@ -41,15 +41,6 @@ const draftId=new URLSearchParams(location.search).get('survey');
 const surveyRequest=['127.0.0.1','localhost'].includes(location.hostname)
  && COURSE_CATALOG.some(c=>c.id===draftId&&c.status!=='published');
 const draftMulti=surveyRequest&&/^\d{2,5}$/.test(new URLSearchParams(location.search).get('mpPort')??'');
-let soloCourseId=surveyRequest?draftId:OLD_COURSE_ID;
-if(surveyRequest){
- try{await loadCourse(soloCourseId,{allowDraft:true});selectHole(1,soloCourseId);}
- catch(error){
-  const alert=document.getElementById('fatal');alert.hidden=false;alert.textContent='Survey data could not be loaded.';
-  throw error;
- }
-}
-let soloCourse=getCourse(soloCourseId);
 const savePrefix=surveyRequest?'agm.survey.'+(draftId==='pebble-beach'?'pebble':draftId)+'.':'agm.';
 const $=id=>document.getElementById(id);
 const showCourseLoading=courseLoading($('course-loading'));
@@ -63,6 +54,34 @@ const defaultParts=fixedRobotModels.map((model,i)=>({model,color:defaultRobotCol
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(savePrefix+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem(savePrefix+key,JSON.stringify(value));}catch{/* private mode */}};
 let progressSave=read('career',null);
+const rememberedSolo=read('solo-course',null);
+// A pre-preference save can supply the last actually played course on the
+// first upgrade, but a chosen course with no round is remembered thereafter.
+const soloEntry=surveyRequest?COURSE_CATALOG.find(c=>c.id===draftId):
+ [rememberedSolo,progressSave?.round?.courseId,OLD_COURSE_ID]
+  .map(id=>COURSE_CATALOG.find(c=>c.id===id&&c.status==='published')).find(Boolean);
+let reconnectingAtBoot=false;
+try{reconnectingAtBoot=hasGolfSeat(sessionStorage,SESSION_KEY);}catch{}
+let soloCourseId=soloEntry.id;
+let opening=showCourseLoading(reconnectingAtBoot?'Resuming multiplayer':soloEntry.name,'Reading course data…');
+try{
+ if(surveyRequest||soloCourseId!==OLD_COURSE_ID){
+  await yieldForPaint();
+  await loadCourse(soloCourseId,{allowDraft:surveyRequest});
+  selectHole(1,soloCourseId);
+ }
+}catch(error){
+ if(surveyRequest){
+  opening.finish();ui.fatal.hidden=false;ui.fatal.textContent='Survey data could not be loaded.';
+  throw error;
+ }
+ // A failed remote asset fetch should not overwrite the user's preference.
+ soloCourseId=OLD_COURSE_ID;
+ selectHole(1,soloCourseId);
+ opening=showCourseLoading(reconnectingAtBoot?'Resuming multiplayer':getCourse(soloCourseId).name,'Previous course unavailable. Opening the Old Course…');
+}
+let soloCourse=getCourse(soloCourseId);
+
 let profile=progressSave&&Object.hasOwn(progressSave,'golfer')?progressSave.golfer:read('player',null);
 if(profile&&(!validBuild(profile.skills??{})||!Array.isArray(profile.parts)||profile.parts.length!==4||profile.parts.some((x,i)=>!Number.isInteger(x?.model)||x.model<0||x.model>49||!/^#[0-9a-f]{6}$/i.test(x.color)||!robotPartFaceValid(x,i))))profile=null;
 let parts,skills,from=[...tee],target=[...tee],aim=[...pin],strokes=0;
@@ -395,7 +414,7 @@ function updateSound(){
  ui.sound.setAttribute('aria-pressed',String(muted));
 }
 const plan=planner(ui.map);
-const opening=showCourseLoading(soloCourse.name,'Setting up the 3D renderer…');
+opening.stage(15,'Setting up the 3D renderer…');
 try{
  await yieldForPaint();
  render=view3d(ui.scene,{celPreview:true});
@@ -1831,7 +1850,7 @@ async function chooseCourse(id){
   multiplayerCourseChoice=id;menuPanel('panel-multiplayer');$('mp-course').focus();return;
  }
  if(['swing','flight'].includes(phase))return;
- if(id===soloCourseId){menuPanel('home');return;}
+ if(id===soloCourseId){if(!surveyRequest)save('solo-course',id);menuPanel('home');return;}
  const status=$('course-list-status');selectingCourse=true;
  status.textContent='Loading course…';
  const name=COURSE_CATALOG.find(course=>course.id===id).name;
@@ -1850,6 +1869,7 @@ async function chooseCourse(id){
   await yieldForPaint();
   render?.warmCourse({parts:profile?.parts??defaultParts});
   progress.stage(100,'Course ready.');
+  if(!surveyRequest)save('solo-course',id);
   from=[...tee];target=[...tee];activeSwing=null;shot=null;snapshot=null;
   enter('setup');drawHoleCard();drawRoundScore();
   progress.finish();showMenu('home');$('menu-courses').focus();
