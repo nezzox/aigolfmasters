@@ -85,7 +85,8 @@ test('keyboard precision increases in world space with every zoom stop',()=>{
   for(const z of stops.slice(2))assert(Math.abs(at(z)*z-at(1))<1e-12);
  }
  assert.equal(keyboardAimStep({zoom:1,scale:12}),2);
- assert.equal(keyboardAimStep({zoom:1,scale:12,wedge:true}),.5);
+ assert.equal(keyboardAimStep({zoom:1,scale:12,wedge:true}),.05);
  assert.equal(keyboardAimStep({zoom:1,scale:12,wedge:true,shift:true}),1);
+ assert.equal(keyboardAimStep({zoom:38.4,scale:460.8,wedge:true}),.05/38.4);
  assert.equal(keyboardAimStep({zoom:1,scale:40,green:true}),.04375);
 });

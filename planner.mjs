@@ -111,7 +111,7 @@ export function zoomMapCentre(centre,focus,oldZoom,newZoom){
 // visible scale. Deep zoom no longer makes a single tap jump across the map.
 export function keyboardAimStep({zoom,scale,green=false,wedge=false,shift=false}){
  const fitScale=scale/zoom;
- const base=green?clamp((shift?6:1.75)/fitScale,.004,.085):wedge?(shift?1:.5):2;
+ const base=green?clamp((shift?6:1.75)/fitScale,.004,.085):wedge?(shift?1:.05):2;
  return base/Math.max(1,zoom);
 }
 function offMapMarker(ctx,m,w,h,label){

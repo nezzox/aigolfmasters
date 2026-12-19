@@ -59,7 +59,8 @@ try {
  }else{
   await select('Sand wedge');
   await page.keyboard.press('ArrowUp');
-  assert(Array.isArray(await aim()),'one wedge nudge should set an initial aim');
+  assert(Array.isArray(await aim()),'a tiny first wedge nudge still shows the aim mark');
+  assert(await page.locator('#swing').isDisabled(),'the minimum legal stroke is unchanged');
   await page.keyboard.press('ArrowDown');
   await select('Driver');
   for(let i=0;i<8;i++)await page.keyboard.press('ArrowUp');
@@ -84,7 +85,7 @@ try {
     await select(name);
     const [right,drift]=await move('ArrowRight');
     console.log(`${zoom}, ${name}: ${(100*right/normal).toFixed(1)}% of driver step`);
-    near(right,normal/4);near(drift,0);
+    near(right,normal/40);near(drift,0);
     near((await move('ArrowLeft'))[0],-right);
     near((await move('ArrowUp'))[1],-right);
     near((await move('ArrowDown'))[1],right);
@@ -109,8 +110,8 @@ try {
    assert.equal(await zoom(),'38.4×',name+' should have one closer map step');
    assert(await page.locator('#zoom-in').isDisabled());
    const [dx]=await move('ArrowRight');
-   near(dx,fitStep/4);
-   await move('ArrowLeft');
+   near(dx,fitStep/40);
+   near((await move('ArrowLeft'))[0],-dx);
    await select('9-iron');
    assert.equal(await zoom(),'25.6×','changing club gently clamps to the standard cap');
    await zoomIn();

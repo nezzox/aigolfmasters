@@ -662,7 +662,10 @@ function updateMap(){
  const key=$('map-player-balls'),players=otherBalls.map(({number,name})=>number+': '+name).join(', ');
  const playerDescription=players?'Other players’ balls: '+players:'';
  if(key.textContent!==playerDescription)key.textContent=playerDescription;
- const hasAim=distance(from,target)>=minStroke(),clubId=club().id;
+ const aimDistance=distance(from,target),hasAim=aimDistance>=minStroke(),clubId=club().id;
+ // Show delicate wedge edits immediately without enabling an invalid
+ // stroke or launching a forecast below the legal minimum distance.
+ const showAim=hasAim||club().kind==='wedge'&&aimDistance>1e-8;
  const currentPreview=snapshot?.preview;
  if(!hasAim||(lastMapForecast&&(lastMapForecast.from!==from||lastMapForecast.hole!==currentHole||lastMapForecast.clubId!==clubId)))lastMapForecast=null;
  // Keep the last coherent map overlay on the same lie and club while the
@@ -687,7 +690,7 @@ function updateMap(){
  const described=[players?key.id:null,descriptionText?description.id:null].filter(Boolean).join(' ');
  if(described){if(ui.map.getAttribute('aria-describedby')!==described)ui.map.setAttribute('aria-describedby',described);}
  else if(ui.map.hasAttribute('aria-describedby'))ui.map.removeAttribute('aria-describedby');
- const badges=plan.draw({from,target,max:max(),curve:curve(),shot:preview,landingRing,finishRing,possibleStops:finishRing?odds.stops:undefined,previous:previous&&!draft,staleRing:previous||Boolean(draft),hasAim,enabled:true,green,putting,greenProjection:viewportGreen??green,
+ const badges=plan.draw({from,target,max:max(),curve:curve(),shot:preview,landingRing,finishRing,possibleStops:finishRing?odds.stops:undefined,previous:previous&&!draft,staleRing:previous||Boolean(draft),hasAim:showAim,enabled:true,green,putting,greenProjection:viewportGreen??green,
    zoomLevel:zoomLevels[zoomIndex],centre:zoomCentre,panning:Boolean(mapPan),moving:motionMap,otherBalls});
  const w=ui.map.width,h=ui.map.height;
  const [cx,cy]=plan.tx(pin),cup=green?cupMarkerPosition(cx,cy,w,h):{x:cx,y:cy};
