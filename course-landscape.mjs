@@ -1,3 +1,4 @@
+import {COPPER_SPIRES_ID} from './courses/copper-spires.mjs';
 import {HANGAR_ID,POLAR_ID} from './courses/creative-venues.mjs';
 import {drawElderwild} from './elderwild-art.mjs';
 import {drawGranvikScenery} from './granvik-art.mjs';
@@ -22,7 +23,7 @@ import {TURNBERRY_LIGHT_GRID} from './course-registry.mjs';
 import {crownUV,treeFinish,regionalUnderstory,roundedTimber,crownHabit,grownCrown} from './vegetation.mjs';
 
 const ids={
- [HANGAR_ID]:'hangar',[POLAR_ID]:'polar','elderwild-highlands':'elderwild',[SAKURA_ID]:'sakura','granvik-golf-club':'nordic','ullna-golf-cc':'nordic',
+ [COPPER_SPIRES_ID]:'desert-canyon',[HANGAR_ID]:'hangar',[POLAR_ID]:'polar','elderwild-highlands':'elderwild',[SAKURA_ID]:'sakura','granvik-golf-club':'nordic','ullna-golf-cc':'nordic',
  'abu-dhabi-national':'desert','emirates-majlis':'desert','royal-melbourne-west':'sandbelt',
  'tpc-sawgrass-stadium':'wetland','augusta-national':'georgia','bethpage-black':'northeast',
  'pine-valley':'sandhills','pinehurst-no-2':'sandhills','oakmont':'open-park','ulriksdals-gk':'open-park',
@@ -31,6 +32,7 @@ const ids={
  'torrey-pines-south':'cliffs','valderrama':'iberian','wentworth-west':'northeast'
 };
 const profiles=Object.freeze({
+ 'desert-canyon':{code:16,rough:[.461,.461,.269],heavy:[.565,.444,.285],sand:[.891,.705,.465],grass:[.322,.482,.207],wild:'none',bed:'arid',treeCap:0},
  hangar:{code:15,rough:[.204,.352,.269],heavy:[.133,.239,.211],sand:[.739,.683,.587],grass:[.304,.475,.314],wild:'none',bed:'open',treeCap:0},
  polar:{code:14,rough:[.315,.490,.443],heavy:[.211,.369,.363],sand:[.763,.779,.730],grass:[.345,.491,.401],wild:'none',bed:'open',treeCap:0},
  elderwild:{code:13,rough:[.295,.416,.254],heavy:[.217,.331,.222],sand:[.807,.755,.650],grass:[.303,.449,.235],wild:'pine',bed:'wood',treeCap:188},
@@ -243,7 +245,7 @@ export function surveyTrees(h,env=landscapeProfile(h.courseId)){
  const [xEmin,xEmax,xNmin,xNmax]=extents([[x0-39,z0-37],[x1+39,z0-37],[x0-39,z1+46],[x1+39,z1+46]].map(p=>space(...p)));
  const mapped=sourceTrees(h,env),trees=[];
  // The creative course has intentionally positioned cherry groves.
- if(h.courseId===SAKURA_ID||['swedish-woodland','elderwild'].includes(h.theme))return mapped;
+ if(h.courseId===SAKURA_ID||['swedish-woodland','elderwild','desert-canyon'].includes(h.theme))return mapped;
  const nearRoute=(x,z)=>distanceToRoute(h,x,z);
  const poles=new Map(),poleSize=5;
  for(const {x,z} of mapped)poles.set(Math.floor(x/poleSize)+':'+Math.floor(z/poleSize),true);

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {faceOptions,fixedRobotModels,normalizeRobotParts,robotFaceChoice,robotHeadWithFace,robotFaceMood,screenFace} from '../robot-face.mjs';
-import {drawRobot,robotPose,robotHelmetCenter,ROBOT_HEAD_SCALE} from '../robot3d.mjs';
-import {drawRobot as drawPreviousRobot} from '../releases/true-courses-78.7/robot3d.mjs';
+import {drawRobot,robotPose,robotShoe,robotHelmetCenter,ROBOT_HEAD_SCALE} from '../robot3d.mjs';
+import {drawRobot as drawPreviousRobot,robotPose as previousPose,robotShoe as previousShoe} from '../releases/true-courses-78.7/robot3d.mjs';
 import {careerFile,readCareerFile} from '../career-file.mjs';
 import {getCourse} from '../course.mjs';
 
@@ -37,24 +37,23 @@ test('enlarged visor is exactly 150% in workshop and swing without changing club
  assert.equal(ROBOT_HEAD_SCALE,1.5);
  const dot=(a,b)=>a.reduce((r,x,i)=>r+x*b[i],0),diff=(a,b)=>a.map((x,i)=>x-b[i]);
  function collect(f,fixture){
-  const visor=[],boot=[],{legs}=robotPose(fixture);
-  const poseNearFoot=p=>legs.some(l=>[l.ankle,l.toe,l.heel].some(q=>Math.hypot(...diff(p,q))<.103));
+  const visor=[];
   f([],fixture,{triSurface:(a,c,k,v)=>{
     if(c[0]===.009&&c[1]===.017&&c[2]===.025)visor.push(...v);
-    if(v.every(p=>poseNearFoot(p)))boot.push(...v);
   }});
-  return {visor,boot};
+  return visor;
  }
  for(const fixture of fixtures){
   const pose=robotPose(fixture),center=robotHelmetCenter(pose);
   const a=collect(drawPreviousRobot,fixture),b=collect(drawRobot,fixture);
-  assert.equal(a.visor.length,b.visor.length);
-  assert.ok(a.visor.length>1500);
-  assert.equal(a.boot.length,b.boot.length);
-  assert.deepEqual(a.boot,b.boot,'foot positions and anatomy preserved');
-  for(let i=0;i<a.visor.length;i++){
+  assert.equal(a.length,b.length);
+  assert.ok(a.length>1500);
+  const ground=fixture.groundHeight;
+  assert.deepEqual(pose.legs.map(l=>robotShoe(l,ground)),previousPose(fixture).legs.map(l=>previousShoe(l,ground)),
+    'the stock shoe mesh and foot positions are unchanged; joint attachments are tested separately');
+  for(let i=0;i<a.length;i++){
    for(const axis of [pose.headSide,pose.headUp,pose.gaze]){
-    const drift=dot(diff(b.visor[i],center),axis)-dot(diff(a.visor[i],pose.head),axis)*1.5;
+    const drift=dot(diff(b[i],center),axis)-dot(diff(a[i],pose.head),axis)*1.5;
     assert.ok(Math.abs(drift)<1e-8,'uniform helmet scaling, including lens');
    }
   }

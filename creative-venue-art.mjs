@@ -1,4 +1,5 @@
 import {venueMeshes,venuePalette} from './creative-venue-meshes.mjs';
+import {appendDesertArt} from './desert-canyon-art.mjs';
 import {hangarRoof} from './courses/creative-venues.mjs';
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
@@ -91,6 +92,10 @@ export function buildCreativeArt({tri,quad,box,hole,ground,arenaPoster=false}){
    }
   }
   return {shell,grounded,boards};
+ }
+ if(hole.theme==='desert-canyon'){
+  appendDesertArt({tri,ground,grounded,points:hole.sceneryPoints(),route:hole.route});
+  return {shell,grounded,boards:[]};
  }
  if(hole.theme==='polar'){
   const keys={'polar-igloo':'polar_igloo','polar-snowman':'polar_snowman','polar-crystals':'polar_crystals','polar-marker':'polar_marker','polar-icefield':'polar_icefield'};

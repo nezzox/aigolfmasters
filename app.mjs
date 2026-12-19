@@ -728,7 +728,10 @@ function enter(p,t=performance.now(),paint=true){
  if(p==='plan'&&fromPhase!=='plan')$('planner-scroll').scrollTop=0;
  phase=p;phaseTime=t;
  document.body.dataset.state=p;
- if(p==='fly'||p==='setup'){clearShotToast();quietCommentary();}
+ if(p==='fly'||p==='setup'){
+  if(p==='setup'||!$('shot-distance').firstElementChild?.classList.contains('hole-score-badge'))clearShotToast();
+  quietCommentary();
+ }
  if(fromPhase==='fly'&&p!=='fly')flyoverShade.style.opacity='0';
  if(fromPhase==='fly'||p==='fly'||p==='setup'||p==='finished')viewMemory=null;
  syncPlanner(paint);
@@ -1355,9 +1358,13 @@ function holeScoreBadge({hole,name,par,strokes}){
  meta.textContent=(name?name+' · ':'')+'Hole '+hole+' · '+strokes+(strokes===1?' stroke':' strokes')+' · Par '+par;
  badge.append(label,meta);return badge;
 }
-function showShotToast(stats){
- clearShotToast();paintRecap($('shot-distance'),stats);
- shotToastTimer=setTimeout(clearShotToast,3600);
+function showShotToast(stats,holeScore){
+ const toast=$('shot-distance');
+ // Keep your score visible even if another player's replay ends right after yours.
+ if(!holeScore&&toast.firstElementChild?.classList.contains('hole-score-badge'))return;
+ clearShotToast();paintRecap(toast,stats);
+ if(holeScore)toast.prepend(holeScoreBadge(holeScore));
+ shotToastTimer=setTimeout(clearShotToast,holeScore?4500:3600);
 }
 function finish(t,quiet=false){
  const narration=activeSwing?.commentator;
@@ -1382,7 +1389,9 @@ function finish(t,quiet=false){
   const awards=r.playerId===mpSelf.id&&mpStrokeRewards?.turn===mpReplay.turn?mpStrokeRewards.awards:[];
   ui['scene-detail'].textContent=[detail,...awards.map(b=>b.label+': +'+money(b.amount)+(b.saved?'':' (not saved)'))].join(' · ');
   refreshHoleGoal();
-  if(!quiet&&stats)showShotToast(stats);
+  const holeScore=r.playerId===mpSelf.id&&r.result==='holed'&&Number.isInteger(r.strokes)&&r.strokes>0
+   ?{hole:currentHole.number,par:currentHole.par,strokes:r.strokes}:null;
+  if(!quiet&&(stats||holeScore))showShotToast(stats,holeScore);
   mpReplay.at=t+730;return;
  }
  const end=shot.end.slice(),outcome=shot.result,carry=distance(shotStart,shot.landing);

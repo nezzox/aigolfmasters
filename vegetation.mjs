@@ -19,7 +19,7 @@ export function treeFinish(kind,seed){
  return {crown,tint,bark:.86+c*.29,width:.83+a*.17};
 }
 export function regionalUnderstory(code,wetEdge,wood,roll){
- if(code===1)return roll<.76?'fescue':'grass'; // Low dry tufts, no continuous forest floor.
+ if(code===1||code===16)return roll<.76?'fescue':'grass'; // Low dry tufts, no continuous forest floor.
  if(wetEdge)return roll<.67?'grass':roll<.89?'leaf':'fescue';
  if(code===8)return roll<.34?'heather':roll<.53?'gorse':roll<.77?'grass':'fescue';
  if(code===2||code===9||code===11)return roll<.27?'heather':roll<.48?'leaf':roll<.74?'fescue':'grass';

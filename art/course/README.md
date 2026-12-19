@@ -16,3 +16,11 @@ node golf-render-lab/verify-coast-asset.mjs
 ```
 
 A single compressed visual shell follows the surveyed coastline, with bedding, recesses, a wet base and rooted cliff grass. The original course provides all heights, lies and collisions. The shell's composition fades out near mapped playing surfaces. `?coast=original` on the preview switches back to the previous coast for browser comparison.
+
+## Canyon rock and flora kit
+
+```sh
+blender -b -t 3 --python art/course/desert-canyon/model.py -- desert-canyon-meshes.mjs Golf-Desert-Canyon-Kit.blend
+```
+
+All geometry and palettes are original. Each Blender model family has individually named variants with high-detail and distance versions. The nine cactus/yucca variants, layered mesas, hoodoos, leaning arches, and slabs are exported as indexed triangles with millimetre positions and palette assignments. Runtime placements are read from each hole's authored scenery points, grounded against the render height and never added to game physics. Preserve editable metres when revising a model. The browser uses its existing stone and paint shading, with no imported texture or extra sampler.

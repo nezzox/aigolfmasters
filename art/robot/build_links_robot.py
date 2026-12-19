@@ -276,8 +276,10 @@ anchor("head",(0,-.012,1.60))
 anchor("neck",(0,0,1.49))
 shell("Pelvic chassis",[(.876,.088,.062,0,.004),(.908,.133,.079,0,0),(.969,.146,.090,0,.002),
                       (1.024,.107,.068,0,.005)],gasket,"pelvis",.73)
-hip_profile=[(.887,.100,.071,0,.002),(.918,.155,.095,0,.008),
-             (.952,.170,.111,0,.008),(.986,.167,.112,0,.009),
+# A tucked lower skirt exposes the rubber chassis and the new twin
+# machined hip bearings instead of merging the shell into the thighs.
+hip_profile=[(.908,.090,.067,0,.002),(.922,.124,.086,0,.004),
+             (.949,.155,.105,0,.008),(.982,.163,.111,0,.009),
              (1.014,.146,.094,0,.007),(1.046,.110,.080,0,.003),(1.057,.095,.073,0,.002)]
 shell("Ceramic hip belt",hip_profile,paint,"pelvis",.70,44)
 tube("Hip service panel separation",[ring_sample(hip_profile,.991+.013*math.cos(2*a),a,.70,.0011)
@@ -416,10 +418,8 @@ for sign,side in [(-1,"L"),(1,"R")]:
                          ("upper_arm",shoulder),("forearm",elbow),("hand",wrist)]:
         anchor(f"{part}.{side}",origin)
     g=lambda part: f"{part}.{side}"
-    joint("Hip",hip,sign,g("thigh"),.070)
-    fastener("Pelvic earth lug", (hip[0]+sign*.023,hip[1]-.067,hip[2]+.025),(sign*.78,-.60,.07),"pelvis",.0045)
-    tube("Pelvic clip gasket",[(sign*x,y,z) for x,y,z in
-       [( .073,-.064,.916),(.134,-.064,.930),(.171,-.025,.949),(.176,.029,.957),(.155,.081,.955)]],.00131,seam,"pelvis",7)
+    # Hip and ankle use robot-joint-hardware's common animated mounts.
+    # Avoid a second fixed hip bearing embedded inside the new flange.
     armor_segment("Thigh",hip,knee,.092,.084,g("thigh"))
     joint("Knee",knee,sign,g("shin"),.058)
     armor_segment("Shin",knee,ankle,.075,.078,g("shin"))
@@ -497,7 +497,7 @@ for sign,side in [(-1,"L"),(1,"R")]:
            (wrist[0]-sign*.044,wrist[1]-.046,wrist[2]-.056),.010,gasket,g("hand"),.0015,14)
 
 # Editable source keeps each panel, line, and fastener independent.
-bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"links-golfer.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"links-golfer-joint-fit.blend"))
 
 # Browser glTF joins rigid detail by material within EACH pivot. This avoids
 # hundreds of extra depth and color calls, with no cross-pivot welding. Baked
@@ -517,7 +517,7 @@ for anchor_name,pivot in groups.items():
         active.name=f"{anchor_name} | {material.name}"
         active["rigid_blender_components"]=len(parts)
 
-bpy.ops.export_scene.gltf(filepath=str(OUT/"links-golfer.glb"),export_format='GLB',export_animations=False,
+bpy.ops.export_scene.gltf(filepath=str(OUT/"links-golfer-joint-fit.glb"),export_format='GLB',export_animations=False,
                          export_materials='EXPORT',export_yup=True,export_apply=True,export_extras=True,
                          export_image_format="WEBP",export_image_quality=94,
                          export_draco_mesh_compression_enable=True,
@@ -525,4 +525,4 @@ bpy.ops.export_scene.gltf(filepath=str(OUT/"links-golfer.glb"),export_format='GL
                          export_draco_position_quantization=17,
                          export_draco_normal_quantization=12,
                          export_draco_texcoord_quantization=15)
-print("GLTF_READY",sum(o.type=='MESH' for o in bpy.data.objects), (OUT/"links-golfer.glb").stat().st_size)
+print("GLTF_READY",sum(o.type=='MESH' for o in bpy.data.objects), (OUT/"links-golfer-joint-fit.glb").stat().st_size)

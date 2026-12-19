@@ -1,3 +1,4 @@
+import {jointHardware} from './robot-joint-hardware.mjs';
 import {height,surface,tee,pin} from './course.mjs';
 import {PHYSICAL_BALL_RADIUS} from './golf.mjs';
 import {bagSlots,starterClubs} from './equipment.mjs';
@@ -1162,6 +1163,16 @@ export function robotShoe(leg,ground){
  return rings;
 }
 
+// Bridge the actually rendered instep, not a second fixed shoe anchor. The
+// lower socket sits inside the boot, even when the heel lifts or turf slopes.
+export function robotAnkleJointFrame(leg,shoeRings){
+ const crest=shoeRings[8][shoeRings[8].length/4].p;
+ const seat=add(crest,mul(up,-.014)),shin=unit(sub(leg.knee,leg.ankle),up);
+ const top=add(leg.ankle,mul(shin,.073)),delta=sub(top,seat),span=length(delta);
+ const axis=unit(delta,shin),front=unit(reject(sub(leg.toe,leg.heel),axis),[1,0,0]);
+ return {origin:seat,side:unit(cross(axis,front)),axis,front,span};
+}
+
 export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContact,blenderArmor}){
  const mirror=stanceMirror(state),p=displayPose(state,mirror);
  // The suit is fitted to the same rig. Wind only stirs the loose
@@ -1454,6 +1465,18 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
    stem(a,b,width*.44,width*.39,chassis,10,'rubber',false);
    bubble(frame,[0,.004,.007],[width,span*coverage*.50,depth],color,12,20,.62,'ceramic');
  }
+ function jointHardwarePart(name,frame,colors,span=1){
+   const {vertices,triangles}=jointHardware[name],axes=[[0,0,0],...frame.slice(1)];
+   const placed=vertices.map(([x,y,z,nx,ny,nz])=>({
+     p:offset(frame,x,y*span,z),
+     n:unit(offset(axes,nx,ny/span,nz)),
+   }));
+   const finishes=['ceramic','rubber','metal','ceramic'];
+   for(const [a,b,c,material] of triangles){
+     const u=placed[a],v=placed[b],w=placed[c];
+     emit(colors[material],finishes[material],[u.p,v.p,w.p],[u.n,v.n,w.n]);
+   }
+ }
  function pivotCap(center,side,color,r){
    const axis=unit(side,p.torsoSide),upAxis=unit(reject(p.torsoUp,axis),up);
    const frame=[center,axis,upAxis,cross(axis,upAxis)];
@@ -1599,8 +1622,8 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
        const b=thigh[j],out=dot(a.n,pelvisSide),back=Math.max(0,-dot(a.n,p.hipFront));
        const bearing=Math.max(0,out*sign);
        const [m,n]=travel[j],rise=Math.sin(t*Math.PI)**2;
-       const contour=add(mul(pelvisSide,sign*rise*.009*bearing),
-         mul(p.hipFront,-rise*.031*back*(.50+.50*bearing)));
+       const contour=add(mul(pelvisSide,sign*rise*.006*bearing),
+         mul(p.hipFront,-rise*.014*back*(.50+.50*bearing)));
        const center=add(lerp(a.p,b.p,t*t*(3-2*t)),add(mul(m,t*(1-t)**2),mul(n,-t*t*(1-t))));
        return {p:add(center,contour),n:unit(lerp(a.n,b.n,t))};
      }));
@@ -1615,8 +1638,10 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
      const a=rows[i-1],b=rows[i],k=(j+1)%24;
      const radial=unit(add(a[j].n,a[k].n));
      const [pelvisTone]=bodyPaint(0,radial,.017);
-     const blend=smooth(.03,.92,(i-.5)/(rows.length-1));
-     const pigment=mix(pelvisTone,mix(ls.hue,ls.shadow,.018),blend);
+     const t=(i-.5)/(rows.length-1),blend=smooth(.03,.92,t);
+     const upper=1-smooth(.11,.37,t),lower=smooth(.64,.95,t);
+     const recess=(1-upper)*(1-lower);
+     const pigment=mix(mix(pelvisTone,mix(ls.hue,ls.shadow,.018),blend),chassis,recess*.79);
      quadSmooth(pigment,'matte',a[j],a[k],b[k],b[j]);
    }
  }
@@ -1906,7 +1931,18 @@ export function drawRobot(arr,state,{tri,triSurface,triSmooth,bagDraw,soleContac
      stem(leg.knee,leg.ankle,.042,.032,chassis,10,'rubber',false);
    }
 
+   // Side socket is bolted to the pelvic plate; the inner bearing
+   // rotates with the femur around the same fixed mechanical centre.
+   const outward=mul(pelvisSide,sign),mount=add(leg.hip,mul(outward,.008));
+   const hingeUp=unit(reject(sub(leg.hip,leg.knee),outward),p.pelvisUp);
+   const jointColors=[mix(legShell,ts.hue,.29),chassis,mix(alloy,legShell,.48),mix(legShell,alloy,.32)];
+   jointHardwarePart('hip-housing',[mount,outward,p.pelvisUp,cross(outward,p.pelvisUp)],jointColors);
+   jointHardwarePart('hip-rotor',[mount,outward,hingeUp,cross(outward,hingeUp)],jointColors);
+
    const rings=robotShoe(leg,footGround),sides=rings[0].length,soleTone=mix(chassis,legShell,.22);
+   const ankle=robotAnkleJointFrame(leg,rings);
+   jointHardwarePart('ankle-coupling',[ankle.origin,ankle.side,ankle.axis,ankle.front],
+     [mix(legShell,soleTone,.20),mix(chassis,legShell,.17),mix(alloy,legShell,.43),legShell],ankle.span);
    for(let j=1;j<rings.length;j++)for(let k=0;k<sides;k++){
      const a=rings[j-1],b=rings[j],next=(k+1)%sides;
      const sole=k>=sides/2;

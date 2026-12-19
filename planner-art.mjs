@@ -79,7 +79,7 @@ function paintVector(r,h,surface){
  ctx.save();northUp(r);
  ctx.beginPath();ctx.rect(x0,z0,x1-x0,z1-z0);ctx.clip();
  ctx.lineJoin='round';
- ctx.fillStyle=colors.rough[0];ctx.fillRect(x0,z0,x1-x0,z1-z0);
+ ctx.fillStyle=h.theme==='desert-canyon'?'#6c4833':colors.rough[0];ctx.fillRect(x0,z0,x1-x0,z1-z0);
  if(Number.isFinite(h.seaLevel)&&typeof h.coastDistance==='function'){
   const left=Math.max(x0,r.x0),right=Math.min(x1,r.x1),bottom=Math.max(z0,r.z0),top=Math.min(z1,r.z1);
   if(left<right&&bottom<top)coastInk(ctx,h,left,right,bottom,top);

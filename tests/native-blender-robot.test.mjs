@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {armorRest,armorTransform} from '../native-blender-robot.mjs';
+import {armorRest,armorTransform,BLENDER_ROBOT_MODEL} from '../native-blender-robot.mjs';
 import {drawRobot,robotPose} from '../robot3d.mjs';
 
 const defaultInput={robot:[0,0],aim:[42,110],groundHeight:(x,z)=>.003*x+.007*z,phase:'plan',selectedClub:{name:'Driver',slot:'driver',family:'driver'}};
 const fromModel=(m,v)=>[0,1,2].map(i=>m[i]*v[0]+m[i+4]*v[1]+m[i+8]*v[2]+m[i+12]);
 const near=(actual,expected)=>actual.forEach((v,i)=>assert.ok(Math.abs(v-expected[i])<.0002,`Mismatch: ${actual} / ${expected}`));
-const anchors=await readFile(new URL('../golf-render-lab/assets/links-golfer.glb',import.meta.url)).then(raw=>{
+
+const anchors=await readFile(BLENDER_ROBOT_MODEL).then(raw=>{
  const j=JSON.parse(raw.subarray(20,20+raw.readUInt32LE(12)).toString());
  return new Map(j.nodes.map(node=>[node.name,node.translation??[0,0,0]]));
 });

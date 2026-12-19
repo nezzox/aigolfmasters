@@ -1,5 +1,5 @@
 /** GPU-only rigid Blender shells; original robot3d owns all gameplay poses and contact geometry. */
-const MODEL=new URL('./golf-render-lab/assets/links-golfer.glb',import.meta.url);
+export const BLENDER_ROBOT_MODEL=new URL('./golf-render-lab/assets/links-golfer-joint-fit.glb',import.meta.url);
 export const hasLinksRobotTrim=courseId=>['prestwick','royal-county-down','turnberry-ailsa','pebble-beach'].includes(courseId);
 const group={torso:2,pelvis:2,upper_arm:1,forearm:1,thigh:3,shin:3};
 const axes={up:[0,1,0],front:[0,0,1]};
@@ -94,7 +94,7 @@ function buffers(gl,entries){
 
 export async function makeBlenderArmor(gl,{scene,depth,stoneTexture}){
  const {loadCompressedGlb}=await import('./golf-render-lab/dryland.mjs');
- const {scene:asset}=await loadCompressedGlb(MODEL);
+ const {scene:asset}=await loadCompressedGlb(BLENDER_ROBOT_MODEL);
  const root=named(asset,'LINKS_GOLFER');
  if(!root)throw new Error('Blender robot asset is missing its rig');
  const entries=[];

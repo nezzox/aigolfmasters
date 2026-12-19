@@ -76,5 +76,5 @@ export function weatherForHole(seed,elapsedMs,bearing,snapshot){
 export function weatherForVenue(hole,seed,elapsedMs,snapshot){
  if(hole.theme==='hangar')return {side:0,tail:0,gust:0,rain:0,wet:0};
  const weather=weatherForHole(seed,elapsedMs,hole.bearing,snapshot);
- return hole.theme==='polar'?{...weather,rain:0,wet:0}:weather;
+ return ['polar','desert-canyon'].includes(hole.theme)?{...weather,rain:0,wet:0}:weather;
 }

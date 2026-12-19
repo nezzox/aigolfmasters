@@ -1,3 +1,4 @@
+import {COPPER_SPIRES_ID,createCopperSpires} from './courses/copper-spires.mjs';
 import {HANGAR_ID,POLAR_ID,createCreativeVenue} from './courses/creative-venues.mjs';
 import {ELDERWILD_ID,createElderwildCourse} from './courses/elderwild.mjs';
 import {GRANVIK_ID,createGranvikCourse} from './courses/granviksbanan.mjs';
@@ -36,8 +37,9 @@ export const COURSE_CATALOG=Object.freeze([
  [GRANVIK_ID,'Granvik Golf Club','Sweden · Creative','published'],
  [ELDERWILD_ID,'Elderwild Highlands','Fantasy Highlands · Creative','published'],
  [HANGAR_ID,'Skyfoundry Championship','Indoor Hangars · Creative','published'],
- [POLAR_ID,'North Pole Open','North Pole · Creative','published']
-].map(([id,name,location,status='research',holeCount=18])=>Object.freeze({id,name,location,holeCount,status:TRUE_COURSES_RELEASED?'published':status,...([SAKURA_ID,GRANVIK_ID,ELDERWILD_ID,HANGAR_ID,POLAR_ID].includes(id)?{creative:true}:{})})));
+ [POLAR_ID,'North Pole Open','North Pole · Creative','published'],
+ [COPPER_SPIRES_ID,'Copper Spires','Red Rock Country · Creative','published']
+].map(([id,name,location,status='research',holeCount=18])=>Object.freeze({id,name,location,holeCount,status:TRUE_COURSES_RELEASED?'published':status,...([SAKURA_ID,GRANVIK_ID,ELDERWILD_ID,HANGAR_ID,POLAR_ID,COPPER_SPIRES_ID].includes(id)?{creative:true}:{})})));
 const entries=new Map(COURSE_CATALOG.map(course=>[course.id,course]));
 export const courseEntry=id=>entries.get(id)??null;
 
@@ -265,6 +267,7 @@ const terrainById=new Map([
 /** Draft courses remain hidden in production. The development entry point
  * must opt in explicitly to unpublished elevation and reference profiles. */
 export async function fetchSurveyCourse(id,options={}){
+ if(id===COPPER_SPIRES_ID)return createCopperSpires(courseEntry(id));
  if(id===HANGAR_ID||id===POLAR_ID)return createCreativeVenue(courseEntry(id));
  if(id===SAKURA_ID)return createSakuraCourse(courseEntry(id));
  if(id===ELDERWILD_ID)return createElderwildCourse(courseEntry(id));

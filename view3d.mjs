@@ -327,6 +327,10 @@ void main(){
      float wisps=smoothstep(.64,.80,noise(ray.xz*17.+ray.y*36.))*smoothstep(.12,.22,ray.y);
      bg=mix(bg,vec3(.93,.94,.98),wisps*.41);
    }else if(landscapeCode==15)bg=vec3(.114,.162,.232);
+   else if(landscapeCode==16){
+     float lower=1.-smoothstep(.04,.44,ray.y);
+     bg=mix(bg,vec3(.95,.83,.68),lower*.22);
+   }
    vec2 p=gl_FragCoord.xy/size;
    float vignette=1.-.085*dot(p-.5,p-.5);
    outColor=vec4(bg*vignette,1.);
@@ -456,7 +460,13 @@ void main(){
          vec3 regional=clamp(shortTurf-vec3(.333,.414,.207),vec3(-.085),vec3(.085));
          vec3 localHue=regional*vec3(.44,.55,.44);
          celGround+=localHue;
-         if(landscapeCode==1){
+         if(landscapeCode==16){
+           float dune=smoothstep(.22,.80,noise(p*vec2(.10,.145)));
+           vec3 grit=mix(vec3(.475,.311,.172),vec3(.711,.528,.288),dune);
+           vec3 dryTurf=mix(celGround*vec3(1.,.88,.84),grit,.40+.20*heavyBed);
+           celGround=mix(dryTurf,celGround*vec3(.93,.93,.87),smoothstep(.02,.84,prepared));
+           sand=mix(sand,vec3(.893,.716,.461),.46);
+         }else if(landscapeCode==1){
            float dune=smoothstep(.22,.74,noise(p*vec2(.085,.132)));
            vec3 dry=mix(vec3(.685,.526,.305),vec3(.923,.765,.486),dune);
            celGround=mix(dry,celGround,smoothstep(.04,.82,prepared));
@@ -1463,6 +1473,21 @@ void main(){
    srgb=mix(srgb,coldGrass,frosted*1.6)+glitter*vec3(.47,.67,.72);
    vec3 drift=mix(vec3(.65,.78,.88),vec3(.94,.97,.99),smoothstep(.04,.96,.53*cold+.31*paper+.16*clamp(n.y,0.,1.)));
    srgb=mix(srgb,drift+glitter*.33,snow);
+ }else if(trueGround&&landscapeCode==16){
+   // The canyon's out-of-play ground is tagged 12, never the bunker 8.4.
+   // Terraced sandstone goes across the mesh as altitude strata, not an
+   // orange overlay on the short-cut playing surface.
+   float stone=smoothstep(8.7,11.4,groundData.w);
+   float grain=noise(pos.xz*.19);
+   float beds=pos.y*.23+.48*noise(pos.xz*.071)+.007*pos.z;
+   float ferric=.5+.5*sin(beds*1.72+.93*noise(pos.xz*.052));
+   float seam=smoothstep(.85,.98,sin(beds*3.1))*(1.-smoothstep(.12,.45,footprint));
+   vec3 crust=mix(vec3(.585,.320,.190),vec3(.845,.581,.361),grain);
+   vec3 layer=mix(vec3(.463,.251,.153),vec3(.700,.404,.239),ferric);
+   float slope=1.-smoothstep(.39,.81,n.y);
+   vec3 mineral=mix(crust,layer,slope*.67+.11);
+   mineral*=mix(.72,1.10,(.46+.54*NoL)*mix(.66,1.,shadow))*(1.-seam*.09);
+   srgb=mix(srgb,mineral,stone);
  }else if(trueGround&&landscapeCode==15){
    // The service apron is tagged 12, while bunker sand is tagged 8.4.
    // Keep the concrete expansion joints above the entire sand range.
@@ -1874,7 +1899,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
        const rgba=drawAtlas(heavyRoughPaintColor);
        heavyMask=new Uint8Array(width*height);
        for(let i=0;i<heavyMask.length;i++)heavyMask[i]=rgba[4*i];
-     }else if(celPreview&&(layout.theme==='hangar'||layout.theme==='polar')){
+     }else if(celPreview&&(['hangar','polar','desert-canyon'].includes(layout.theme))){
        // These authored venues calculate the two rough lies without
        // exporting their bands as scenery polygons. Paint their existing
        // gameplay boundary into the same mask texture, not the height mesh.
@@ -1947,7 +1972,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  function makeHoleGeometry(){
  const layout=currentHole,mapped=typeof layout.scenery==='function';
  const pebble=layout.theme==='pacific-coast';
- const polar=layout.theme==='polar',indoor=layout.theme==='hangar',creativeTerrain=polar||indoor;
+ const polar=layout.theme==='polar',indoor=layout.theme==='hangar',canyon=layout.theme==='desert-canyon',creativeTerrain=polar||indoor||canyon;
  // The same coastal material treatment follows the Monterey course.
  const monterey=pebble;
  const celArt=celPreview&&layout.courseId==='pebble-beach'&&layout.number===7;
@@ -1977,7 +2002,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  const bankBed=(pond,x,z,y)=>pond.bedY(x,z,y,Boolean(augustaArt||shoreFinish),
    pond===creek?augustaCreekLevel(pond.level,x,z):(waterlines.get(pond)?.(x,z)??pond.level));
  const turf=env?.grass??(pebble?[.321,.430,.218]:[.335,.396,.193]),rough=env?.rough??(pebble?[.346,.413,.234]:[.394,.398,.224]),heavy=env?.heavy??(pebble?[.382,.409,.241]:[.426,.402,.228]);
- const off=polar?[.90,.94,.97]:indoor?[.27,.33,.41]:env?.code===1?[.691,.591,.419]:env?.code===6?[.577,.511,.357]:env?env.rough.map(v=>v*.93):[.397,.390,.225];
+ const off=polar?[.90,.94,.97]:indoor?[.27,.33,.41]:canyon?[.68,.425,.246]:env?.code===1?[.691,.591,.419]:env?.code===6?[.577,.511,.357]:env?env.rough.map(v=>v*.93):[.397,.390,.225];
  const grass={tee:env?.grass??[.313,.386,.180],fairway:turf,green:[.352,.426,.207],rough,heavy,out:off,water:[.273,.30,.23],sand:env?.sand??[.67,.55,.37],beach:[.655,.584,.459],gravel:[.55,.50,.40]};
  const aliases={bare_rock:'gravel',rock:'gravel',wood:'heavy',scrub:'heavy','short-grass':'fairway',building:'out'};
  const classify=(x,z)=>{
@@ -2680,7 +2705,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    canvas.dataset.style=hole.animeArt?'anime':hole.celArt?'cel':'native';
    canvas.dataset.celTufts=String(geometry.celTufts.count/3);
    canvas.dataset.sceneryMode=(stats.triangles||geometry.venueProps.count||geometry.venueShell.count)?'blender':'native-fallback';
-   canvas.dataset.creativeVenue=currentHole.shell?'hangar':currentHole.theme==='polar'?'polar':'';
+   canvas.dataset.creativeVenue=currentHole.shell?'hangar':currentHole.theme==='polar'?'polar':currentHole.theme==='desert-canyon'?'desert-canyon':'';
    canvas.dataset.blenderTrees=stats.trees.map(t=>t.id).join(',');
    canvas.dataset.blenderBuildings=stats.buildings.map(b=>b.id).join(',');
    canvas.dataset.blenderYard=stats.yards.map(p=>p.kind).join(',');
@@ -2689,8 +2714,10 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  }
  function prepareStaticShadows(){
    if(!bakeStaticShadow)return;
-   shadowPass(stat,hole.sm,[geometry.structures,geometry.plants,geometry.native]);
-   if(hole.lighting)shadowPass(fine,hole.gm,[geometry.structures,geometry.plants,geometry.native]);
+   const casters=[geometry.structures,geometry.plants,geometry.native];
+   if(currentHole.theme==='desert-canyon')casters.push(geometry.venueProps);
+   shadowPass(stat,hole.sm,casters);
+   if(hole.lighting)shadowPass(fine,hole.gm,casters);
    if(geometry.teeMarks.count)shadowPass(small,hole.tm,[geometry.teeMarks]);
    bakeStaticShadow=false;
  }
