@@ -321,6 +321,9 @@ export function buildSurveyWorld({tri,quad,box,bar,groundHeight,h,MAT,lakes=make
  function sprig([x,y,z],width,height,a,tone,material,lean=0,variant=null){
    const dx=Math.cos(a)*width,dz=Math.sin(a)*width;
    const A=[x-dx,y,z-dz],B=[x+dx,y,z+dz],C=[x+dx+lean,y+height,z+dz+lean*.53],D=[x-dx+lean,y+height,z-dz+lean*.53];
+   // Out-of-play can mean land on an island or empty sky between islands.
+   // Skip unsupported cards without reseeding the vegetation on dry ground.
+   if(h.voidAt&&[A,B,C,D].some(([u,,v])=>h.voidAt(u,v)))return;
    const flip=variant!==null&&Math.sin(a*23)>.05;
    const lo=variant===null?0:crownUV(variant,Number(flip)),hi=variant===null?1:crownUV(variant,Number(!flip));
    foliage.push(...A,lo,1,tone,material,...B,hi,1,tone,material,...C,hi,0,tone,material,

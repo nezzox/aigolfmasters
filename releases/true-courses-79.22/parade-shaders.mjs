@@ -1,0 +1,122 @@
+import {PARADE_WATER,PARADE_FALL,PARADE_MIST,PARADE_MOTE,PARADE_GLOW} from './parade-venue-art.mjs';
+
+// Composed into the existing shader rather than adding texture samplers.
+// Each world gets a distinct palette, fog and water, leaving older courses
+// byte-equivalent in their selected branches.
+export const paradeSkyGLSL=`
+   }else if(landscapeCode==20){
+     float air=smoothstep(-.21,.65,ray.y);
+     bg=mix(vec3(.78,.845,.907),vec3(.269,.46,.74),air);
+     float sunBloom=pow(max(0.,dot(ray,normalize(vec3(-.72,.13,.61)))),10.);
+     bg+=sunBloom*vec3(.19,.132,.057);
+     vec2 q=ray.xz/max(.067,.27+abs(ray.y))*1.68;
+     float cloud=noise(q+vec2(elapsed*.008,-.25))*.57+noise(q*2.7+vec2(2.4,1.3))*.28+noise(q*5.1)*.15;
+     float rim=smoothstep(.43,.69,cloud),bank=smoothstep(.02,.31,-ray.y+.15)*rim;
+     bg=mix(bg,mix(vec3(.58,.65,.799),vec3(.944,.909,.94),smoothstep(.48,.78,cloud)),max(bank*.90,rim*(1.-smoothstep(.10,.30,abs(ray.y)))*.32));
+   }else if(landscapeCode==21){
+     float glow=noise(ray.xz*4.3+ray.y*11.3),strata=noise(ray.xz*18.0+ray.y*23.0);
+     bg=mix(vec3(.049,.041,.092),vec3(.118,.133,.227),glow*.57+strata*.23);
+     float bend=pow(1.-abs(ray.y),6.)*smoothstep(.35,.76,noise(ray.xz*11.0+ray.y*4.));
+     bg+=bend*vec3(.054,.133,.15);
+   }else if(landscapeCode==22){
+     float rise=smoothstep(.015,.66,ray.y);
+     vec3 copper=mix(vec3(.88,.637,.459),vec3(.32,.44,.62),rise);
+     float halo=pow(max(0.,dot(ray,normalize(vec3(.77,.21,-.59)))),12.);
+     float curls=(.63*noise(ray.xz*9.3+ray.y*18.)+.37*noise(ray.xz*27.3-ray.y*21.));
+     bg=mix(copper,copper*.78+vec3(.13,.080,.067),smoothstep(.4,.69,curls)*.61);
+     bg+=halo*vec3(.39,.21,.08);
+   }else if(landscapeCode==23){
+     float rise=smoothstep(.015,.75,ray.y);
+     vec3 jungle=mix(vec3(.81,.86,.688),vec3(.216,.49,.59),rise);
+     float billow=.65*noise(ray.xz*9.5+ray.y*18.)+.35*noise(ray.xz*18.-ray.y*27.);
+     bg=mix(jungle,vec3(.88,.89,.76),smoothstep(.45,.71,billow)*(1.-rise)*.79);
+`;
+
+export const paradeMotionGLSL=`
+ if(material==${PARADE_MOTE}){
+   float curl=elapsed*.53+col.z*29.;
+   pos+=vec3(cos(curl)*.32,sin(curl*.68)*.22,sin(curl)*.36);
+ }
+`;
+
+export const paradeSurfaceGLSL=`
+ if(material==${PARADE_WATER}){
+   vec2 p=pos.xz;
+   float t=elapsed*.42;
+   float sheet=noise(p*.24+vec2(.12*t,-.09*t));
+   float r=sin(p.x*1.52+p.y*1.04+t+noise(p*.39)*1.32);
+   float b=sin(p.y*.78-p.x*.82-t*.64+noise(p*.34)*1.64);
+   float fleck=smoothstep(.87,.982,(r+b)*.25+.5);
+   vec3 base=landscapeCode==21?mix(vec3(.060,.126,.173),vec3(.103,.389,.418),sheet):
+     landscapeCode==22?mix(vec3(.153,.287,.317),vec3(.529,.668,.637),sheet):
+     mix(vec3(.062,.288,.286),vec3(.240,.646,.544),sheet);
+   vec3 light=landscapeCode==21?vec3(.18,.67,.67):landscapeCode==22?vec3(.94,.82,.59):vec3(.72,.93,.82);
+   vec3 tint=mix(base,light,fleck*.325);
+   float shore=1.-smoothstep(.17,.79,c.r);
+   tint=mix(tint,tint*.74+light*.23,shore);
+   float glint=pow(max(0.,dot(normalize(eye-pos),normalize(vec3(.34,.52,.52)))),10.);
+   tint+=light*glint*.13*(.37+.63*b*b);
+   outColor=vec4(tint,1.);return;
+ }
+ if(material==${PARADE_FALL}){
+   float y=c.y,u=c.x,t=elapsed*1.65+c.z*.67;
+   float ribbons=.56+.44*sin(33.*u+3.1*noise(vec2(u*5.4,y*7.+t))+c.z*13.);
+   float strata=noise(vec2(u*12.,y*17.+t*3.1));
+   float thickness=smoothstep(.005,.12,u)*smoothstep(.005,.12,1.-u);
+   if(thickness<.22||ribbons*.74+strata*.36+thickness*.31<.42)discard;
+   vec3 deep=landscapeCode==21?vec3(.16,.48,.58):vec3(.31,.60,.63);
+   vec3 surf=mix(deep,vec3(.925,.959,.945),clamp(ribbons*.57+strata*.43+pow(1.-y,6.)*.22,0.,1.));
+   outColor=vec4(surf,1.);return;
+ }
+ if(material==${PARADE_MIST}||material==${PARADE_MOTE}){
+   vec2 uv=2.*c.xy-1.;
+   if(material==${PARADE_MOTE}){
+     float pulse=.35+.26*sin(elapsed*1.17+c.z*17.);
+     float q=length(uv);
+     if(q>.32+pulse*.41)discard;
+     outColor=vec4(mix(vec3(.128,.557,.582),vec3(.86,.99,.80),1.-smoothstep(.06,.60,q)),1.);return;
+   }
+   float curl=noise(vec2(uv.x*2.9+elapsed*.45,uv.y*2.6-elapsed*.42)+c.z*5.);
+   float cloud=(1.-smoothstep(.22,1.,length(uv)))*smoothstep(.09,.74,curl)*.49;
+   vec2 id=mod(floor(gl_FragCoord.xy),vec2(4.));
+   if(cloud<=fract((id.x+id.y*4.)*.61803398875))discard;
+   vec3 mist=landscapeCode==21?vec3(.31,.55,.63):vec3(.75,.876,.86);
+   outColor=vec4(mist,1.);return;
+ }
+`;
+
+export const paradeLightingGLSL=`
+ if(landscapeCode>=20&&landscapeCode<=23){
+   if(trueGround){
+     float other=smoothstep(8.7,11.3,groundData.w);
+     float mineral=.63*noise(pos.xz*.074)+.37*noise(pos.xz*.61);
+     vec3 outer=landscapeCode==20?mix(vec3(.38,.410,.49),vec3(.70,.666,.68),mineral):
+       landscapeCode==21?mix(vec3(.13,.117,.18),vec3(.35,.277,.37),mineral):
+       landscapeCode==22?mix(vec3(.44,.365,.249),vec3(.75,.622,.439),mineral):
+       mix(vec3(.148,.224,.165),vec3(.349,.391,.249),mineral);
+     outer*=mix(.67,1.,shadow)*mix(.79,1.12,NoL);
+     vec3 turf=landscapeCode==21?srgb*vec3(.66,.83,.95)+vec3(.017,.046,.048):
+       landscapeCode==20?srgb*vec3(.98,1.,1.06):landscapeCode==22?srgb*vec3(1.05,.97,.86):
+       srgb*vec3(.85,.96,.89);
+     srgb=mix(turf,outer,other);
+   }
+   if(landscapeCode==21){
+    float pool=0.,blue=0.;
+    for(int i=0;i<12;i++){
+     if(i>=cityLightCount)break;
+     vec3 light=cityLamps[i].xyz-pos;
+     float d=dot(light,light);
+     if(d>900.)continue;
+     float p=cityLamps[i].w*(1.-smoothstep(45.,900.,d))*7./(3.9+d*.098);
+     pool+=p;
+     blue+=p*(.52+.48*sin(cityLamps[i].x*1.7+cityLamps[i].z*.74));
+    }
+    srgb=srgb*vec3(.84,.9,1.07)+min(1.0,pool)*vec3(.14,.37,.45)*(srgb*.72+.16);
+    srgb+=min(1.0,blue)*vec3(.101,.008,.075);
+   }
+   if(material==45||material==${PARADE_GLOW}){
+    vec3 shine=clamp(c*1.23+vec3(.02,.014,.032),0.,1.);
+    srgb=mix(srgb,shine,.82);
+   }
+ }
+`;

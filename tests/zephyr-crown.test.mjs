@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ZEPHYR_CROWN_ID,createZephyrCrown} from '../courses/zephyr-crown.mjs';
 import {worldBounds,worldMeshes,worldPalette} from '../zephyr-crown-meshes.mjs';
+import {zephyrStructureSweep,zephyrStructureKinds} from '../zephyr-structure-collision.mjs';
 import {buildParadeArt} from '../parade-venue-art.mjs';
 import {loadCourse,selectHole} from '../course.mjs';
 import {starterClubs} from '../equipment.mjs';
-import {simulate} from '../golf.mjs';
+import {simulate,clubs as collisionTestClubs} from '../golf.mjs';
 
 const course=createZephyrCrown();
 const skill={power:0,control:0,curve:0,spin:0};
@@ -162,4 +163,32 @@ test('playable islands do not draw an opaque lid over fairways, bunkers or green
  assert.equal(shelves,86);
  assert.ok(backdropCaps>0,'scenery-only islets still have visible tops');
  assert.equal(caps,0,'playable terrain already supplies the top surface');
+});
+
+test('balls striking Zephyr stonework rebound, while a shot through an open arch clears it',async()=>{
+ await loadCourse(ZEPHYR_CROWN_ID);
+ const h=course.holes[0];selectHole(1,ZEPHYR_CROWN_ID);
+ const p=h.worldProps.find(p=>p.kind==='arch'&&!p.backdrop);
+ assert.ok(p,'first hole has an arch on the tee island');
+ const turn=(u,v)=>[p.x+Math.cos(p.yaw)*u-Math.sin(p.yaw)*v,p.z+Math.sin(p.yaw)*u+Math.cos(p.yaw)*v];
+ const shot=simulate({from:h.tee,target:turn(-4.5*p.w/11.2,-.5),club:collisionTestClubs[0],
+  skills:skill,weather:calm,spin:0,curve:0});
+ assert.ok(shot.events.some(e=>e.kind==='building'&&e.buildingId===p.id),'solid stone column must deflect a ball');
+ const sweep=zephyrStructureSweep([p],h.height,.02135);
+ const cast=(u,y)=>{const a=turn(u,-p.d),b=turn(u,p.d);return sweep([a[0],y,a[1]],[b[0],y,b[1]]);};
+ assert.equal(cast(0,p.y+p.height*.28),null,'opening is not a giant invisible wall');
+ assert.equal(cast(p.w*.30,p.y+p.height*.28)?.id,p.id);
+ assert.equal(cast(p.w*.30,p.y+p.height+1),null,'a shot above the roof clears it');
+});
+
+test('each mapped Zephyr architecture kind has a reachable solid component, no airship or cliff collision',()=>{
+ const seen=new Set();
+ for(const h of course.holes)for(const p of h.worldProps){
+  const sweep=zephyrStructureSweep([p],h.height,.02135);
+  const y=p.y+p.height*.025, dx=p.w, dz=p.d;
+  const hit=sweep([p.x-dx,y,p.z],[p.x+dx,y,p.z])??sweep([p.x,y,p.z-dz],[p.x,y,p.z+dz]);
+  if(zephyrStructureKinds.includes(p.kind)){assert.equal(hit?.id,p.id,h.name+' '+p.kind);seen.add(p.kind);}
+  else assert.equal(hit,null,h.name+' '+p.kind);
+ }
+ assert.deepEqual([...seen].sort(),[...zephyrStructureKinds].sort());
 });

@@ -1,3 +1,4 @@
+import {paradeStructureSweep} from './parade-structure-collision.mjs';
 import {cityBlockSweep,cityWallRebound} from './city-collision.mjs';
 import {makeStoneSweep,reboundFromStone} from './rough-stones.mjs';
 import {courseBotany,decorationLie} from './course-botany.mjs';
@@ -112,7 +113,9 @@ function activeObstacleSweep(){
  let index=obstacleIndexes.get(shape);
  if(obstacleIndexes.has(shape))obstacleIndexes.delete(shape);
  else if(h.cityBlocks?.length){
-   index=cityBlockSweep(h.cityBlocks,PHYSICAL_BALL_RADIUS);
+   const masonry=cityBlockSweep(h.cityBlocks,PHYSICAL_BALL_RADIUS);
+   const solids=paradeStructureSweep(h,height,PHYSICAL_BALL_RADIUS);
+   index=solids?(a,b,limit)=>{const hit=masonry(a,b,limit);return solids(a,b,hit?.t??limit)??hit;}:masonry;
  }else{
    const layout={...h,bounds,tee,pin};
    const model=h.courseId===OLD_COURSE_ID?oldCourseTreeCollision:h.theme==='pacific-coast'?pacificTreeCollision:surveyTreeCollision;
@@ -120,9 +123,11 @@ function activeObstacleSweep(){
    const arid=typeof h.scenery==='function'&&h.theme!=='pacific-coast'&&landscapeProfile(h.courseId).code===1;
    const lieAt=arid?(x,z)=>decorationLie(surface(x,z),h.mappedAt(x,z),true):surface;
    const stone=makeStoneSweep(lieAt,height,courseBotany(h.courseId).stone,PHYSICAL_BALL_RADIUS,true);
+   const structures=paradeStructureSweep(h,height,PHYSICAL_BALL_RADIUS);
    index=(a,b,limit,passed)=>{
      const treeHit=tree?.(a,b,limit,passed);
-     return stone(a,b,treeHit?.t??limit)??treeHit;
+     const terrainHit=stone(a,b,treeHit?.t??limit)??treeHit;
+     return structures?.(a,b,terrainHit?.t??limit)??terrainHit;
    };
  }
  // Server lobbies can rotate through hundreds of holes. Don't retain a
