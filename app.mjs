@@ -70,6 +70,7 @@ const defaultParts=fixedRobotModels.map((model,i)=>({model,color:defaultRobotCol
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(savePrefix+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem(savePrefix+key,JSON.stringify(value));}catch{/* private mode */}};
 let progressSave=read('career',null);
+const stableGraphics=read('stable-graphics',false)===true;
 const rememberedSolo=read('solo-course',null);
 // A pre-preference save can supply the last actually played course on the
 // first upgrade, but a chosen course with no round is remembered thereafter.
@@ -434,7 +435,7 @@ const plan=planner(ui.map);
 opening.stage(15,'Setting up the 3D renderer…');
 try{
  await yieldForPaint();
- render=view3d(ui.scene,{celPreview:true});
+ render=view3d(ui.scene,{celPreview:true,stableGraphics});
  opening.stage(45,'Preparing course textures…');
  await render.assetsReady;
  opening.stage(80,'Warming up the first view…');
@@ -1101,7 +1102,7 @@ function drawMultiplayer(){
  if(matchStatus.textContent!==status)matchStatus.textContent=matchStatus.title=status;
  $('menu-player-name').disabled=mp.connected;
  ui['menu-single'].disabled=connected||startingCareer;
- for(const id of ['new-career','export-career','import-career'])$(id).disabled=Boolean(careerBusy());
+ for(const id of ['new-career','export-career','import-career','stable-graphics'])if($(id))$(id).disabled=Boolean(careerBusy());
  ui['menu-skills'].disabled=match;
  $('menu-edit-golfer').disabled=connected||Boolean(careerBusy());
  displayMPLobbyPlayers(mpState);
@@ -1890,6 +1891,18 @@ $('new-career').onclick=()=>{
  },{once:true});
  dialog.showModal();
 };
+const graphicsToggle=$('stable-graphics');
+if(graphicsToggle){
+ graphicsToggle.textContent='Stable graphics '+(stableGraphics?'on':'off');
+ graphicsToggle.setAttribute('aria-pressed',String(stableGraphics));
+ graphicsToggle.onclick=()=>{
+  // WebGL context sampling is set at creation. Reopen only on a user click
+  // outside a live or connecting lobby, without changing any career keys.
+  if(!resetAllowed())return;
+  save('stable-graphics',!stableGraphics);
+  if(read('stable-graphics',false)===!stableGraphics)location.reload();
+ };
+}
 const careerInput=$('career-file');
 let importingCareer=false;
 for(const id of ['export-career','import-career'])$(id).hidden=surveyRequest;

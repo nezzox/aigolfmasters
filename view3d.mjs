@@ -1927,10 +1927,10 @@ function addImage(gl,src,unit,fallback,clampVertical=false,onReady=null,preload=
  }
  return tex;
 }
-export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
+export function view3d(canvas,{linksPreview=true,celPreview=false,stableGraphics=false}={}){
  const roughPreview=celPreview,farTurfPreview=celPreview;
  let shotProjection=null;
- const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
+ const gl=canvas.getContext('webgl2',{alpha:false,antialias:!stableGraphics,powerPreference:'high-performance'});
  if(!gl)throw Error('The 3D view requires WebGL 2.');
  const scene=makeProgram(gl,vertex,fragment),depth=makeProgram(gl,depthVertex,depthFragment);
  const cover=makeProgram(gl,coverVertex,coverFragment),coverDepthProgram=makeProgram(gl,coverVertex,coverDepth);
