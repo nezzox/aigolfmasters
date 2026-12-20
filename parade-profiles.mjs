@@ -7,5 +7,7 @@ export const PARADE=Object.freeze({
   turf:[.356,.490,.259],rough:[.355,.462,.307],heavy:[.290,.385,.274],sand:[.808,.712,.540]},
  'verdigris-basin':{code:23,name:'Verdigris Basin',place:'Lost Tropical Basin · Creative',
   turf:[.296,.475,.253],rough:[.245,.399,.269],heavy:[.181,.306,.242],sand:[.746,.670,.533]},
+ 'stormglass-abbey':{code:24,name:'Stormglass Abbey',place:'Stormlit Moor · Creative',
+  turf:[.325,.435,.260],rough:[.302,.394,.282],heavy:[.266,.331,.274],sand:[.738,.700,.613]},
 });
 export const paradeCourse=theme=>Object.hasOwn(PARADE,theme)?PARADE[theme]:null;

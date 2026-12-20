@@ -1656,12 +1656,12 @@ ${paradeSkyGLSL}
    srgb+=min(1.0,pool)*vec3(.43,.11,.022)*(srgb*.68+.21);
  }
  ${paradeLightingGLSL}
- float haze=landscapeCode==20?.00129:landscapeCode==21?.00240:landscapeCode==22?.00152:landscapeCode==23?.00204:landscapeCode==19?.00219:landscapeCode==18?.00174:landscapeCode==17?.00192:landscapeCode==15?.00039:mix(.00077,.00128,monterey)+.00285*wet+.00115*rain;
+ float haze=landscapeCode==20?.00129:landscapeCode==21?.00240:landscapeCode==22?.00152:landscapeCode==23?.00204:landscapeCode==24?.00224:landscapeCode==19?.00219:landscapeCode==18?.00174:landscapeCode==17?.00192:landscapeCode==15?.00039:mix(.00077,.00128,monterey)+.00285*wet+.00115*rain;
  float lowAir=1.+.21*smoothstep(.10,.82,1.-abs(view.y));
  float fog=(1.-exp2(-max(0.,dist-6.)*haze*lowAir))*.87;
  float towardSun=pow(max(0.,dot(-view,sun)),5.)*(1.-wet)*(.20+.46*lowAir);
  vec3 air=mix(mix(vec3(.66,.75,.81),vec3(.62,.73,.81),monterey),vec3(.84,.80,.69),towardSun*.38);
- vec3 fogCol=landscapeCode==20?vec3(.65,.71,.83):landscapeCode==21?vec3(.116,.16,.217):landscapeCode==22?vec3(.695,.546,.435):landscapeCode==23?vec3(.56,.657,.522):landscapeCode==19?vec3(.365,.218,.204):landscapeCode==18?vec3(.57,.456,.323):landscapeCode==17?vec3(.261,.22,.316):landscapeCode==15?vec3(.19,.26,.34):landscapeCode==14?vec3(.70,.81,.92):mix(air,vec3(.54,.61,.66),max(wet,rain*.72));
+ vec3 fogCol=landscapeCode==20?vec3(.65,.71,.83):landscapeCode==21?vec3(.116,.16,.217):landscapeCode==22?vec3(.695,.546,.435):landscapeCode==23?vec3(.56,.657,.522):landscapeCode==24?vec3(.46,.51,.56):landscapeCode==19?vec3(.365,.218,.204):landscapeCode==18?vec3(.57,.456,.323):landscapeCode==17?vec3(.261,.22,.316):landscapeCode==15?vec3(.19,.26,.34):landscapeCode==14?vec3(.70,.81,.92):mix(air,vec3(.54,.61,.66),max(wet,rain*.72));
  outColor=vec4(mix(srgb,fogCol,fog),coverage);
 }`;
 const depthVertex=`#version 300 es
@@ -2266,6 +2266,16 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  // so tiny pools do not disappear into a coarse triangular bank.
  if(ragnarok||parade)for(const {outline} of (layout.lavaPools??layout.worldPools??[]))
    for(let i=0;i<outline.length;i++)shoreLines.push([outline[i],outline[(i+1)%outline.length],.85]);
+ // Sample footing transitions on the finer mesh as well as shoreline.
+ // This keeps small rotated stone bases seated on the visible terrain,
+ // not just on the analytic terrain used by collision.
+ if(layout.theme==='stormglass-abbey')for(const p of layout.worldProps){
+   const foot=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>{
+     const x=u*(p.w*.5+.65),z=v*(p.d*.5+.65);
+     return [p.x+x*p.cs-z*p.sn,p.z+x*p.sn+z*p.cs];
+   });
+   for(let j=0;j<4;j++)shoreLines.push([foot[j],foot[(j+1)%4],.80]);
+ }
  if(!mapped&&(layout.hasBurn||layout.burnAt)){
    const center=layout.hasBurn?burnZ:layout.burnAt;
    const start=layout.hasBurn?-76:west+3,end=layout.hasBurn?75.5:east-3;

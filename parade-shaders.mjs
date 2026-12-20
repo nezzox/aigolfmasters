@@ -30,6 +30,16 @@ export const paradeSkyGLSL=`
      vec3 jungle=mix(vec3(.81,.86,.688),vec3(.216,.49,.59),rise);
      float billow=.65*noise(ray.xz*9.5+ray.y*18.)+.35*noise(ray.xz*18.-ray.y*27.);
      bg=mix(jungle,vec3(.88,.89,.76),smoothstep(.45,.71,billow)*(1.-rise)*.79);
+   }else if(landscapeCode==24){
+     float rise=smoothstep(-.04,.62,ray.y);
+     vec3 overcast=mix(vec3(.63,.65,.66),vec3(.245,.31,.40),rise);
+     vec2 q=ray.xz*4.4+vec2(ray.y*11.7,ray.y*8.6);
+     float layers=.69*noise(q+vec2(elapsed*.005,.7))+.22*noise(q*3.1)+.09*noise(q*7.9);
+     float bank=smoothstep(.35,.68,layers);
+     float breakLight=pow(max(0.,dot(ray,normalize(vec3(-.72,.13,.61)))),10.);
+     bg=mix(overcast,overcast*vec3(.63,.70,.81)+vec3(.05,.055,.064),bank);
+     bg+=breakLight*vec3(.24,.16,.075)*(1.-bank*.73);
+
 `;
 
 export const paradeMotionGLSL=`
@@ -49,8 +59,8 @@ export const paradeSurfaceGLSL=`
    float fleck=smoothstep(.87,.982,(r+b)*.25+.5);
    vec3 base=landscapeCode==21?mix(vec3(.060,.126,.173),vec3(.103,.389,.418),sheet):
      landscapeCode==22?mix(vec3(.153,.287,.317),vec3(.529,.668,.637),sheet):
-     mix(vec3(.062,.288,.286),vec3(.240,.646,.544),sheet);
-   vec3 light=landscapeCode==21?vec3(.18,.67,.67):landscapeCode==22?vec3(.94,.82,.59):vec3(.72,.93,.82);
+     landscapeCode==24?mix(vec3(.095,.16,.21),vec3(.245,.36,.39),sheet):mix(vec3(.062,.288,.286),vec3(.240,.646,.544),sheet);
+   vec3 light=landscapeCode==21?vec3(.18,.67,.67):landscapeCode==22?vec3(.94,.82,.59):landscapeCode==24?vec3(.72,.79,.82):vec3(.72,.93,.82);
    vec3 tint=mix(base,light,fleck*.325);
    float shore=1.-smoothstep(.17,.79,c.r);
    tint=mix(tint,tint*.74+light*.23,shore);
@@ -127,18 +137,19 @@ export const paradeSurfaceGLSL=`
 `;
 
 export const paradeLightingGLSL=`
- if(landscapeCode>=20&&landscapeCode<=23){
+ if(landscapeCode>=20&&landscapeCode<=24){
    if(trueGround){
      float other=smoothstep(8.7,11.3,groundData.w);
      float mineral=.63*noise(pos.xz*.074)+.37*noise(pos.xz*.61);
      vec3 outer=landscapeCode==20?mix(vec3(.38,.410,.49),vec3(.70,.666,.68),mineral):
        landscapeCode==21?mix(vec3(.13,.117,.18),vec3(.35,.277,.37),mineral):
        landscapeCode==22?mix(vec3(.44,.365,.249),vec3(.75,.622,.439),mineral):
+       landscapeCode==24?mix(vec3(.20,.228,.206),vec3(.387,.385,.318),mineral):
        mix(vec3(.148,.224,.165),vec3(.349,.391,.249),mineral);
      outer*=mix(.67,1.,shadow)*mix(.79,1.12,NoL);
      vec3 turf=landscapeCode==21?srgb*vec3(.66,.83,.95)+vec3(.017,.046,.048):
        landscapeCode==20?srgb*vec3(.98,1.,1.06):landscapeCode==22?srgb*vec3(1.05,.97,.86):
-       srgb*vec3(.85,.96,.89);
+       landscapeCode==24?srgb*vec3(.88,.96,1.04):srgb*vec3(.85,.96,.89);
      srgb=mix(turf,outer,other);
    }
    if(landscapeCode==21){

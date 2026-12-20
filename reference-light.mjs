@@ -7,6 +7,7 @@ const southeast={bearing:12,sun:[.58,.65,-.48],sky:[.294,.405,.51],bounce:[.242,
 const northeast={bearing:8,sun:[.59,.57,-.56],sky:[.279,.393,.51],bounce:[.223,.188,.139],direct:[2.20,1.99,1.63],radius:64};
 const southern={bearing:9,sun:[-.52,.57,.63],sky:[.29,.414,.55],bounce:[.247,.206,.149],direct:[2.38,2.04,1.52],radius:68};
 const profiles=Object.freeze({
+ 'stormglass-abbey':{bearing:226,sun:[-.55,.51,.66],sky:[.37,.43,.53],bounce:[.213,.231,.254],direct:[1.65,1.52,1.39],radius:64},
  'zephyr-crown':{bearing:25,sun:[-.55,.66,.49],sky:[.45,.53,.68],bounce:[.25,.30,.39],direct:[2.13,1.98,1.80],radius:64},
  'mycelium-deep':{bearing:7,sun:[-.58,.54,.61],sky:[.193,.229,.34],bounce:[.122,.141,.227],direct:[1.07,1.16,1.37],radius:59},
  'meridian-works':{bearing:137,sun:[-.61,.43,.66],sky:[.40,.436,.49],bounce:[.28,.215,.175],direct:[2.53,1.90,1.28],radius:65},

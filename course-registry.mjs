@@ -1,3 +1,4 @@
+import {STORMGLASS_ID,createStormglassAbbey} from './courses/stormglass-abbey.mjs';
 import {PARADE} from './parade-profiles.mjs';
 import {createZephyrCrown} from './courses/zephyr-crown.mjs';
 import {createMyceliumDeep} from './courses/mycelium-deep.mjs';
@@ -15,6 +16,7 @@ import {makeBarryBurn} from './course-streams.mjs';
 import {makeReferenceHeight,makeModeledGreenRelief,makeModeledBunkerRelief,verifyReliefProfile} from './course-relief.mjs';
 
 const paradeFactories={
+ [STORMGLASS_ID]:createStormglassAbbey,
  'zephyr-crown':createZephyrCrown,'mycelium-deep':createMyceliumDeep,
  'meridian-works':createMeridianWorks,'verdigris-basin':createVerdigrisBasin,
 };

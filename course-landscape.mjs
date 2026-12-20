@@ -1,4 +1,4 @@
-import {paradeCourse} from './parade-profiles.mjs';
+import {PARADE,paradeCourse} from './parade-profiles.mjs';
 import {COPPER_SPIRES_ID} from './courses/copper-spires.mjs';
 import {HANGAR_ID,POLAR_ID} from './courses/creative-venues.mjs';
 import {drawElderwild} from './elderwild-art.mjs';
@@ -54,7 +54,7 @@ const profiles=Object.freeze({
  cliffs:{code:9,rough:[.387,.427,.237],heavy:[.360,.397,.222],sand:[.837,.790,.686],grass:[.342,.438,.230],wild:'cypress',bed:'heath',treeCap:110},
  iberian:{code:10,rough:[.438,.451,.279],heavy:[.357,.404,.264],sand:[.820,.769,.665],grass:[.337,.435,.229],wild:'cork-oak',bed:'heath',treeCap:156},
 });
-const paradeLand=Object.fromEntries(['zephyr-crown','mycelium-deep','meridian-works','verdigris-basin'].map(id=>{
+const paradeLand=Object.fromEntries(Object.keys(PARADE).map(id=>{
  const p=paradeCourse(id);return [id,{code:p.code,rough:p.rough,heavy:p.heavy,sand:p.sand,grass:p.turf,wild:'none',bed:'open',treeCap:0}];
 }));
 export function landscapeProfile(id){return Object.hasOwn(paradeLand,id)?paradeLand[id]:profiles[ids[id]??'northeast'];}

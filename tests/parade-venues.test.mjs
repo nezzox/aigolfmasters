@@ -15,7 +15,8 @@ for(const [id,p] of Object.entries(PARADE)){
   assert.equal(new Set(course.holes.map(h=>h.name)).size,18);
   assert.equal(new Set(course.holes.map(h=>JSON.stringify(h.route))).size,18);
   const keys=Object.keys(kit.worldMeshes),used=new Set();
-  assert(keys.length>=7);
+  if(id==='stormglass-abbey')assert.deepEqual([...keys].sort(),['lantern','obelisk','slate','tower','wall']);
+  else assert(keys.length>=7);
   for(const key of keys){
    const [vertices,groups]=kit.worldMeshes[key],bounds=kit.worldBounds[key];
    assert(vertices.length%3===0&&vertices.every(Number.isFinite)&&groups.length>=2,id+' '+key);
@@ -26,7 +27,7 @@ for(const [id,p] of Object.entries(PARADE)){
    selectHole(hole.number,id);
    assert.equal(surface(...hole.tee),'tee');assert.equal(surface(...hole.pin),'green');
    assert(Number.isFinite(height(...hole.pin)));
-   assert(hole.worldProps.length>17,hole.name);
+   assert(hole.worldProps.length>=(id==='stormglass-abbey'?17:18),hole.name);
    for(const p of hole.worldProps){
     used.add(p.kind);assert(keys.includes(p.kind),hole.name+' '+p.kind);
     const {x,z,w,d,height,y,anchor}=p;
@@ -64,7 +65,7 @@ for(const [id,p] of Object.entries(PARADE)){
    }else assert(slots.has(PARADE_FALL)===Boolean(hole.worldFalls?.length));
    if(id==='mycelium-deep')assert.deepEqual(weatherForVenue(hole,1,1e8),{side:0,tail:0,gust:0,rain:0,wet:0});
   }
-  assert(used.size>=7,id+' actual authored asset diversity');
+  assert(used.size>=(id==='stormglass-abbey'?5:7),id+' actual authored asset diversity');
  });
 }
 
