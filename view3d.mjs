@@ -1,3 +1,4 @@
+import {stableTerrainGLSL} from './stable-terrain.mjs';
 import {paradeCourse} from './parade-profiles.mjs';
 import {buildParadeArt} from './parade-venue-art.mjs';
 import {paradeSkyGLSL,paradeMotionGLSL,paradeSurfaceGLSL,paradeLightingGLSL} from './parade-shaders.mjs';
@@ -161,6 +162,7 @@ uniform vec2 windWorld;
 uniform vec2 size, rayScale;
 uniform mat4 staticLight, robotLight, teeLight, greenLight, coverLight;
 uniform float coverShadowOn;
+uniform bool stableGround;
 uniform sampler2D turfMap, roughMap, stoneMap, skyMap, leafMap, reedMap, treeMap;
 uniform highp sampler2DShadow staticShadow, robotShadow, teeShadow, greenShadow, coverShadow;
 uniform vec3 teeShade;
@@ -430,6 +432,7 @@ ${paradeSkyGLSL}
    if(dust<=fract((id.x+id.y*4.)*.61803398875))discard;
    outColor=vec4(mix(vec3(.36,.195,.16),vec3(.27,.22,.24),y),1.);return;
  }
+ ${stableTerrainGLSL(CUP_RADIUS)}
  shadowPixelX=dFdx(pos);shadowPixelY=dFdy(pos);
  vec3 n=normalize(cross(shadowPixelX,shadowPixelY));
  if(!gl_FrontFacing)n=-n;
@@ -1948,7 +1951,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false,stableGraphics
  const nativeSamples=gl.getParameter(gl.SAMPLES),plantAA=nativeSamples>1;
  const resolveEdges=createAntialias(gl,makeProgram,nativeSamples),drawRain=createRainOverlay(gl,makeProgram);
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','celArt','farTurfPreview','augustaArt','augustaReference','animeArt','courseArt','finishWater','finishEdge','vegetationPreview','detailTurfMap','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksSkyMap','paintBounds','landscapeCode','cityLightCount','cityLamps[0]','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn', 'nativeArtwork','nativeSward','arenaPosterLayer'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','celArt','farTurfPreview','augustaArt','augustaReference','animeArt','courseArt','finishWater','finishEdge','vegetationPreview','detailTurfMap','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksSkyMap','paintBounds','landscapeCode','cityLightCount','cityLamps[0]','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn','stableGround', 'nativeArtwork','nativeSward','arenaPosterLayer'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024),small=makeDepthTarget(gl,512),fine=makeDepthTarget(gl,1536),plantDepth=makeDepthTarget(gl,COVER_SHADOW_SIZE);
@@ -2601,6 +2604,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false,stableGraphics
  for(const [unit,t] of [[4,stat],[5,dyn],[11,small],[12,fine],[13,plantDepth]]){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t.tex);}
  gl.useProgram(scene);
  ['turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap'].forEach((k,i)=>gl.uniform1i(loc[k],i));
+ gl.uniform1i(loc.stableGround,Number(stableGraphics));
  gl.uniform1i(loc.coverShadow,13);gl.uniform1i(loc.teeShadow,11);gl.uniform1i(loc.greenShadow,12);gl.uniform1i(loc.treeMap,9);gl.uniform1i(loc.sourcePaint,10);gl.uniform1i(loc.detailTurfMap,14);uploadSurvey(hole.paint);
  gl.uniform1i(loc.linksSkyMap,15);
  gl.uniform1i(loc.reedMap,8);
@@ -2998,7 +3002,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false,stableGraphics
    const coverView={eye,motion,horizontal,half,r,u,k,renderedGround};
    const coverToDraw=prepareCover(coverView);
    const shortToDraw=hole.celArt&&!hole.animeArt?[]:prepareShort(coverView);
-   const [coverLight,coverStrength]=shadowCover(coverToDraw,coverArgs,renderedGround,look);
+   const [coverLight,coverStrength]=stableGraphics?[ident,0]:shadowCover(coverToDraw,coverArgs,renderedGround,look);
 
    gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);
    gl.useProgram(scene);
