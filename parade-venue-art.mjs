@@ -49,7 +49,7 @@ function instance(dst,tri,p,ground,meshes,palette,bounds,lod){
 }
 export function buildParadeArt({hole,ground,tri},kit=libraries.get(hole.theme)){
  const {worldMeshes:meshes,worldPalette:palette,worldBounds:bounds,worldLods:lods}=kit;
- const grounded=[],shell=[],backdrop=[],lights=[];
+ const grounded=[],shell=[],waterVapor=[],backdrop=[],lights=[];
  const {theme}=hole;
  const rnd=randomFrom(43169+hole.number*14939+theme.charCodeAt(1)*337);
  for(const p of hole.worldProps){
@@ -84,6 +84,55 @@ export function buildParadeArt({hole,ground,tri},kit=libraries.get(hole.theme)){
   if(![x,z,top,bottom,width,heading].every(Number.isFinite)||top<=bottom||width<=0)continue;
   const cs=Math.cos(heading),sn=Math.sin(heading),seed=rnd(),h=top-bottom;
   const pt=(u,y,v)=>[x+u*cs-v*sn,y,z+u*sn+v*cs];
+  if(theme==='mycelium-deep'){
+   // A narrow source opens into a folded curtain with drifting edges. It uses
+   // the exact existing fall and pool locations; nothing here changes the lie.
+   const levels=[0,.12,.29,.49,.69,.86,1],shape=[1.29,1.18,1.05,.95,.89,.83,.76];
+   for(let sheet=0;sheet<2;sheet++){
+    const angle=heading+sheet*1.04,c=Math.cos(angle),s=Math.sin(angle);
+    const edge=(side,i)=>{
+     const v=levels[i],w=width*shape[i]*(sheet===0?.52:.32);
+     const shift=Math.sin(v*5.2+seed*3)*Math.sin(Math.PI*v)*width*.15,flow=sheet*.18+Math.sin(v*6)*.18;
+     return [x+c*(shift+side*w)-s*flow,bottom-.04+(h+.04)*v,z+s*(shift+side*w)+c*flow];
+    };
+    for(let i=0;i<levels.length-1;i++){
+     const a=edge(-1,i),b=edge(1,i),c=edge(1,i+1),d=edge(-1,i+1),lo=levels[i],hi=levels[i+1];
+     for(const [p,u,v] of [[a,0,lo],[b,1,lo],[c,1,hi],[a,0,lo],[c,1,hi],[d,0,hi]])waterVapor.push(...p,u,v,seed+sheet,PARADE_FALL);
+    }
+   }
+   for(let i=0;i<3;i++){
+    const a=heading+i*Math.PI/3,dx=Math.cos(a)*width*.93,dz=Math.sin(a)*width*.93,y=bottom+.035,high=width*(.63+i*.13);
+    card(waterVapor,PARADE_MIST,[x-dx,y,z-dz],[x+dx,y,z+dz],[x+dx,y+high,z+dz],[x-dx,y+high,z-dz],seed+i*.29);
+   }
+   const r=width*.95,y=bottom-.050;
+   card(waterVapor,PARADE_MIST,[x-r,y,z-r],[x+r,y,z-r],[x+r,y,z+r],[x-r,y,z+r],-1-seed);
+   continue;
+  }
+  if(theme==='verdigris-basin'){
+   // Water follows the existing spillway from the masonry lip to its pool.
+   // Use one continuous curtain so the old seams cannot show between lanes.
+   const levels=[0,.11,.26,.45,.65,.82,.94,1],shape=[1.22,1.08,.96,.91,.89,.92,.97,1];
+   const lipX=f.fromX??x,lipZ=f.fromZ??z;
+   const point=(u,i)=>{
+    const v=levels[i],a=2*u-1;
+    const spread=width*.50*shape[i],bow=(1-a*a)*Math.sin(Math.PI*v)*.36;
+    const ripple=.12*Math.sin(u*17+v*5+seed*9)*Math.sin(Math.PI*v);
+    return pt(a*spread,bottom+(h+.035)*v-.035,-bow+ripple).map((w,k)=>w+(k===0?(lipX-x)*v:k===2?(lipZ-z)*v:0));
+   };
+   for(let i=0;i<levels.length-1;i++)for(let j=0;j<6;j++){
+    const u=j/6,q=(j+1)/6,v=levels[i],w=levels[i+1];
+    const a=point(u,i),b=point(q,i),c=point(q,i+1),d=point(u,i+1);
+    for(const [p,U,V] of [[a,u,v],[b,q,v],[c,q,w],[a,u,v],[c,q,w],[d,u,w]])waterVapor.push(...p,U,V,seed,PARADE_FALL);
+   }
+   for(let i=0;i<2;i++){
+    const a=heading+i*Math.PI/2,dx=Math.cos(a)*width*.86,dz=Math.sin(a)*width*.86,y=bottom+.035,high=width*.38;
+    card(waterVapor,PARADE_MIST,[x-dx,y,z-dz],[x+dx,y,z+dz],[x+dx,y+high,z+dz],[x-dx,y+high,z-dz],seed+i*.29);
+   }
+   const y=bottom+.061;
+   card(waterVapor,PARADE_MIST,pt(-width*.73,y,-width*.30),pt(width*.73,y,-width*.30),
+    pt(width*.73,y,width*.40),pt(-width*.73,y,width*.40),-1-seed);
+   continue;
+  }
   // Three slightly staggered stepped sheets rather than a single flat stripe.
   for(let lane=0;lane<3;lane++){
    const a=(lane/3-.5)*width,b=a+width*.335,depth=.10*Math.sin(lane*1.9);
@@ -97,5 +146,5 @@ export function buildParadeArt({hole,ground,tri},kit=libraries.get(hole.theme)){
   card(shell,PARADE_MIST,pt(-width*.73,bottom,0),pt(width*.73,bottom,0),pt(width*.73,bottom+mist,0),pt(-width*.73,bottom+mist,0),seed);
   card(shell,PARADE_MIST,pt(0,bottom,-width*.50),pt(0,bottom,width*.50),pt(0,bottom+mist,width*.50),pt(0,bottom+mist,-width*.50),seed);
  }
- return {grounded,shell,backdrop,lights,boards:[]};
+ return {grounded,shell,waterVapor,backdrop,lights,boards:[]};
 }

@@ -41,15 +41,48 @@ for(const [id,p] of Object.entries(PARADE)){
     assert(hole.height(p.x,p.z)<p.level,hole.name+' submerged centre');
    }
    const tri=(dst,color,slot,...points)=>{for(const pt of points)dst.push(...pt,...color,slot);};
-   const {grounded,shell,backdrop}=buildParadeArt({hole,ground:hole.height,tri},kit);
+   const {grounded,shell,backdrop,waterVapor}=buildParadeArt({hole,ground:hole.height,tri},kit);
    const triangles=(grounded.length+shell.length+backdrop.length)/21;
    assert(triangles>=10000&&triangles<320000,hole.name+': '+triangles);
    for(const array of [grounded,shell,backdrop])assert(array.length%21===0&&array.every(Number.isFinite));
    const slots=new Set(shell.filter((_,i)=>i%7===6));
    assert(slots.has(PARADE_WATER)===Boolean(hole.worldPools?.length));
-   assert(slots.has(PARADE_FALL)===Boolean(hole.worldFalls?.length));
+   if(id==='mycelium-deep'||id==='verdigris-basin'){
+    assert(!slots.has(PARADE_FALL));
+    assert(waterVapor.length%21===0&&waterVapor.every(Number.isFinite));
+    const fallVerts=waterVapor.filter((_,i)=>i%7===6);
+    assert.equal(fallVerts.includes(PARADE_FALL),Boolean(hole.worldFalls?.length));
+    if(id==='verdigris-basin')for(const f of hole.worldFalls){
+     let lip=false,foot=false;
+     for(let i=0;i<waterVapor.length;i+=7){
+      if(waterVapor[i+6]!==PARADE_FALL)continue;
+      lip||=Math.abs(waterVapor[i+1]-f.top)<1e-8&&Math.abs(waterVapor[i+2]-f.fromZ)<1e-8;
+      foot||=Math.abs(waterVapor[i+1]-(f.bottom-.035))<1e-8&&Math.abs(waterVapor[i+2]-f.z)<1e-8;
+     }
+     assert(lip&&foot,hole.name+' waterfall reaches from its masonry spillway to its pool');
+    }
+   }else assert(slots.has(PARADE_FALL)===Boolean(hole.worldFalls?.length));
    if(id==='mycelium-deep')assert.deepEqual(weatherForVenue(hole,1,1e8),{side:0,tail:0,gust:0,rain:0,wet:0});
   }
   assert(used.size>=7,id+' actual authored asset diversity');
  });
 }
+
+test('cave waterfalls have a tapered translucent curtain, mist and pool spray',async()=>{
+ const id='mycelium-deep',course=await loadCourse(id),kit=await loadParadeAssets(id);
+ const tri=(dst,color,slot,...points)=>{for(const pt of points)dst.push(...pt,...color,slot);};
+ for(const hole of course.holes){
+  const {shell,waterVapor}=buildParadeArt({hole,ground:hole.height,tri},kit);
+  assert(!shell.some((v,i)=>i%7===6&&v===PARADE_FALL),'cave waterfall cannot enter the opaque pass');
+  assert(waterVapor.length>100,'translucent geometry missing');
+  assert(waterVapor.every(Number.isFinite));
+  const rows=Array.from({length:waterVapor.length/7},(_,i)=>waterVapor.slice(i*7,i*7+7));
+  const movie=rows.filter(v=>v[6]===PARADE_FALL);
+  assert.equal(new Set(movie.map(v=>v[4])).size,7,'six tapered sections');
+  for(const f of hole.worldFalls){
+   assert(movie.some(v=>Math.abs(v[1]-f.top)<1e-8));
+   assert(movie.some(v=>Math.abs(v[1]-(f.bottom-.04))<1e-8));
+   assert(rows.some(v=>v[5]<0&&Math.abs(v[1]-(f.bottom-.050))<1e-8),'spray sits on pool, not the cliff');
+  }
+ }
+});

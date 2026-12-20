@@ -59,6 +59,34 @@ export const paradeSurfaceGLSL=`
    outColor=vec4(tint,1.);return;
  }
  if(material==${PARADE_FALL}){
+   if(landscapeCode==21){
+     float u=c.x-.5,h=c.y, fall=pos.y*.41+elapsed*2.7;
+     float sway=(noise(vec2(h*5.1+elapsed*.31,c.z*7.1))-.5)*.11;
+     float strands=noise(vec2((u-sway)*9.4+c.z*3.1,fall*.26));
+     float folds=noise(vec2(u*19.7+strands*2.6,fall*2.4+c.z*3.4));
+     float fine=mix(folds,.48,smoothstep(.04,.31,max(fwidth(u),fwidth(fall)*.22)));
+     float edge=1.-smoothstep(.20,.49,abs(u-sway)+.085*(1.-strands));
+     float pool=1.-smoothstep(.01,.13,h);
+     float milk=smoothstep(.34,.81,strands*.54+fine*.46);
+     vec3 tone=mix(vec3(.17,.43,.48),vec3(.60,.81,.82),.19+.57*milk+.14*pool);
+     float strength=c.z>=1.?.63:.94;
+     float alpha=edge*(.45+.46*milk+.07*pool)*strength;
+     outColor=vec4(tone,alpha);return;
+   }
+   if(landscapeCode==23){
+     float u=c.x-.5,h=c.y,t=pos.y*.43+elapsed*2.85;
+     float shoulder=(noise(vec2(h*7.1+t*.15,c.z*11.))-.5)*.064;
+     float body=noise(vec2(u*5.7+c.z*9.,t*.38));
+     float threads=noise(vec2(u*17.3+body*1.7,t*1.25));
+     threads=mix(threads,.5,smoothstep(.04,.31,max(fwidth(u),fwidth(t)*.24)));
+     float edge=1.-smoothstep(.27,.5,abs(u-shoulder)+.049*(1.-body));
+     float splash=1.-smoothstep(.015,.23,h);
+     float water=smoothstep(.22,.82,.66*body+.34*threads);
+     float foam=smoothstep(.63,.91,.59*body+.41*threads)*.51+splash*.29;
+     vec3 tone=mix(vec3(.20,.43,.42),vec3(.46,.71,.67),water);
+     tone=mix(tone,vec3(.81,.90,.81),foam);
+     outColor=vec4(tone,edge*(.51+.33*water+.12*splash));return;
+   }
    float y=c.y,u=c.x,t=elapsed*1.65+c.z*.67;
    float ribbons=.56+.44*sin(33.*u+3.1*noise(vec2(u*5.4,y*7.+t))+c.z*13.);
    float strata=noise(vec2(u*12.,y*17.+t*3.1));
@@ -75,6 +103,19 @@ export const paradeSurfaceGLSL=`
      float q=length(uv);
      if(q>.32+pulse*.41)discard;
      outColor=vec4(mix(vec3(.128,.557,.582),vec3(.86,.99,.80),1.-smoothstep(.06,.60,q)),1.);return;
+   }
+   if(landscapeCode==21||landscapeCode==23){
+     vec3 spray=landscapeCode==23?vec3(.69,.85,.77):vec3(.47,.73,.77);
+     float r=length(uv);
+     if(c.z<0.){
+       float splash=1.-smoothstep(.05,.59,r);
+       float ripples=smoothstep(.63,.99,sin(r*17.-elapsed*3.6-c.z*2.7));
+       outColor=vec4(spray,splash*(.10+.16*ripples));return;
+     }
+     float w=sin(elapsed*.88+c.z*6.7+c.y*3.);
+     float fade=(1.-smoothstep(.18,.95,length(vec2(uv.x+.14*c.y*w,c.y*.72))))*pow(1.-c.y,1.6);
+     float billow=noise(vec2(uv.x*3.1+w*.24,c.y*4.4-elapsed*.65)+c.z*6.);
+     outColor=vec4(landscapeCode==23?spray:vec3(.47,.67,.70),fade*(.055+.29*smoothstep(.18,.81,billow)));return;
    }
    float curl=noise(vec2(uv.x*2.9+elapsed*.45,uv.y*2.6-elapsed*.42)+c.z*5.);
    float cloud=(1.-smoothstep(.22,1.,length(uv)))*smoothstep(.09,.74,curl)*.49;

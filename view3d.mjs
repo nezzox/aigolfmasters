@@ -2540,7 +2540,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
  native.stats.adjustedWaterSurfaces=waterlines.size+Number(Boolean(creek));
  return {staticMeshes:{
    celTufts:[tuftMesh?.positions??[],tuftMesh?.normals??[]],
-   terrain:[land,landNormal],structures:[structures],venueShell:[venue.shell],venueProps:[venue.grounded],venueBackdrop:[venue.backdrop??[]],
+   terrain:[land,landNormal],structures:[structures],venueShell:[venue.shell],venueVapor:[venue.waterVapor??[]],venueProps:[venue.grounded],venueBackdrop:[venue.backdrop??[]],
    native:[native.geometry.positions,native.geometry.normals,native.geometry.uv],teeMarks:[aesthetics.teeMarks],plants:[plantTiles.packed,plantTiles.normals],water:[aesthetics.water],sea:[sea]
  },cityLights:venue.lights??[],city,venueBoards:venue.boards,nativeRanges:native.geometry.ranges,nativeStats:native.stats,linksArt,celArt,augustaArt,augustaReference,animeArt,regionalFinish,tuftRanges:tuftMesh?.ranges??[],renderedGround,guardShot:gameplayCameraGuard(sightObstacles,renderedGround),flyover,ranges:plantTiles.ranges,terrainRanges,hy,sm,tm,gm,solar,lighting,monterey,sand,coastalProfile,env,botany,surveyedSand:env?.sand??[.867,.808,.715],shortTurf:turf,paint:paintTurf(layout)};
  }
@@ -2878,7 +2878,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    canvas.dataset.celTufts=String(geometry.celTufts.count/3);
    canvas.dataset.sceneryMode=(stats.triangles||geometry.venueProps.count||geometry.venueShell.count)?'blender':'native-fallback';
    canvas.dataset.creativeVenue=paradeCourse(currentHole.theme)?currentHole.theme:currentHole.theme==='ragnarok'?'ragnarok':currentHole.theme==='ashfall'?'ashfall':hole.city?'lantern-city':currentHole.shell?'hangar':currentHole.theme==='polar'?'polar':currentHole.theme==='desert-canyon'?'desert-canyon':'';
-   if(paradeCourse(currentHole.theme))canvas.dataset.paradeMeshTriangles=String((geometry.venueShell.count+geometry.venueProps.count+geometry.venueBackdrop.count)/3);
+   if(paradeCourse(currentHole.theme))canvas.dataset.paradeMeshTriangles=String((geometry.venueShell.count+geometry.venueVapor.count+geometry.venueProps.count+geometry.venueBackdrop.count)/3);
    else delete canvas.dataset.paradeMeshTriangles;
    if(currentHole.theme==='ragnarok')canvas.dataset.ragnarokMeshTriangles=String((geometry.venueShell.count+geometry.venueProps.count)/3);
    else delete canvas.dataset.ragnarokMeshTriangles;
@@ -3129,6 +3129,10 @@ export function view3d(canvas,{linksPreview=true,celPreview=false}={}){
    if(hole.venueBoards.length)liveVenueBoard({tri,quad,out:misc,boards:hole.venueBoards,hole:{...currentHole,bounds},eye,ball,robot,peers:peerBalls,clock});
    if(misc.length){upload(geometry.actors,misc);draw(geometry.actors);}
    if(flagVisible){draw(geometry.pole);draw(geometry.flag);}
+   if(geometry.venueVapor.count){
+     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+     gl.depthMask(false);draw(geometry.venueVapor);gl.depthMask(true);gl.disable(gl.BLEND);
+   }
    gl.frontFace(gl.CCW);
    resolveEdges(w,h);
    drawRain({width:w,height:h,rain,clock,crosswind:windX*r[0]+windZ*r[2]});
