@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ZEPHYR_CROWN_ID,createZephyrCrown} from '../courses/zephyr-crown.mjs';
 import {worldBounds,worldMeshes,worldPalette} from '../zephyr-crown-meshes.mjs';
+import {buildParadeArt} from '../parade-venue-art.mjs';
 import {loadCourse,selectHole} from '../course.mjs';
 import {starterClubs} from '../equipment.mjs';
 import {simulate} from '../golf.mjs';
@@ -141,4 +142,24 @@ test('all greens can be reached in regulation with zero character skills and the
   }
   assert.equal(h.surface(...from),'green',h.name);
  }
+});
+
+
+test('playable islands do not draw an opaque lid over fairways, bunkers or greens',()=>{
+ const kit={worldMeshes,worldPalette,worldBounds};
+ const flatTop=(vertices,y)=>vertices.every(p=>Math.abs(p[1]-y)<1e-8);
+ let shelves=0, caps=0, backdropCaps=0;
+ for(const h of course.holes){
+  const emit=(dst,_c,_m,...points)=>dst.push(points);
+  for(const p of h.worldProps.filter(q=>q.support||q.kind==='isle')){
+   const art=buildParadeArt({hole:{...h,worldProps:[p],worldFalls:[],worldPools:[]},ground:h.surveyHeight,tri:emit},kit);
+   const triangles=[...art.grounded,...art.backdrop];
+   assert.ok(triangles.length>200,h.name+' retains the rock body');
+   if(p.support){shelves++;caps+=triangles.filter(q=>flatTop(q,p.y+p.height)).length;}
+   else backdropCaps+=triangles.filter(q=>flatTop(q,p.y+p.height)).length;
+  }
+ }
+ assert.equal(shelves,86);
+ assert.ok(backdropCaps>0,'scenery-only islets still have visible tops');
+ assert.equal(caps,0,'playable terrain already supplies the top surface');
 });

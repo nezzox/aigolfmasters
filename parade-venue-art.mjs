@@ -37,7 +37,14 @@ function instance(dst,tri,p,ground,meshes,palette,bounds,lod){
  }
  for(const [mat,indices] of groups){
   const [r,g,b,slot]=palette[mat],color=[r,g,b];
-  for(let i=0;i<indices.length;i+=3)tri(dst,color,slot,points[indices[i]],points[indices[i+1]],points[indices[i+2]]);
+  for(let i=0;i<indices.length;i+=3){
+   const a=indices[i],b=indices[i+1],c=indices[i+2];
+   // In Zephyr Crown the terrain mesh already closes the playable islands.
+   // Their flat Blender lids can cover dips in the fairway or bunker floor.
+   // Keep the sidewalls and the caps of distant, non-playable scenery.
+   if(p.support&&p.kind==='island'&&[a,b,c].every(j=>Math.abs(pos[j*3+1]*.001-y1)<1e-8))continue;
+   tri(dst,color,slot,points[a],points[b],points[c]);
+  }
  }
 }
 export function buildParadeArt({hole,ground,tri},kit=libraries.get(hole.theme)){
