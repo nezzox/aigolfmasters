@@ -96,7 +96,16 @@ export async function forecastShot(spec,{hole=currentHole.number,signal,samples=
  const exact=count===SHOT_OUTCOME_COUNT;
  const chance=Math.round(100*hits/count);
  const [low,high]=exact?[chance,chance]:interval(hits,count);
- return {ring:{center,radius:shotRingRadius(misses),exact},finishRing:{center:finishCenter,radius:shotRingRadius(finishMisses),exact},
+ const radius=shotRingRadius(misses),ring={center,radius,exact};
+ // Highlight the common first-touchdown area only at 80%+ Control.
+ // The original radius still includes every outcome. No additional
+ // simulations or per-pointer sorting are used to draw the inner ring.
+ if(air&&exact&&inputs.skills.control>=160){
+  const ranked=misses.slice(1).sort((a,b)=>a-b);
+  const coreRadius=ranked[Math.ceil(count*.8)-1];
+  if(coreRadius>0&&coreRadius<radius-1e-6)ring.coreRadius=coreRadius;
+ }
+ return {ring,finishRing:{center:finishCenter,radius:shotRingRadius(finishMisses),exact},
    stops,rollout:needFrames?rolloutEnvelope(rolloutPoints):[],chance,low,high,tolerance,kind,hits,samples:count,
    cupChance:air?null:Math.round(100*holed/count)};
 }

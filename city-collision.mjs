@@ -43,3 +43,27 @@ export function cityWallRebound(velocity,normal){
  if(toward>=0)return velocity;
  return velocity.map((v,i)=>(v-toward*normal[i])*.58-toward*normal[i]*.28);
 }
+
+// A narrow-phase test for rounded and bevelled Blender collision cores.
+// Each edge is a plane through one side of the convex profile; expand the
+// planes by the ball radius, rather than filling the empty bevel corners.
+export function convexPrismSweep(ring,y,height,radius=0){
+ const planes=ring.map(([x,z],i)=>{
+  const [a,b]=ring[(i+1)%ring.length],d=Math.hypot(a-x,b-z)||1;
+  const n=[(b-z)/d,0,(x-a)/d];return {n,max:x*n[0]+z*n[2]+radius};
+ });
+ planes.push({n:[0,1,0],max:y+height+radius},{n:[0,-1,0],max:-y+radius});
+ return (a,b,limit=1)=>{
+  let entry=0,exit=Math.min(1,limit),normal=null;
+  for(const {n,max} of planes){
+   const f=n[0]*a[0]+n[1]*a[1]+n[2]*a[2]-max;
+   const move=n[0]*(b[0]-a[0])+n[1]*(b[1]-a[1])+n[2]*(b[2]-a[2]);
+   if(Math.abs(move)<1e-12){if(f>0)return null;continue;}
+   const t=-f/move;
+   if(move<0){if(t>=entry){entry=t;normal=n;}}
+   else exit=Math.min(exit,t);
+   if(entry>exit)return null;
+  }
+  return normal?{t:entry,normal}:null;
+ };
+}

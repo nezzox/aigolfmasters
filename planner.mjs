@@ -252,6 +252,9 @@ export function planner(canvas){
      }
      const track=cachedTrack;
      const ring=putting?finishRing:landingRing;
+     const focused=!putting&&ring?.coreRadius>0;
+     const fillRadius=focused?ring.coreRadius:ring?.radius;
+     const ringPixels=fillRadius*scale;
      // Classic landing mark. The path still uses the shared simulation
      // rather than the old straight line between landing and rest.
      if(footprintStops!==possibleStops||footprintLanding!==landingRing?.center){
@@ -269,8 +272,8 @@ export function planner(canvas){
       ctx.closePath();ctx.fillStyle=ink;ctx.fill();
       ctx.strokeStyle='#68efdaaa';ctx.lineWidth=1.2;ctx.stroke();
      }
-     if(ring?.radius>0){
-      ctx.beginPath();ctx.arc(...tx(ring.center),ring.radius*scale,0,Math.PI*2);
+     if(fillRadius>0){
+      ctx.beginPath();ctx.arc(...tx(ring.center),ringPixels,0,Math.PI*2);
       ctx.fillStyle='#74d4ec28';ctx.fill();
      }
      const trace=(points,dashes,outline)=>{
@@ -306,13 +309,19 @@ export function planner(canvas){
 
      ctx.save();if(staleRing)ctx.globalAlpha=.5;
      if(ring?.radius>0){
-      ctx.beginPath();ctx.arc(...tx(ring.center),ring.radius*scale,0,Math.PI*2);
-      ctx.strokeStyle='#13243abe';ctx.lineWidth=3.1;ctx.stroke();
-      ctx.strokeStyle='#a1ecfbea';ctx.lineWidth=1.5;ctx.setLineDash([5,3]);ctx.stroke();ctx.setLineDash([]);
+      const xy=tx(ring.center);
+      if(focused&&(ring.radius-fillRadius)*scale>=1){
+       ctx.beginPath();ctx.arc(...xy,ring.radius*scale,0,Math.PI*2);
+       ctx.strokeStyle='#a1ecfb75';ctx.lineWidth=1;ctx.setLineDash([3,3]);ctx.stroke();ctx.setLineDash([]);
+      }
+      ctx.beginPath();ctx.arc(...xy,ringPixels,0,Math.PI*2);
+      ctx.strokeStyle='#13243abe';ctx.lineWidth=focused?Math.min(3.1,ringPixels*.48):3.1;ctx.stroke();
+      ctx.strokeStyle='#a1ecfbea';ctx.lineWidth=focused?Math.min(1.5,ringPixels*.3):1.5;
+      if(!focused)ctx.setLineDash([5,3]);ctx.stroke();ctx.setLineDash([]);
      }
      ctx.globalAlpha=previous ? .5 : 1;
      if(track.stop)dot(track.stop,3.1,instrument.board,instrument.trace);
-     if(track.landing)dot(track.landing,4.8,instrument.trace,instrument.board);
+     if(track.landing)dot(track.landing,focused?clamp(ringPixels*.23,.85,3.0):4.8,instrument.trace,instrument.board);
      ctx.restore();
    }
    const f=cupMarkerPosition(...flag,w,h);

@@ -9,5 +9,7 @@ export const PARADE=Object.freeze({
   turf:[.296,.475,.253],rough:[.245,.399,.269],heavy:[.181,.306,.242],sand:[.746,.670,.533]},
  'stormglass-abbey':{code:24,name:'Stormglass Abbey',place:'Stormlit Moor · Creative',
   turf:[.325,.435,.260],rough:[.302,.394,.282],heavy:[.266,.331,.274],sand:[.738,.700,.613]},
+ 'tilt-arcade':{code:25,name:'Tilt Arcade',place:'Pinball Arcade · Creative',
+  turf:[.129,.38,.48],rough:[.242,.265,.43],heavy:[.129,.14,.29],sand:[.77,.57,.36]},
 });
 export const paradeCourse=theme=>Object.hasOwn(PARADE,theme)?PARADE[theme]:null;

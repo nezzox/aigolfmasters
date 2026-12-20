@@ -1,3 +1,4 @@
+import {TILT_ARCADE_ID,createTiltArcade} from './courses/tilt-arcade.mjs';
 import {STORMGLASS_ID,createStormglassAbbey} from './courses/stormglass-abbey.mjs';
 import {PARADE} from './parade-profiles.mjs';
 import {createZephyrCrown} from './courses/zephyr-crown.mjs';
@@ -16,6 +17,7 @@ import {makeBarryBurn} from './course-streams.mjs';
 import {makeReferenceHeight,makeModeledGreenRelief,makeModeledBunkerRelief,verifyReliefProfile} from './course-relief.mjs';
 
 const paradeFactories={
+ [TILT_ARCADE_ID]:createTiltArcade,
  [STORMGLASS_ID]:createStormglassAbbey,
  'zephyr-crown':createZephyrCrown,'mycelium-deep':createMyceliumDeep,
  'meridian-works':createMeridianWorks,'verdigris-basin':createVerdigrisBasin,

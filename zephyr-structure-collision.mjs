@@ -1,5 +1,5 @@
 import {paradeColliderOrigins} from './parade-collider-origins.mjs';
-import {cityBlockSweep} from './city-collision.mjs';
+import {cityBlockSweep,convexPrismSweep} from './city-collision.mjs';
 
 // Collision parts in the original Zephyr Blender coordinates: x,z center,
 // base y, width, depth and height. Leave windows and walk-throughs open.
@@ -57,9 +57,18 @@ export function placedPropSweep(props,ground,radius,assets,theme){
   const base=p.anchor==='fixed'?p.y:ground(p.x,p.z);
   const distance=Math.hypot(p.w,p.d)*.5+radius;
   const transform=([x,y,z])=>[(x-p.x)*c+(z-p.z)*s,y-base,-(x-p.x)*s+(z-p.z)*c];
-  const sweep=cityBlockSweep(shape.parts.map(([x,z,y,w0,d0,h0])=>({
+  const boxes=cityBlockSweep(shape.parts.map(([x,z,y,w0,d0,h0])=>({
    id:p.id,x:(x-cx)*sx,z:(z-cz)*sz,y:Math.max(0,y-cy)*sy,w:w0*sx,d:d0*sz,height:h0*sy
   })),radius);
+  const prisms=shape.prisms?.map(q=>convexPrismSweep(q.ring.map(([x,z])=>[(x-cx)*sx,(z-cz)*sz]),(q.y-cy)*sy,q.h*sy,radius));
+  const sweep=prisms?(a,b,limit)=>{
+   let best=boxes(a,b,limit);
+   for(const prism of prisms){
+    const hit=prism(a,b,best?.t??limit);
+    if(hit)best={...hit,id:p.id};
+   }
+   return best;
+  }:boxes;
   return [{p,base,c,s,distance,transform,sweep,kind:shape.contact??'building'}];
  });
  return (a,b,limit=1)=>{

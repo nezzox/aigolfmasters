@@ -11,11 +11,12 @@ for(const [id,p] of Object.entries(PARADE)){
   const kit=await loadParadeAssets(id);
   assert.equal(course.name,p.name);
   assert.equal(course.holes.length,18);
-  assert.equal(course.holes.reduce((n,h)=>n+h.par,0),72);
+  assert.equal(course.holes.reduce((n,h)=>n+h.par,0),id==='tilt-arcade'?60:72);
   assert.equal(new Set(course.holes.map(h=>h.name)).size,18);
   assert.equal(new Set(course.holes.map(h=>JSON.stringify(h.route))).size,18);
   const keys=Object.keys(kit.worldMeshes),used=new Set();
   if(id==='stormglass-abbey')assert.deepEqual([...keys].sort(),['lantern','obelisk','slate','tower','wall']);
+  else if(id==='tilt-arcade')assert.deepEqual([...keys].sort(),['bumper','cabinet','flipper','rail','score','target']);
   else assert(keys.length>=7);
   for(const key of keys){
    const [vertices,groups]=kit.worldMeshes[key],bounds=kit.worldBounds[key];
@@ -27,14 +28,14 @@ for(const [id,p] of Object.entries(PARADE)){
    selectHole(hole.number,id);
    assert.equal(surface(...hole.tee),'tee');assert.equal(surface(...hole.pin),'green');
    assert(Number.isFinite(height(...hole.pin)));
-   assert(hole.worldProps.length>=(id==='stormglass-abbey'?17:18),hole.name);
+   assert(hole.worldProps.length>=(id==='stormglass-abbey'?17:id==='tilt-arcade'?12:18),hole.name);
    for(const p of hole.worldProps){
     used.add(p.kind);assert(keys.includes(p.kind),hole.name+' '+p.kind);
     const {x,z,w,d,height,y,anchor}=p;
     assert([x,z,w,d,height,y].every(Number.isFinite)&&w*d*height>0,p.kind);
     if(anchor==='fixed')continue;
     assert(Math.abs(y-hole.height(x,z))<.095,hole.name+' anchor mismatch');
-    assert(!['tee','fairway','green','sand','water'].includes(hole.mappedAt(x,z)),hole.name+' obstruction on turf');
+    assert(!(id==='tilt-arcade'?['tee','green','sand','water']:['tee','fairway','green','sand','water']).includes(hole.mappedAt(x,z)),hole.name+' obstruction on protected turf');
    }
    for(const p of hole.worldPools??[]){
     assert(p.outline.length>8&&p.outline.flat().every(Number.isFinite),hole.name);
@@ -65,7 +66,7 @@ for(const [id,p] of Object.entries(PARADE)){
    }else assert(slots.has(PARADE_FALL)===Boolean(hole.worldFalls?.length));
    if(id==='mycelium-deep')assert.deepEqual(weatherForVenue(hole,1,1e8),{side:0,tail:0,gust:0,rain:0,wet:0});
   }
-  assert(used.size>=(id==='stormglass-abbey'?5:7),id+' actual authored asset diversity');
+  assert(used.size>=(id==='stormglass-abbey'?5:id==='tilt-arcade'?6:7),id+' actual authored asset diversity');
  });
 }
 

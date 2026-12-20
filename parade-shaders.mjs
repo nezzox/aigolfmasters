@@ -1,4 +1,4 @@
-import {PARADE_WATER,PARADE_FALL,PARADE_MIST,PARADE_MOTE,PARADE_GLOW} from './parade-venue-art.mjs';
+import {PARADE_WATER,PARADE_FALL,PARADE_MIST,PARADE_MOTE,PARADE_GLOW,ARCADE_INK} from './parade-venue-art.mjs';
 
 // Composed into the existing shader rather than adding texture samplers.
 // Each world gets a distinct palette, fog and water, leaving older courses
@@ -40,6 +40,18 @@ export const paradeSkyGLSL=`
      bg=mix(overcast,overcast*vec3(.63,.70,.81)+vec3(.05,.055,.064),bank);
      bg+=breakLight*vec3(.24,.16,.075)*(1.-bank*.73);
 
+   }else if(landscapeCode==25){
+     float horizon=exp(-abs(ray.y)*8.8);
+     float p=atan(ray.x,ray.z)*2.86479+.14;
+     float lane=abs(fract(p)-.5);
+     float seam=1.-smoothstep(.017,.041,lane);
+     float ceiling=1.-smoothstep(.028,.052,abs(ray.y-.36));
+     float accent=(.54+.46*sin(floor(p)*2.39));
+     bg=mix(vec3(.023,.018,.076),vec3(.11,.066,.235),horizon);
+     bg+=seam*vec3(.17,.18,.43)*smoothstep(-.10,.14,ray.y)*(1.-smoothstep(.32,.44,ray.y))*(.36+.45*accent);
+     bg+=ceiling*vec3(.22,.14,.42)*(.37+.72*accent);
+     bg+=horizon*(.25+.75*noise(ray.xz*7.))*vec3(.074,.05,.118);
+
 `;
 
 export const paradeMotionGLSL=`
@@ -50,6 +62,10 @@ export const paradeMotionGLSL=`
 `;
 
 export const paradeSurfaceGLSL=`
+ if(material==${ARCADE_INK}){
+   float far=1.-exp2(-distance(eye,pos)*.0029);
+   outColor=vec4(mix(c,vec3(.10,.075,.22),far*.72),1.);return;
+ }
  if(material==${PARADE_WATER}){
    vec2 p=pos.xz;
    float t=elapsed*.42;
@@ -137,6 +153,29 @@ export const paradeSurfaceGLSL=`
 `;
 
 export const paradeLightingGLSL=`
+ if(landscapeCode==25){
+   if(trueGround){
+     vec2 q=pos.xz;
+     vec2 uv=clamp((q-paintBounds.xy)/paintBounds.zw,vec2(0.),vec2(1.));
+     vec4 ink=textureLod(sourcePaint,uv,clamp(log2(1.+dist*.021),0.,3.));
+     float cut=smoothstep(.22,.73,ink.b),green=smoothstep(.22,.73,ink.r),sand=smoothstep(.28,.67,ink.g);
+     float attr=clamp(groundData.w,.0,.98);
+     float streak=noise(q*vec2(.13,.049))*.64+noise(q*.46)*.36;
+     float glow=.46+.54*sin(pos.y*.52+q.y*.046);
+     vec3 lane=mix(vec3(.109,.292,.377),vec3(.151,.493,.553),glow*.42+streak*.38);
+     vec3 side=mix(vec3(.18,.102,.32),vec3(.407,.214,.52),streak*.53+glow*.19);
+     vec3 grass=mix(lane,side,attr*.9);
+     grass=mix(grass,lane,cut*.72);
+     grass=mix(grass,.35*arcadePalette+vec3(.11,.12,.17),.16+streak*.13);
+     grass=mix(grass,mix(vec3(.14,.43,.475),vec3(.25,.68,.542),streak*.52+glow*.21),green);
+     grass=mix(grass,mix(vec3(.49,.281,.25),vec3(.75,.49,.31),streak),sand);
+     float arena=smoothstep(8.7,11.3,groundData.w);
+     float sheen=pow(max(0.,dot(normalize(sun+view),n)),17.);
+     float floor=1.-smoothstep(.018,.075,abs(fract(q.x*.094+.5)-.5));
+     vec3 rim=mix(vec3(.042,.035,.092),vec3(.109,.079,.186),streak)+floor*vec3(.022,.02,.036);
+     srgb=mix(grass*(.63+.37*NoL)*mix(.54,1.,shadow)+sheen*vec3(.08,.14,.23),rim,arena);
+   }
+ }
  if(landscapeCode>=20&&landscapeCode<=24){
    if(trueGround){
      float other=smoothstep(8.7,11.3,groundData.w);

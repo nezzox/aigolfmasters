@@ -8,6 +8,7 @@ const habitat=(herb,seed,stone,gravel,leaf,bloom)=>{
 // Relative prevalence and dry-weather colour of local, modelled species,
 // not a botanical inventory. This table only influences rendered cover.
 const region=Object.freeze({
+ 25:habitat(0,0,0,[.18,.23,.33],[.22,.34,.56],[.56,.43,.70]),
  24:habitat(.26,.26,0,[.40,.43,.43],[.37,.44,.32],[.60,.43,.58]),
  20:habitat(.14,.12,0,[.44,.43,.48],[.35,.49,.33],[.73,.54,.73]),
  21:habitat(.055,.11,0,[.29,.27,.39],[.29,.44,.38],[.47,.60,.69]),

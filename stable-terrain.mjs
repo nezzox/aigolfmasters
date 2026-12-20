@@ -44,6 +44,13 @@ export const stableTerrainGLSL=(cupRadius)=>`
    }else{
      base=mix(base,surveyedSand,sand);
    }
+   if(landscapeCode==25){
+     vec3 field=mix(vec3(.19,.11,.34),vec3(.15,.43,.51),cut);
+     field=mix(field,.36*arcadePalette+vec3(.12,.14,.18),.21);
+     field=mix(field,vec3(.19,.56,.47),green);
+     field=mix(field,vec3(.62,.38,.26),sand);
+     base=mix(field,vec3(.07,.056,.13),stone);
+   }
    base=mix(base,vec3(.24,.40,.34),water*.64);
    float normalLength=dot(groundData.xyz,groundData.xyz);
    vec3 upNormal=normalLength>.1?normalize(groundData.xyz):vec3(0.,1.,0.);

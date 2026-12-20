@@ -5,6 +5,7 @@ import {paradeSkyGLSL,paradeMotionGLSL,paradeSurfaceGLSL,paradeLightingGLSL} fro
 import {buildRagnarokArt,LAVA,FLAME,VENT_ASH,BUBBLE} from './ragnarok-venue-art.mjs';
 import {buildAshfallArt} from './ashfall-venue-art.mjs';
 import {buildCityArt,cityLightsFor,CITY_MATERIAL_GLOW} from './city-venue-art.mjs';
+import {paradeStructureSweep} from './parade-structure-collision.mjs';
 import {cityBlockSweep} from './city-collision.mjs';
 import {NATIVE_BARK} from './plant-bark.mjs';
 import {ARENA_POSTER_MATERIAL,buildCreativeArt,liveVenueBoard,confineIndoorCamera} from './creative-venue-art.mjs';
@@ -172,7 +173,7 @@ uniform sampler2D sourcePaint, detailTurfMap, linksSkyMap;
 uniform vec4 paintBounds;
 uniform int landscapeCode,cityLightCount;
 uniform vec4 cityLamps[16];
-uniform vec3 surveyedSand,shortTurf,roughEarth;
+uniform vec3 surveyedSand,shortTurf,roughEarth,arcadePalette;
 out vec4 outColor;
 const float PI=3.1415926536;
 vec3 linearColor(vec3 a){return pow(max(a,0.),vec3(2.2));}
@@ -1659,12 +1660,12 @@ ${paradeSkyGLSL}
    srgb+=min(1.0,pool)*vec3(.43,.11,.022)*(srgb*.68+.21);
  }
  ${paradeLightingGLSL}
- float haze=landscapeCode==20?.00129:landscapeCode==21?.00240:landscapeCode==22?.00152:landscapeCode==23?.00204:landscapeCode==24?.00224:landscapeCode==19?.00219:landscapeCode==18?.00174:landscapeCode==17?.00192:landscapeCode==15?.00039:mix(.00077,.00128,monterey)+.00285*wet+.00115*rain;
+ float haze=landscapeCode==20?.00129:landscapeCode==21?.00240:landscapeCode==22?.00152:landscapeCode==23?.00204:landscapeCode==24?.00224:landscapeCode==25?.0029:landscapeCode==19?.00219:landscapeCode==18?.00174:landscapeCode==17?.00192:landscapeCode==15?.00039:mix(.00077,.00128,monterey)+.00285*wet+.00115*rain;
  float lowAir=1.+.21*smoothstep(.10,.82,1.-abs(view.y));
  float fog=(1.-exp2(-max(0.,dist-6.)*haze*lowAir))*.87;
  float towardSun=pow(max(0.,dot(-view,sun)),5.)*(1.-wet)*(.20+.46*lowAir);
  vec3 air=mix(mix(vec3(.66,.75,.81),vec3(.62,.73,.81),monterey),vec3(.84,.80,.69),towardSun*.38);
- vec3 fogCol=landscapeCode==20?vec3(.65,.71,.83):landscapeCode==21?vec3(.116,.16,.217):landscapeCode==22?vec3(.695,.546,.435):landscapeCode==23?vec3(.56,.657,.522):landscapeCode==24?vec3(.46,.51,.56):landscapeCode==19?vec3(.365,.218,.204):landscapeCode==18?vec3(.57,.456,.323):landscapeCode==17?vec3(.261,.22,.316):landscapeCode==15?vec3(.19,.26,.34):landscapeCode==14?vec3(.70,.81,.92):mix(air,vec3(.54,.61,.66),max(wet,rain*.72));
+ vec3 fogCol=landscapeCode==20?vec3(.65,.71,.83):landscapeCode==21?vec3(.116,.16,.217):landscapeCode==22?vec3(.695,.546,.435):landscapeCode==23?vec3(.56,.657,.522):landscapeCode==24?vec3(.46,.51,.56):landscapeCode==25?vec3(.10,.075,.22):landscapeCode==19?vec3(.365,.218,.204):landscapeCode==18?vec3(.57,.456,.323):landscapeCode==17?vec3(.261,.22,.316):landscapeCode==15?vec3(.19,.26,.34):landscapeCode==14?vec3(.70,.81,.92):mix(air,vec3(.54,.61,.66),max(wet,rain*.72));
  outColor=vec4(mix(srgb,fogCol,fog),coverage);
 }`;
 const depthVertex=`#version 300 es
@@ -1951,7 +1952,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false,stableGraphics
  const nativeSamples=gl.getParameter(gl.SAMPLES),plantAA=nativeSamples>1;
  const resolveEdges=createAntialias(gl,makeProgram,nativeSamples),drawRain=createRainOverlay(gl,makeProgram);
  const sceneResolution=makeResolutionController(Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
- const loc=Object.fromEntries(['vp','celArt','farTurfPreview','augustaArt','augustaReference','animeArt','courseArt','finishWater','finishEdge','vegetationPreview','detailTurfMap','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksSkyMap','paintBounds','landscapeCode','cityLightCount','cityLamps[0]','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn','stableGround', 'nativeArtwork','nativeSward','arenaPosterLayer'].map(k=>[k,gl.getUniformLocation(scene,k)]));
+ const loc=Object.fromEntries(['vp','celArt','farTurfPreview','augustaArt','augustaReference','animeArt','courseArt','finishWater','finishEdge','vegetationPreview','detailTurfMap','golfBall','golfBallShadow','soleShadows[0]','golfBallRotation','golfBallTint','cupCentre','poleShade','eye','rightDir','upDir','forwardDir','sun','monterey','wet','rain','windWorld','plantWind','plantPhase','plantAA','elapsed','skyPass','skyPhotoMix','robotShadowOn','legacyPath','sandCount','sandBeds[0]','roadProfile','waterProfile','coastalProfile','size','rayScale','teeLight','teeShade','teeShadow','staticLight','robotLight','turfMap','roughMap','stoneMap','skyMap','staticShadow','robotShadow','leafMap','reedMap','treeMap','sourcePaint','linksSkyMap','paintBounds','landscapeCode','cityLightCount','cityLamps[0]','surveyedSand','shortTurf','roughEarth','greenLight','greenShadow','refLighting','linksArt','refSky','refBounce','refDirect','coverLight','coverShadow','coverShadowOn','stableGround','arcadePalette', 'nativeArtwork','nativeSward','arenaPosterLayer'].map(k=>[k,gl.getUniformLocation(scene,k)]));
  const depthVP=gl.getUniformLocation(depth,'vp');
  gl.useProgram(depth);gl.uniform1i(gl.getUniformLocation(depth,'leafMap'),6);gl.uniform1i(gl.getUniformLocation(depth,'reedMap'),8);gl.uniform1i(gl.getUniformLocation(depth,'treeMap'),9);
  const stat=makeDepthTarget(gl,1536),dyn=makeDepthTarget(gl,1024),small=makeDepthTarget(gl,512),fine=makeDepthTarget(gl,1536),plantDepth=makeDepthTarget(gl,COVER_SHADOW_SIZE);
@@ -2272,7 +2273,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false,stableGraphics
  // Sample footing transitions on the finer mesh as well as shoreline.
  // This keeps small rotated stone bases seated on the visible terrain,
  // not just on the analytic terrain used by collision.
- if(layout.theme==='stormglass-abbey')for(const p of layout.worldProps){
+ if(layout.theme==='stormglass-abbey'||layout.theme==='tilt-arcade')for(const p of layout.worldProps){
    const foot=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>{
      const x=u*(p.w*.5+.65),z=v*(p.d*.5+.65);
      return [p.x+x*p.cs-z*p.sn,p.z+x*p.sn+z*p.cs];
@@ -2378,11 +2379,13 @@ export function view3d(canvas,{linksPreview=true,celPreview=false,stableGraphics
      center:[(xs[x]+xs[x1])*.5,(low+high)*.5,(zs[z]+zs[z1])*.5],
      half:[(xs[x1]-xs[x])*.5,(high-low)*.5,(zs[z1]-zs[z])*.5]});
  }
- const native=nativeBridge?.nativeSceneryFor(nativeKit,nativeMap.layers,{...layout,bounds,tee,pin,augustaReference,animeArt},renderedGround,surface)??{
+ const arcade=layout.theme==='tilt-arcade';
+ const native=(arcade?null:nativeBridge?.nativeSceneryFor(nativeKit,nativeMap.layers,{...layout,bounds,tee,pin,augustaReference,animeArt},renderedGround,surface))??{
    geometry:{positions:new Float32Array(0),normals:new Float32Array(0),uv:new Float32Array(0),ranges:[]},
    buildingIds:new Set(),treeIds:new Set(),stats:{trees:[],buildings:[],yards:[],triangles:0,cliff:false}
  };
- const aesthetics=buildWorld({tri,quad,box,bar,at,fringe,groundHeight:renderedGround,lakes,replaced:native,augustaReference,waterlines,shoreFinish});
+ const aesthetics=arcade?{built:[],foliage:[],flex:[],teeMarks:[],water:[]}:
+   buildWorld({tri,quad,box,bar,at,fringe,groundHeight:renderedGround,lakes,replaced:native,augustaReference,waterlines,shoreFinish});
  // Layer curated-height clumps behind the cut edges, without adding mesh
  // to greens, fairways, paths or water. Heights and types vary by habitat.
  const venue=parade?buildParadeArt({hole:layout,ground:renderedGround,tri}):ragnarok?buildRagnarokArt({hole:layout,ground:renderedGround,tri}):ashfall?buildAshfallArt({hole:layout,ground:renderedGround,tri}):city?buildCityArt({hole:layout,ground:renderedGround,tri}):creativeTerrain?buildCreativeArt({tri,quad,box,hole:{...layout,bounds,tee,pin},ground:renderedGround,arenaPoster:Boolean(nativeMap.arenaPosterLayer)}):{shell:[],grounded:[],boards:[]};
@@ -2392,7 +2395,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false,stableGraphics
  const brushKind={leaf:MAT.leafCard,grass:MAT.grassCard,fescue:MAT.fescue,heather:MAT.heather,gorse:MAT.gorse};
  const brushAllowed=(x,z,r)=>[[x,z],[x-r,z-r],[x+r,z-r],[x-r,z+r],[x+r,z+r]].every(([u,v])=>
    (!skyVoid||(layout.voidDistance?.(u,v)??0)>1.9)&&brushLand.has(mapped?layout.mappedAt(u,v):surface(u,v)));
- for(const {x,z,a,w,h,tone,kind} of denseUnderstoryBeds(brushRoute,layout.number*941+brushRegion*3389,brushRegion,brushAllowed)){
+ for(const {x,z,a,w,h,tone,kind} of (arcade?[]:denseUnderstoryBeds(brushRoute,layout.number*941+brushRegion*3389,brushRegion,brushAllowed))){
    const y=renderedGround(x,z)-.028,mat=brushKind[kind];
    for(let j=0;j<2;j++){
      const angle=a+j*1.52,dx=Math.cos(angle)*w,dz=Math.sin(angle)*w,tilt=h*.13,H=h*(1-j*.14);
@@ -2402,9 +2405,9 @@ export function view3d(canvas,{linksPreview=true,celPreview=false,stableGraphics
    }
  }
  const courseSight=makeShotOccluders(aesthetics.foliage,aesthetics.built);
- const citySight=layout.cityBlocks?.length?cityBlockSweep(layout.cityBlocks,.06):null;
+ const citySight=arcade?paradeStructureSweep(layout,renderedGround,.06):layout.cityBlocks?.length?cityBlockSweep(layout.cityBlocks,.06):null;
  const sightObstacles=citySight?{ray:(a,b)=>Boolean(citySight(a,b,.985)||courseSight.ray(a,b))}:courseSight;
- if(linksArt&&!celArt){
+ if(!arcade&&linksArt&&!celArt){
    // Scenic-only rough banks. Ground lies and the shot/camera collision
    // inputs above stay unchanged. Capped, batched cards, no extra pass.
    const roughOnly=(x,z)=>['rough','heavy'].includes(surface(x,z));
@@ -2487,7 +2490,7 @@ export function view3d(canvas,{linksPreview=true,celPreview=false,stableGraphics
  // this is still within the camera/culling and filtered shadow margins.
  const treeFlex=tagTreeFlex(aesthetics.foliage,covers,aesthetics.flightTrees??[],renderedGround);
  const omitTree=aesthetics.omit?.tree??[];
- const plantTiles=partitionPlants(filteredByRanges(aesthetics.foliage,omitTree),
+ const plantTiles=layout.theme==='tilt-arcade'?{packed:[],normals:[],ranges:[]}:partitionPlants(filteredByRanges(aesthetics.foliage,omitTree),
    filteredByRanges(treeFlex,omitTree,4));
  const sea=[];
  if(coast){
@@ -3000,8 +3003,8 @@ export function view3d(canvas,{linksPreview=true,celPreview=false,stableGraphics
    const near=!fly&&ball?[ball.x,ball.z,1-clamp((ball.y-height(ball.x,ball.z))/.55,0,1)]:[0,0,0];
    const coverArgs={eye,near,vp,motion};
    const coverView={eye,motion,horizontal,half,r,u,k,renderedGround};
-   const coverToDraw=prepareCover(coverView);
-   const shortToDraw=hole.celArt&&!hole.animeArt?[]:prepareShort(coverView);
+   const coverToDraw=currentHole.theme==='tilt-arcade'?[]:prepareCover(coverView);
+   const shortToDraw=currentHole.theme==='tilt-arcade'||hole.celArt&&!hole.animeArt?[]:prepareShort(coverView);
    const [coverLight,coverStrength]=stableGraphics?[ident,0]:shadowCover(coverToDraw,coverArgs,renderedGround,look);
 
    gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -3038,6 +3041,9 @@ export function view3d(canvas,{linksPreview=true,celPreview=false,stableGraphics
    gl.uniform4fv(loc.coastalProfile,coastalProfile);
    gl.uniform4fv(loc.paintBounds,hole.paint?.bounds??[0,0,1,1]);
    gl.uniform1i(loc.landscapeCode,hole.city?17:env?.code??0);
+   if(currentHole.theme==='tilt-arcade')gl.uniform3fv(loc.arcadePalette,[
+     [.15,.88,.92],[.79,.31,1.],[1.,.51,.19],[.48,.32,.99],[.20,1.,.64],[1.,.24,.62]
+   ][Math.floor((currentHole.number-1)/3)]);
    if(hole.city||currentHole.theme==='ragnarok'||currentHole.theme==='mycelium-deep'){
      const lamps=cityLightsFor(hole.cityLights,eye,ball?[ball.x,0,ball.z]:look,hole.city?16:12);
      gl.uniform1i(loc.cityLightCount,lamps.length/4);

@@ -245,13 +245,17 @@ export function simulate({from,target,club,spin,curve,skills,weather,seed=0,outc
    return true;
  }
  function hitObstacle(hit,a,b,velocity,phase){
-   const {t,normal,id,kind='trunk'}=hit,crown=kind==='crown',stone=kind==='stone',building=kind==='building';
+   const {t,normal,id,kind='trunk'}=hit,crown=kind==='crown',rubber=kind==='rubber',stone=rubber||kind==='stone',building=kind==='building';
    // Bark rebounds from the struck side. Leaf contact starts at the
    // entry point and is remembered so it can't restart on every frame.
    [x,y,z]=a.map((v,i)=>v+(b[i]-v)*t+(crown?0:normal[i]*.001));
    if(crown){
      crownContacts.add(id);
      [vx,vy,vz]=respondToCrown(velocity,normal,hit.resistance);
+   }else if(rubber){
+     // The pinball rails and bumpers retain lateral roll for bank shots.
+     const into=Math.min(0,velocity.reduce((sum,v,i)=>sum+v*normal[i],0));
+     [vx,vy,vz]=velocity.map((v,i)=>(v-into*normal[i])*.93-into*normal[i]*.78);
    }else [vx,vy,vz]=(building?cityWallRebound:stone?reboundFromStone:reboundFromTrunk)(velocity,normal);
    if(phase==='roll'&&(!stone||vy<.15)){y=groundY(x,z);vy=0;}
    push(phase==='roll'&&vy>0?'bounce':phase,t);

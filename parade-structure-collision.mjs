@@ -18,7 +18,38 @@ const pillars=(parts)=>parts.flatMap(([x,z,w,d,h])=>[
  box(x,z,0,w*.71,d*.71,h*.46),box(x,z,h*.46,w*.57,d*.56,h*.28),
  box(x,z,h*.74,w*.34,d*.35,h*.18),
 ]);
+const roundArcade=r=>Array.from({length:40},(_,i)=>[r*Math.cos(i*Math.PI/20),r*Math.sin(i*Math.PI/20)]);
+const RAIL=[[-5.895,-0.48],[5.895,-0.48],[6.0,-0.375],[6.0,0.375],[5.895,0.48],[-5.895,0.48],[-6.0,0.375],[-6.0,-0.375]];
+const TARGET=[[-1.095,-0.775],[1.095,-0.775],[1.2,-0.67],[1.2,0.67],[1.095,0.775],[-1.095,0.775],[-1.2,0.67],[-1.2,-0.67]];
+const flipperBand=(half,a=1,b=1)=>[...half.map(([x,z])=>[x*a,-z*b]),...half.slice().reverse().map(([x,z])=>[x*a,z*b])];
+// The shoulder of the native paddle is concave. Three convex sections
+// preserve the bevel and the taper without adding an invisible box.
+const flipperSections=[
+ [[-3.20,.73],[-3.02,.94],[-2.70,1.025],[-2.28,1.025],[-1.68,.863]],
+ [[-1.68,.863],[.83,.613]],[[.83,.613],[2.51,.47],[2.99,.37],[3.20,.194]]
+];
+const pivotRing=(cx,r)=>roundArcade(r).map(([x,z])=>[x+cx,z]);
 const art={
+ 'tilt-arcade':{
+  bumper:{contact:'rubber',parts:[],prisms:[
+   {ring:roundArcade(1.82),y:0,h:1.26},{ring:roundArcade(1.93),y:1.15,h:.30}
+  ]},
+  rail:{contact:'rubber',parts:[box(0,0,.736,11.76,.49,.108)],prisms:[
+   {ring:RAIL,y:0,h:.735}
+  ]},
+  target:{contact:'building',parts:[box(0,0,1.82,1.28,.85,.41)],prisms:[
+   {ring:TARGET,y:0,h:1.82}
+  ]},
+  flipper:{contact:'rubber',parts:[],prisms:[
+   ...flipperSections.flatMap(p=>[{ring:flipperBand(p),y:0,h:.749},{ring:flipperBand(p,.988,.94),y:.749,h:.061}]),
+   {ring:pivotRing(-2.37,.54),y:.796,h:.078},{ring:pivotRing(-2.37,.384),y:.874,h:.032}
+  ]},
+  score:form([box(0,0,0,3.0,1.69,.29),box(0,0,.27,2.32,1.34,.34),
+   box(0,0,.59,1.84,1.01,1.02),box(0,0,1.61,2.19,1.13,1.13),
+   box(0,0,2.74,2.98,1.12,1.95),box(0,0,4.69,2.85,1.14,.13),
+   box(0,0,4.81,1.13,.72,.16)]),
+  cabinet:form([box(0,0,0,5.47,2.86,.45),box(0,0,.45,4.70,2.45,5.33),box(0,0,5.78,4.92,2.56,.79)]),
+ },
  'stormglass-abbey':{
   tower:form([box(0,0,0,6.85,6.85,.35),box(0,0,.35,6.4,6.4,.31),box(0,0,.66,6.01,6.01,11.01),
    box(0,0,11.79,6.66,6.66,.14),

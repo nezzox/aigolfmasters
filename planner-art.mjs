@@ -93,9 +93,12 @@ function paintVector(r,h,surface){
  ctx.save();northUp(r);
  ctx.beginPath();ctx.rect(x0,z0,x1-x0,z1-z0);ctx.clip();
  ctx.lineJoin='round';
- const style=h.theme==='ragnarok'?ragnarokColors:h.theme==='ashfall'?ashfallColors:colors;
+ const arcade=h.theme==='tilt-arcade';
+ const style=arcade?{...colors,heavy:['#3b2856','#764ca2'],rough:['#433367','#7f5695'],
+   fairway:['#2e6172','#43a3b6'],tee:['#3b7494','#7bd8e2'],green:['#317e76','#67d8a7'],
+   sand:['#9f6350','#e39969']}:h.theme==='ragnarok'?ragnarokColors:h.theme==='ashfall'?ashfallColors:colors;
  const themeInk=paradeInk[h.theme];
- ctx.fillStyle=themeInk?themeInk.ground:h.theme==='ragnarok'?'#392c30':h.theme==='ashfall'?'#544237':h.theme==='desert-canyon'?'#6c4833':colors.rough[0];ctx.fillRect(x0,z0,x1-x0,z1-z0);
+ ctx.fillStyle=arcade?'#1e1637':themeInk?themeInk.ground:h.theme==='ragnarok'?'#392c30':h.theme==='ashfall'?'#544237':h.theme==='desert-canyon'?'#6c4833':colors.rough[0];ctx.fillRect(x0,z0,x1-x0,z1-z0);
  if(Number.isFinite(h.seaLevel)&&typeof h.coastDistance==='function'){
   const left=Math.max(x0,r.x0),right=Math.min(x1,r.x1),bottom=Math.max(z0,r.z0),top=Math.min(z1,r.z1);
   if(left<right&&bottom<top)coastInk(ctx,h,left,right,bottom,top);
@@ -126,6 +129,22 @@ function paintVector(r,h,surface){
   for(const {outline} of pools){
    pathRings(ctx,[outline]);ctx.fillStyle=themeInk?.water??'#bd4624';ctx.strokeStyle=themeInk?.rim??'#ffab56';ctx.lineWidth=.85;
    ctx.fill();ctx.stroke();
+  }
+ }
+ if(arcade){
+  pathRings(ctx,[h.arcadeDeck]);ctx.lineWidth=.85;ctx.strokeStyle='#8c73d3';ctx.stroke();
+  for(const p of h.arcadePits){
+   ctx.beginPath();ctx.ellipse(p.x,p.z,p.rx,p.rz,0,0,Math.PI*2);
+   ctx.fillStyle='#171028';ctx.strokeStyle='#ed628b';ctx.lineWidth=.67;ctx.fill();ctx.stroke();
+  }
+  for(const p of h.worldProps){
+   ctx.save();ctx.translate(p.x,p.z);ctx.rotate(p.yaw);ctx.beginPath();
+   if(p.kind==='bumper')ctx.ellipse(0,0,p.w*.5,p.d*.5,0,0,Math.PI*2);
+   else ctx.rect(-p.w*.5,-p.d*.5,p.w,p.d);
+   const hard=p.kind==='target'||p.kind==='cabinet'||p.kind==='score';
+   ctx.fillStyle=hard?'#5e3b71':'#664183';
+   ctx.strokeStyle=hard?'#ffbd77':'#77e4f0';ctx.lineWidth=.47;
+   ctx.fill();ctx.stroke();ctx.restore();
   }
  }
  // Show the actual floating island boundary in overviews and high zoom.

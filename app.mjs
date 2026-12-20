@@ -692,7 +692,9 @@ function updateMap(){
  const descriptionText=!hasAim||!preview?'':[
   'Gold curve and cross: current aim. Light-blue line: the simulated ball path.',
   draft?'The dimmed circle is the last complete estimate. It updates when you release.':previous?'The dimmed estimate shows the previous aim while the new one is calculated.':'',
-  !previous&&!draft&&(putting?finishRing:landingRing)?(putting?'Blue finish circle: up to ':'Blue landing circle: up to ')+metres((putting?finishRing:landingRing).radius)+' m from the predicted '+(putting?'stop':'landing')+' with your current golfer, club and conditions.':'',
+  !previous&&!draft&&(putting?finishRing:landingRing)?
+   (!putting&&landingRing.coreRadius?'Blue landing circle: most first landings within '+metres(landingRing.coreRadius)+' m. The faint outer boundary includes simulated misses up to '+metres(landingRing.radius)+' m.':
+    (putting?'Blue finish circle: up to ':'Blue landing circle: up to ')+metres((putting?finishRing:landingRing).radius)+' m from the predicted '+(putting?'stop':'landing')+' with your current golfer, club and conditions.'):'',
  ].filter(Boolean).join(' ');
  if(description.textContent!==descriptionText)description.textContent=descriptionText;
  const described=[players?key.id:null,descriptionText?description.id:null].filter(Boolean).join(' ');

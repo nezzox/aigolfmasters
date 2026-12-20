@@ -158,3 +158,24 @@ test('a normal drive needs a separate finish boundary after first bounce',async(
  assert.deepEqual(putted.rollout,[]);
  assert.deepEqual(putted.ring,putted.finishRing);
 });
+
+test('high Control highlights the central landing zone without changing the exact outer bound or putt read',async()=>{
+ selectHole(1);
+ const spec={from:tee,target:[0,142],club:clubs[0],skills:{...skills,control:190},curve:0,spin:0,pace:1,weather:calm};
+ const {shotPhysicalPoint}=await import('../shot-distance.mjs');
+ const result=await forecast(spec,{includeRollout:false});
+ const distances=Array.from({length:96},(_,outcomeIndex)=>{
+  const p=shotPhysicalPoint(simulate({...spec,outcomeIndex}),true);
+  return Math.hypot(p[0]-result.ring.center[0],p[1]-result.ring.center[1]);
+ }).sort((a,b)=>a-b);
+ assert.equal(result.ring.coreRadius,distances[Math.ceil(.8*96)-1]);
+ assert.equal(result.ring.radius,distances.at(-1));
+ assert(result.ring.coreRadius<result.ring.radius);
+ assert.equal(result.samples,96);
+ assert.equal((await forecast(spec,{samples:24})).ring.coreRadius,undefined);
+ assert.equal((await forecast({...spec,skills:{...skills,control:142}})).ring.coreRadius,undefined);
+ assert.equal(result.finishRing.coreRadius,undefined);
+ const putt=await forecast({from:[pin[0],pin[1]-3],target:pin,club:clubs[4],skills:spec.skills});
+ assert.equal(putt.ring.coreRadius,undefined);
+ assert.deepEqual(putt.ring,putt.finishRing);
+});

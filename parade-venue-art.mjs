@@ -1,4 +1,4 @@
-export const PARADE_WATER=50,PARADE_FALL=51,PARADE_MIST=52,PARADE_MOTE=53,PARADE_CEILING=54,PARADE_GLOW=55;
+export const PARADE_WATER=50,PARADE_FALL=51,PARADE_MIST=52,PARADE_MOTE=53,PARADE_CEILING=54,PARADE_GLOW=55,ARCADE_INK=56;
 const libraries=new Map(),loads=new Map();
 export function loadParadeAssets(theme){
  if(!loads.has(theme)){
@@ -66,6 +66,49 @@ export function buildParadeArt({hole,ground,tri},kit=libraries.get(hole.theme)){
      card(shell,PARADE_MOTE,[x,y,z-h],[x,y,z+h],[x,y+h*2,z+h],[x,y+h*2,z-h],s);
     }
    }
+  }
+ }
+ if(theme==='tilt-arcade'){
+  const colors=[[.15,.88,.92],[.79,.31,1.],[1.,.51,.19],[.48,.32,.99],[.20,1.,.64],[1.,.24,.62]];
+  const tint=colors[Math.floor((hole.number-1)/3)],pink=[1.,.18,.52],white=[.725,.91,.98];
+  const xy=(x,z,lift)=>[x,ground(x,z)+.065+lift,z];
+  const stripe=(a,b,w,ink,lift=0)=>{
+   const dx=b[0]-a[0],dz=b[1]-a[1],d=Math.hypot(dx,dz)||1,u=-dz/d*w/2,v=dx/d*w/2;
+   const n=Math.max(1,Math.ceil(d/.42));
+   for(let j=0;j<n;j++){
+    const t=j/n,q=(j+1)/n;
+    const cols=[xy(a[0]+dx*t+u,a[1]+dz*t+v,lift),xy(a[0]+dx*t-u,a[1]+dz*t-v,lift),
+     xy(a[0]+dx*q-u,a[1]+dz*q-v,lift),xy(a[0]+dx*q+u,a[1]+dz*q+v,lift)];
+    tri(shell,ink,ARCADE_INK,cols[0],cols[1],cols[2]);tri(shell,ink,ARCADE_INK,cols[0],cols[2],cols[3]);
+   }
+  };
+  const frame=hole.arcadeDeck.map(([x,z])=>[x*.952,z<7?z+.97:z-.97]);
+  for(let j=0;j<frame.length;j++)stripe(frame[j],frame[(j+1)%frame.length],.21,tint);
+  for(const p of hole.arcadePits){
+   const outline=Array.from({length:44},(_,j)=>{
+    const a=j*Math.PI/22;return [p.x+1.025*p.rx*Math.cos(a),p.z+1.025*p.rz*Math.sin(a)];
+   });
+   for(let j=0;j<outline.length;j++){
+    stripe(outline[j],outline[(j+1)%outline.length],.42,[.20,.099,.24]);
+    if(j%4<2)stripe(outline[j],outline[(j+1)%outline.length],.16,pink,.016);
+   }
+  }
+  for(const [x,z,s] of hole.arcadeArrows)for(const d of [0,.82]){
+   stripe([x-1.18,z-.54+d],[x+s*.22,z+.51+d],.12,tint);
+   stripe([x+s*.22,z+.51+d],[x+1.18,z-.54+d],.12,tint);
+  }
+  for(const p of hole.worldProps){
+   if(p.kind==='bumper'&&p.inPlay){
+    const R=p.w*.56;
+    for(let i=0;i<24;i++)if(i%4!==3){
+     const u=i*Math.PI/12,v=(i+1)*Math.PI/12;
+     stripe([p.x+R*Math.cos(u),p.z+R*Math.sin(u)],[p.x+R*Math.cos(v),p.z+R*Math.sin(v)],.13,tint);
+    }
+   }
+  }
+  for(const [x,z] of hole.arcadeCupMarks)for(let i=0;i<16;i++){
+   const a=i*Math.PI/8,b=(i+1)*Math.PI/8,r=1.03;
+   stripe([x+r*Math.cos(a),z+r*Math.sin(a)],[x+r*Math.cos(b),z+r*Math.sin(b)],.064,white);
   }
  }
  for(const pool of hole.worldPools??[]){
