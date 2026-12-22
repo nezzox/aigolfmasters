@@ -604,8 +604,9 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 @media(max-width:700px){#volume-control>span{display:none}#volume-control{gap:4px;padding-block:2px}}
 @media(max-width:360px){#volume-control{gap:2px;padding-inline:4px}#sound-volume{width:42px}}
 
-/* Round chat is anchored to the turn badge without resizing the shot map
-   when opened. Only the compact toggle occupies space in the HUD. */
+/* Put round chat alongside the hole stats on desktop. Keep the existing
+   stacked position on phones, without moving the shot planner on open. */
+.mp-chat-anchor{display:contents}
 .course-info:has(#mp-chat-toggle:not([hidden])){position:relative}
 .course-head:has(#mp-chat:not([hidden])){z-index:5}
 .mp-chat-toggle{display:flex;align-items:center;gap:6px;margin:6px 0 0 auto;padding:4px 8px;min-height:28px;pointer-events:auto;
@@ -635,4 +636,10 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .mp-chat-toggle:focus-visible,.mp-chat :focus-visible{outline:2px solid #a9ebfa;outline-offset:2px}
 @media(max-width:700px){
  .mp-chat{top:calc(100% + max(0px,var(--mp-header-bottom,175px) - var(--mp-right-bottom,135px)) + 6px)}
+}
+
+@media(min-width:701px){
+ .course-head:has(#mp-chat-toggle:not([hidden])){column-gap:100px}
+ .mp-chat-anchor:has(#mp-chat-toggle:not([hidden])){display:block;position:absolute;z-index:2;top:10px;right:calc(100% + 8px)}
+ .mp-chat-toggle{margin:0}
 }
