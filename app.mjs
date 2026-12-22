@@ -40,7 +40,8 @@ import {makeCommentary} from './golf-render-lab/commentary-audio.mjs?v=volume1';
 import * as commentaryLines from './golf-render-lab/commentary-lines.mjs';
 import {liveMultiplayerStroke,startStrokeCommentary} from './round-commentary.mjs';
 import {CAREER_FILE_LIMIT,careerFile,readCareerFile,installCareer} from './career-file.mjs';
-import {createMultiplayer,multiplayerEndpoint,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,joinPreviousGolfRoom,previousGolfPage,hasGolfSeat,SESSION_KEY,GOLF_MULTIPLAYER_API} from './multiplayer-client.mjs?v=purse1';
+import {mountRoomChat} from './room-chat.mjs';
+import {createMultiplayer,multiplayerEndpoint,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,joinPreviousGolfRoom,previousGolfPage,hasGolfSeat,SESSION_KEY,GOLF_MULTIPLAYER_API} from './multiplayer-client.mjs?v=room-chat1';
 
 // The measured survey remains a local QA option until art and all holes
 // have been reviewed. Its save namespace cannot overwrite a main round.
@@ -158,7 +159,11 @@ const playerName=playerNameSetup({onName:name=>{
  if((!surveyRequest||draftMulti)&&!mp.connected&&!mpState){mpResuming=mp.resume();if(mpResuming)showMenu('panel-multiplayer');}
 }});
 const mpStorage=()=>{try{return sessionStorage;}catch{return undefined;}};
-const mp=createMultiplayer({base:multiplayerEndpoint(location),storage:mpStorage(),onState:receiveMultiplayer,onStatus:(message,online)=>{
+const roundChat=mountRoomChat($('mp-chat-toggle'),$('mp-chat'),text=>mp.send('chat',{text}));
+function drawRoomChat(){
+ roundChat(inMatch()&&mpState.chatAvailable===true&&mpSelf?.active!==false?mpState.code:null,mpOnline,mp.chat,mpSelf?.id);
+}
+const mp=createMultiplayer({base:multiplayerEndpoint(location),storage:mpStorage(),onState:receiveMultiplayer,onChat:drawRoomChat,onStatus:(message,online)=>{
  if(!online)mpCommentaryInterrupted=true;
  const changed=message!==mpNetwork||online!==mpOnline;
  mpNetwork=message;mpOnline=online;
@@ -1091,6 +1096,7 @@ function drawMultiplayer(){
  $('mp-lobby').hidden=!connected;
  $('mp-back').textContent=match?'← Back to round':connected?'← Leave lobby':'← Main menu';
  matchHUD.hidden=matchPlayers.hidden=!match;
+ drawRoomChat();
  $('mp-lobby-code').textContent=mpState?.code??'Connecting…';
  $('mp-copy').disabled=!has;
  $('mp-leave').textContent=match?'Leave round':'Leave lobby';

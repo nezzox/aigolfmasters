@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="agm-build" content="true-courses-79.28">
+  <meta name="agm-build" content="true-courses-79.29">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172821">
   <meta name="description" content="Plan your shots on a course sketch and let your robot play all 18 holes at the Old Course.">
   <title>AI Golf Masters · 79 Preview</title>
-  <link rel="stylesheet" href="./style.css?v=true-courses-79.28">
-  <link rel="stylesheet" href="./cel-preview.css?v=true-courses-79.28">
+  <link rel="stylesheet" href="./style.css?v=true-courses-79.29">
+  <link rel="stylesheet" href="./cel-preview.css?v=true-courses-79.29">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <script type="importmap" data-native-3d>{"imports":{"three":"./golf-render-lab/vendor/three/build/three.module.js","three/addons/":"./golf-render-lab/vendor/three/addons/"}}</script>
-  <script type="module" src="./game-entry.mjs?v=true-courses-79.28"></script>
+  <script type="module" src="./game-entry.mjs?v=true-courses-79.29"></script>
 </head>
 <body class="anime-edition">
   <main class="game-shell" aria-label="Game view">
@@ -54,6 +54,19 @@
       </dl>
       <section id="mp-hud" class="mp-hud" aria-label="Multiplayer status" hidden>
         <span id="mp-turn-status" role="status">Planning</span><time id="mp-clock" aria-label="Time left to plan" hidden></time>
+      </section>
+      <button id="mp-chat-toggle" class="glass small mp-chat-toggle" type="button" aria-controls="mp-chat" aria-expanded="false" hidden>
+        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"><path d="M2 3h12v8H7l-4 3v-3H2z"/></svg>
+        <span>Chat</span><span class="mp-chat-unread" hidden></span>
+      </button>
+      <section id="mp-chat" class="mp-chat" aria-labelledby="mp-chat-title" hidden>
+        <header><div><h2 id="mp-chat-title">Round chat</h2><small>Visible to players in this round</small></div>
+          <button type="button" class="glass small mp-chat-close" aria-label="Close round chat">×</button></header>
+        <p class="mp-chat-empty">No messages yet.</p>
+        <div class="mp-chat-log" role="log" aria-label="Round messages" tabindex="0"><ol></ol></div>
+        <form><input type="text" maxlength="160" placeholder="Type a message…" aria-label="Chat message" autocomplete="off" enterkeyhint="send">
+          <button type="submit" class="primary">Send</button></form>
+        <p class="mp-chat-status" role="status"></p>
       </section>
       </div>
       <div id="mp-player-list" class="mp-player-list" role="region" aria-label="Player standings" tabindex="0" hidden>

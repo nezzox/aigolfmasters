@@ -33,6 +33,7 @@ running for active lobbies: their browser redirects to the archived 79.11
 client so it still uses the original physics.
 The v27 route adds Lantern District and solid city building contacts. Keep v26
 active for existing lobbies; their client remains pinned to 79.12.
+The v33 route adds in-round chat. Keep v32 running for existing rooms; their archived 79.28 client remains available.
 Default bind is `127.0.0.1:8793`.
 The only default browser origin is `https://nezzox.github.io`; extra comma
 separated *exact origins*, not URLs with paths or wildcards, can be supplied via
@@ -69,17 +70,21 @@ or ports.
 - Create/join return `{code,token,playerId,state}`. Store the session in the
   browser, not in a URL. Never share the token with the other players.
 - `GET /api/state?code=ABCDEF` (200): send `Authorization: Bearer <token>`.
-  Returns `{state}`. The only allowed query parameter is `code`. Poll about
-  once per second while connected. Reloading with the unexpired saved token
-  reclaims the same seat without creating a player.
+  Returns `{state}`. Poll about once per second while connected. Reloading with
+  the unexpired saved token reclaims the same seat without creating a player.
+  When the server advertises `state.chatAvailable: true`, the current client
+  may add `&chatAfter=<last seen message ID>` (start at zero). The same
+  authenticated response for an active seat then includes a `chat` array
+  of newer messages `{id,playerId,name,text}`. Older builds omit this optional
+  cursor and never receive chat bytes.
 - `POST /api/command` (200): send `Authorization: Bearer <token>`, and JSON
   containing `code`, `action` and action fields below. A legacy JSON `token`
   is also accepted, but prefer the bearer header. A conflicting pair is
-  rejected. Returns `{state}`.
+  rejected. Returns `{state}` for golf commands or `{ok:true}` for chat.
 - Errors use standard HTTP statuses and `{error,errorCode}`. Callers should
   not retry a rejected payload automatically. Ambiguous network failures can
-  be retried with the identical shot/ready payload. `429` also includes
-  `Retry-After`.
+  be retried with the identical shot/ready payload. The general API rate limit
+  includes a `Retry-After` header.
 
 A player has four cosmetic `parts`, each `{model,color}` (index 0–49 and
 `#rrggbb`), and four integer `skills` (`power,control,curve,spin`), allocating
@@ -90,6 +95,13 @@ each open lobby case-insensitively. The accepted round lengths are 6, 9, 12 and
 round always uses the full course. Each section uses consecutive holes.
 
 ## Commands and phase machine
+
+- `chat`: an active seat may send `{text}` of up to 160 UTF-16 code units.
+  The room server supplies the sender identity and sequence number, limits
+  messages to one per 1.2 seconds per seat, and keeps only the last 32 in memory
+  for that room. Chat does not alter shot/replay state or its revision and is
+  delivered through the authenticated poll. The browser renders messages as
+  plain text, not markup.
 
 - `start`: only the current host, when the lobby includes 2–6 active players.
   Begin at the selected first hole, `turn:1`. Thereafter `turn` strictly increases across holes.

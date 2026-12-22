@@ -69,9 +69,11 @@ export function createServer({origins=[],trustProxy=false,clock=Date.now,maxRoom
        throw new GameError(429,'rate_limited','Too many requests. Try again shortly.');
      }
      if(path==='/api/state'){
-       const code=url.searchParams.get('code');
-       if(!code||url.searchParams.size!==1)throw new GameError(400,'invalid_request','Provide only a lobby code in the URL.');
-       reply(200,game.read(code,bearer(req)));return;
+       const code=url.searchParams.get('code'),after=url.searchParams.get('chatAfter');
+       if(!code||url.searchParams.size!==(after===null?1:2)||url.searchParams.getAll('code').length!==1||
+          (after!==null&&(!/^\d{1,16}$/.test(after)||!Number.isSafeInteger(Number(after)))))
+         throw new GameError(400,'invalid_request','Provide a lobby code and, optionally, a chat position.');
+       reply(200,game.read(code,bearer(req),after===null?undefined:Number(after)));return;
      }
      if(url.search)throw new GameError(400,'invalid_request','Unexpected query parameters.');
      const body=await readJson(req);

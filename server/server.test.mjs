@@ -570,3 +570,39 @@ test('both new championship venues run independent authoritative replays',async 
   assert.equal(next.turn,settled.turn+1);
  }
 });
+
+test('room chat is opt-in, authenticated, ordered, and independent of play state',async t=>{
+ let time=1000;
+ const h=await harness(t,{clock:()=>time}),a=await h.create('Alice'),b=await h.join(a.code,'Bob'),other=await h.create('Other');
+ const chat=(who,after=0,expect=200)=>h.checked('/api/state?code='+who.code+'&chatAfter='+after,{token:who.token},expect);
+ const {state:before}=await h.command(a,'start');
+ assert.equal(before.chatAvailable,true);
+ assert.deepEqual((await chat(b)).chat,[]);
+ const msg='Hallå 🏌️ <b>ny runda</b>';
+ await h.command(a,'chat',{text:'  '+msg+'  ',name:'Spoofed',id:900});
+ const received=await chat(b);
+ assert.deepEqual(received.state,before);
+ assert.deepEqual(received.chat,[{id:1,playerId:a.playerId,name:'Alice',text:msg}]);
+ assert(!Object.hasOwn(await h.read(b),'chat'));
+ assert.deepEqual((await chat(b,1)).chat,[]);
+ assert.deepEqual((await chat(other)).chat,[]);
+ assert.equal((await chat({...b,code:other.code},0,401)).errorCode,'unauthorized');
+ assert.equal((await chat({code:a.code},0,401)).errorCode,'unauthorized');
+ assert.equal((await chat(b,'1&chatAfter=2',400)).errorCode,'invalid_request');
+ assert.equal((await chat(b,'-1',400)).errorCode,'invalid_request');
+ assert.equal((await h.command(b,'chat',{text:'    '},400)).errorCode,'invalid_request');
+ assert.equal((await h.command(b,'chat',{text:'X'.repeat(161)},400)).errorCode,'invalid_request');
+ assert.equal((await h.command(a,'chat',{text:'Too soon'},429)).errorCode,'chat_rate_limited');
+ time+=1250;
+ await h.command(b,'chat',{text:'Second line'});
+ assert.deepEqual((await chat(a,1)).chat.map(x=>x.text),['Second line']);
+ for(let i=0;i<32;i++){
+  time+=1250;
+  await h.command(a,'chat',{text:String(i)});
+ }
+ const newest=(await chat(b)).chat;
+ assert.equal(newest.length,32);
+ assert.deepEqual([newest[0].id,newest.at(-1).id],[3,34]);
+ await h.command(b,'leave');
+ assert.equal((await chat(b,0,401)).errorCode,'unauthorized');
+});

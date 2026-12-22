@@ -112,6 +112,8 @@ export function strokeOrder(players,pin){
  return playing.sort((a,b)=>distanceSquared(b)-distanceSquared(a));
 }
 
+const CHAT_RETENTION=32, CHAT_LIMIT=160, CHAT_INTERVAL=1200;
+
 export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
  const rooms=new Map();
  function weather(room,now){
@@ -124,7 +126,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
    const h=roomHole(room);
    return {
      code:room.code,courseId:room.course.id,phase:room.phase,hostId:room.hostId,length:room.length,firstHole:room.firstHole,lastHole:room.lastHole,section:room.section,hole:room.hole,turn:room.turn,
-     revision:room.revision,par:h.par,meters:h.length,weather:room.weather,deadline:null,
+     revision:room.revision,chatAvailable:true,par:h.par,meters:h.length,weather:room.weather,deadline:null,
      canStart:room.phase==='lobby'&&active(room).length>=2,finishedReason:room.finishedReason,
      prize:{pool:room.prizePool??multiplayerPrizePool(room.length,active(room).length),roundId:room.roundId,awards:room.prizeAwards},
      players:room.players.map(({id,name,parts,skills,bag,ball,strokes,done,score,active,lastSeen,holeReason})=>({
@@ -237,7 +239,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
      fail(409,'name_taken','That player name is already in this lobby.');
    const token=randomBytes(24).toString('base64url');
    const p={...profile,id:randomBytes(8).toString('hex'),token,ball:roomHole(room).tee.slice(),
-     lastSeen:now,active:true,done:false,strokes:0,score:[],holeReason:null,lastSubmission:null,lastReady:0};
+     lastSeen:now,active:true,done:false,strokes:0,score:[],holeReason:null,lastSubmission:null,lastReady:0,lastChatAt:-Infinity};
    room.players.push(p);room.tokens.set(token,p);room.lastLobbyAction=now;bump(room);
    if(!room.hostId)room.hostId=p.id;
    return {code:room.code,token,playerId:p.id,state:state(room,now)};
@@ -271,7 +273,7 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
    const room={code,course,seed:randomInt(1,1_000_000),length:value.length,phase:'lobby',hole:section.first,firstHole:section.first,lastHole:section.last,section:section.id,turn:0,
      hostId:null,revision:0,players:[],shots:[],pending:new Map(),ready:new Set(),tokens:new Map(),
      startedAt:null,closedAt:null,lastLobbyAction:now,finishedReason:null,
-     roundId:randomBytes(16).toString('hex'),prizePool:null,prizeAwards:[]};
+     roundId:randomBytes(16).toString('hex'),prizePool:null,prizeAwards:[],chat:[],nextChatId:1};
    room.weather=weather(room,now);
    const reply=newPlayer(profile,room,now);rooms.set(code,room);return reply;
  }
@@ -294,6 +296,19 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
    }
    if(!p.active)fail(409,'inactive_player','You left this round and can now only view it.');
    switch(action){
+    case 'chat': {
+     if(typeof value.text!=='string'||value.text.length>CHAT_LIMIT)
+      invalid('Messages may contain up to '+CHAT_LIMIT+' characters.');
+     const text=value.text.replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu,' ').trim();
+     if(!text)invalid('Enter a message.');
+     if(now-p.lastChatAt<CHAT_INTERVAL)
+      fail(429,'chat_rate_limited','Wait a moment before sending another message.');
+     p.lastChatAt=now;
+     room.chat.push({id:room.nextChatId++,playerId:p.id,name:p.name,text});
+     if(room.chat.length>CHAT_RETENTION)room.chat.shift();
+     // Chat never bumps the golf revision or affects planning/replay.
+     return {ok:true};
+    }
     case 'start': {
      if(room.hostId!==p.id)fail(403,'host_only','Only the host can start the round.');
      if(room.startedAt!==null)break;
@@ -324,7 +339,12 @@ export function createGame({clock=Date.now,maxRooms=80,allowDraft=false}={}){
  }
  return {
    create,join,command,prune,
-   read(code,token){const now=clock(),{room}=auth(code,token,now);return {state:state(room,now)};},
+   read(code,token,chatAfter){
+    const now=clock(),{room,player}=auth(code,token,now);
+    const reply={state:state(room,now)};
+    if(chatAfter!==undefined&&player.active)reply.chat=room.chat.filter(message=>message.id>chatAfter);
+    return reply;
+   },
    get roomCount(){return rooms.size;},
  };
 }

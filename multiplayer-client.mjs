@@ -1,4 +1,5 @@
-export const SESSION_KEY='agm.multiplayer.v32';
+export const SESSION_KEY='agm.multiplayer.v33';
+export const V32_SESSION_KEY='agm.multiplayer.v32';
 export const V31_SESSION_KEY='agm.multiplayer.v31';
 export const V30_SESSION_KEY='agm.multiplayer.v30';
 export const V29_SESSION_KEY='agm.multiplayer.v29';
@@ -44,7 +45,8 @@ const V14_API='https://85.121.124.60/ai-golf-v14';
 const V15_API='https://85.121.124.60/ai-golf-v15';
 const V16_API='https://85.121.124.60/ai-golf-v16';
 const V17_API='https://85.121.124.60/ai-golf-v17';
-export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v32';
+export const GOLF_MULTIPLAYER_API='https://85.121.124.60/ai-golf-v33';
+const V32_API='https://85.121.124.60/ai-golf-v32';
 const V31_API='https://85.121.124.60/ai-golf-v31';
 const V30_API='https://85.121.124.60/ai-golf-v30';
 const V29_API='https://85.121.124.60/ai-golf-v29';
@@ -111,6 +113,7 @@ export function hasGolfSeat(storage,key){
 
 export const hasPreviousGolfSeat=storage=>hasGolfSeat(storage,PREVIOUS_SESSION_KEY);
 export function previousGolfPage(storage){
+ if(hasGolfSeat(storage,V32_SESSION_KEY))return './compat-v32.html';
  if(hasGolfSeat(storage,V31_SESSION_KEY))return './compat-v31.html';
  if(hasGolfSeat(storage,V30_SESSION_KEY))return './compat-v30.html';
  if(hasGolfSeat(storage,V29_SESSION_KEY))return './compat-v29.html';
@@ -147,7 +150,7 @@ export function previousGolfPage(storage){
 // the accepted old seat to the archived client instead of replaying it here.
 export async function joinPreviousGolfRoom(code,player,storage,fetcher=globalThis.fetch){
  if(!storage)return false;
- for(const [base,legacy,key] of [[V31_API,false,V31_SESSION_KEY],[V30_API,false,V30_SESSION_KEY],[V29_API,false,V29_SESSION_KEY],[V28_API,false,V28_SESSION_KEY],[V27_API,false,V27_SESSION_KEY],[V26_API,false,V26_SESSION_KEY],[V25_API,false,V25_SESSION_KEY],[V24_API,false,V24_SESSION_KEY],[V23_API,false,V23_SESSION_KEY],[V22_API,false,V22_SESSION_KEY],[V21_API,false,V21_SESSION_KEY],[V20_API,false,V20_SESSION_KEY],[V19_API,false,V19_SESSION_KEY],[V18_API,false,V18_SESSION_KEY],[V17_API,false,V17_SESSION_KEY],[V16_API,false,V16_SESSION_KEY],[V15_API,false,V15_SESSION_KEY],[V14_API,false,V14_SESSION_KEY],[V13_API,false,V13_SESSION_KEY],[V12_API,false,V12_SESSION_KEY],[V11_API,false,V11_SESSION_KEY],[V10_API,false,V10_SESSION_KEY],[V9_API,false,V9_SESSION_KEY],[V8_API,false,V8_SESSION_KEY],[V7_API,false,V7_SESSION_KEY],[V6_API,false,V6_SESSION_KEY],[V5_API,false,V5_SESSION_KEY],[V4_API,false,V4_SESSION_KEY],[PREVIOUS_API,false,PREVIOUS_SESSION_KEY],[LEGACY_API,true,PREVIOUS_SESSION_KEY]]){
+ for(const [base,legacy,key] of [[V32_API,false,V32_SESSION_KEY],[V31_API,false,V31_SESSION_KEY],[V30_API,false,V30_SESSION_KEY],[V29_API,false,V29_SESSION_KEY],[V28_API,false,V28_SESSION_KEY],[V27_API,false,V27_SESSION_KEY],[V26_API,false,V26_SESSION_KEY],[V25_API,false,V25_SESSION_KEY],[V24_API,false,V24_SESSION_KEY],[V23_API,false,V23_SESSION_KEY],[V22_API,false,V22_SESSION_KEY],[V21_API,false,V21_SESSION_KEY],[V20_API,false,V20_SESSION_KEY],[V19_API,false,V19_SESSION_KEY],[V18_API,false,V18_SESSION_KEY],[V17_API,false,V17_SESSION_KEY],[V16_API,false,V16_SESSION_KEY],[V15_API,false,V15_SESSION_KEY],[V14_API,false,V14_SESSION_KEY],[V13_API,false,V13_SESSION_KEY],[V12_API,false,V12_SESSION_KEY],[V11_API,false,V11_SESSION_KEY],[V10_API,false,V10_SESSION_KEY],[V9_API,false,V9_SESSION_KEY],[V8_API,false,V8_SESSION_KEY],[V7_API,false,V7_SESSION_KEY],[V6_API,false,V6_SESSION_KEY],[V5_API,false,V5_SESSION_KEY],[V4_API,false,V4_SESSION_KEY],[PREVIOUS_API,false,PREVIOUS_SESSION_KEY],[LEGACY_API,true,PREVIOUS_SESSION_KEY]]){
   const res=await fetcher(base+'/api/join',{
    method:'POST',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(6500),
    headers:{'Content-Type':'application/json'},body:JSON.stringify({code,player,supportsCourses:true})
@@ -162,8 +165,8 @@ export async function joinPreviousGolfRoom(code,player,storage,fetcher=globalThi
  }
  return false;
 }
-export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,legacyBase=null,fetcher=globalThis.fetch,onState=()=>{},onStatus=()=>{}}={}){
- let session=null,timer=null,last=null,generation=0,retries=0;
+export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,legacyBase=null,fetcher=globalThis.fetch,onState=()=>{},onStatus=()=>{},onChat=()=>{}}={}){
+ let session=null,timer=null,last=null,generation=0,retries=0,chat=[],chatAfter=0;
  function stored(){
   try{
    const s=JSON.parse(storage?.getItem(SESSION_KEY));
@@ -177,7 +180,7 @@ export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,legacyBase=
   try{if(session)storage?.setItem(SESSION_KEY,JSON.stringify(session));else storage?.removeItem(SESSION_KEY);}catch{}
  }
  function signedOut(){
-  generation++;clearTimeout(timer);session=null;last=null;retries=0;cache();
+  generation++;clearTimeout(timer);session=null;last=null;retries=0;chat=[];chatAfter=0;cache();
  }
  function apply(state){
   if(!state||!Array.isArray(state.players)||!Number.isInteger(state.revision))throw Error('The server returned an invalid lobby response.');
@@ -203,9 +206,17 @@ export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,legacyBase=
  async function poll(epoch){
   if(!session||epoch!==generation)return;
   try{
-   const r=await request('/api/state?code='+encodeURIComponent(session.code),null,session);
+   // Only request chat deltas from a server advertising support. Old lobbies
+   // use the unmodified query and never receive chat bytes.
+   const query=last?.chatAvailable===true?'&chatAfter='+chatAfter:'';
+   const r=await request('/api/state?code='+encodeURIComponent(session.code)+query,null,session);
    if(epoch!==generation)return;
    retries=0;onStatus('',true);apply(r.state);
+   if(Array.isArray(r.chat)&&r.chat.length){
+    const fresh=r.chat.filter(m=>Number.isSafeInteger(m?.id)&&m.id>chatAfter&&
+      typeof m.playerId==='string'&&typeof m.name==='string'&&typeof m.text==='string');
+    if(fresh.length){chatAfter=fresh.at(-1).id;chat=chat.concat(fresh).slice(-32);onChat();}
+   }
   }catch(e){
    if(epoch!==generation)return;
    if([401,403,404,410].includes(e.status)){
@@ -256,5 +267,6 @@ export function createMultiplayer({base=GOLF_MULTIPLAYER_API,storage,legacyBase=
   get connected(){return Boolean(session);},
   get legacy(){return Boolean(session?.legacy);},
   get seat(){return session?.playerId??null;},
+ get chat(){return chat;},
  };
 }

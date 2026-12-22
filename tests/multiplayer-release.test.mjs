@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {SESSION_KEY as archivedV77Key,GOLF_MULTIPLAYER_API as archivedV77Api} from '../releases/true-courses-77/multiplayer-client.mjs';
-import {createMultiplayer,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,hasPreviousGolfSeat,joinPreviousGolfRoom,PREVIOUS_SESSION_KEY,V4_SESSION_KEY,V5_SESSION_KEY,V6_SESSION_KEY,V7_SESSION_KEY,V8_SESSION_KEY,V9_SESSION_KEY,V10_SESSION_KEY,V11_SESSION_KEY,V12_SESSION_KEY,V13_SESSION_KEY,V14_SESSION_KEY,V15_SESSION_KEY,V16_SESSION_KEY,V17_SESSION_KEY,V18_SESSION_KEY,V25_SESSION_KEY,V26_SESSION_KEY,V27_SESSION_KEY,V28_SESSION_KEY,V29_SESSION_KEY,V30_SESSION_KEY,V31_SESSION_KEY,GOLF_MULTIPLAYER_API,previousGolfPage,SESSION_KEY} from '../multiplayer-client.mjs';
+import {createMultiplayer,multiplayerWaitingGolfer,multiplayerBallMarkers,multiplayerSceneBalls,hasPreviousGolfSeat,joinPreviousGolfRoom,PREVIOUS_SESSION_KEY,V4_SESSION_KEY,V5_SESSION_KEY,V6_SESSION_KEY,V7_SESSION_KEY,V8_SESSION_KEY,V9_SESSION_KEY,V10_SESSION_KEY,V11_SESSION_KEY,V12_SESSION_KEY,V13_SESSION_KEY,V14_SESSION_KEY,V15_SESSION_KEY,V16_SESSION_KEY,V17_SESSION_KEY,V18_SESSION_KEY,V25_SESSION_KEY,V26_SESSION_KEY,V27_SESSION_KEY,V28_SESSION_KEY,V29_SESSION_KEY,V30_SESSION_KEY,V31_SESSION_KEY,V32_SESSION_KEY,GOLF_MULTIPLAYER_API,previousGolfPage,SESSION_KEY} from '../multiplayer-client.mjs';
 
 const base='https://test.invalid/new',legacyBase='https://test.invalid/old';
 const state={players:[],revision:1},seat={code:'QATEST',token:'example-token',playerId:'player',state};
@@ -268,7 +268,7 @@ test('v16 seats and joins stay on the original shot simulator when v17 adds roug
 test('v17 lobby stays on the v77 weather, course and equipment snapshot during the v18 release',async()=>{
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  assert.equal(V17_SESSION_KEY,archivedV77Key);
- assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v32$/);
+ assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v33$/);
  assert.notEqual(GOLF_MULTIPLAYER_API,archivedV77Api);
  assert(await joinPreV29Room(seat.code,{name:'Old room'},storage,async url=>{
    if(/ai-golf-v(?:1[89]|2[012345678])\/api\/join$/.test(url))return json({errorCode:'room_not_found'},404);
@@ -364,7 +364,7 @@ test('v23 rooms retain the 79.6 client after the fairway roll release',async()=>
 test('v24 rooms retain the 79.9 fairway physics',async()=>{
  const archived=await import('../releases/true-courses-79.9/multiplayer-client.mjs');
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
- assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v32$/);
+ assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v33$/);
  assert.match(archived.GOLF_MULTIPLAYER_API,/\/ai-golf-v24$/);
  assert(await joinPreV29Room(seat.code,{name:'Old room'},storage,async url=>{
    if(/ai-golf-v2[5678]\//.test(url))return json({errorCode:'room_not_found'},404);
@@ -380,7 +380,7 @@ test('v24 rooms retain the 79.9 fairway physics',async()=>{
 test('existing v25 rooms keep the old recovery physics independently of newer rooms',async()=>{
  const archived=await import('../releases/true-courses-79.11/multiplayer-client.mjs');
  assert.equal(V25_SESSION_KEY,archived.SESSION_KEY);
- assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v32$/);
+ assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v33$/);
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  assert(await joinPreV29Room(seat.code,{name:'Old room'},storage,async url=>{
   if(/ai-golf-v2[678]\//.test(url))return json({errorCode:'room_not_found'},404);
@@ -396,7 +396,7 @@ test('existing v25 rooms keep the old recovery physics independently of newer ro
 test('existing v26 rooms still keep 79.12',async()=>{
  const archived=await import('../releases/true-courses-79.12/multiplayer-client.mjs');
  assert.equal(V26_SESSION_KEY,archived.SESSION_KEY);
- assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v32$/);
+ assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v33$/);
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  assert(await joinPreV29Room(seat.code,{name:'Old room'},storage,async url=>{
   if(/ai-golf-v2[78]\//.test(url))return json({errorCode:'room_not_found'},404);
@@ -412,7 +412,7 @@ test('existing v26 rooms still keep 79.12',async()=>{
 test('v27 city rooms still keep 79.17',async()=>{
  const archived=await import('../releases/true-courses-79.17/multiplayer-client.mjs');
  assert.equal(V27_SESSION_KEY,archived.SESSION_KEY);
- assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v32$/);
+ assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v33$/);
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  assert(await joinPreV29Room(seat.code,{name:'Old room'},storage,async url=>{
   if(url.includes('/ai-golf-v28/'))return json({errorCode:'room_not_found'},404);
@@ -428,7 +428,7 @@ test('v27 city rooms still keep 79.17',async()=>{
 test('v28 Ashfall rooms finish on 79.19 while the five new courses use v29',async()=>{
  const archived=await import('../releases/true-courses-79.19/multiplayer-client.mjs');
  assert.equal(V28_SESSION_KEY,archived.SESSION_KEY);
- assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v32$/);
+ assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v33$/);
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  assert(await joinPreV29Room(seat.code,{name:'Old room'},storage,async url=>{
   assert.equal(url,archived.GOLF_MULTIPLAYER_API+'/api/join');return json(seat);
@@ -447,9 +447,10 @@ const joinPreV29Room=(code,player,storage,fetcher)=>joinPreviousGolfRoom(code,pl
 test('v29 Zephyr rooms finish on 79.21; new rooms use the v32 course build',async()=>{
  const archived=await import('../releases/true-courses-79.21/multiplayer-client.mjs');
  assert.equal(V29_SESSION_KEY,archived.SESSION_KEY);
- assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v32$/);
+ assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v33$/);
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  assert(await joinPreviousGolfRoom(seat.code,{name:'Old Zephyr room'},storage,async url=>{
+  if(url.endsWith('/ai-golf-v32/api/join'))return json({errorCode:'room_not_found'},404);
   if(url.endsWith('/ai-golf-v31/api/join'))return json({errorCode:'room_not_found'},404);
   if(url.endsWith('/ai-golf-v30/api/join'))return json({errorCode:'room_not_found'},404);
   assert.equal(url,archived.GOLF_MULTIPLAYER_API+'/api/join');return json(seat);
@@ -464,9 +465,10 @@ test('v29 Zephyr rooms finish on 79.21; new rooms use the v32 course build',asyn
 test('v30 rooms stay on archived 79.23 after the v31 course release',async()=>{
  const archived=await import('../releases/true-courses-79.23/multiplayer-client.mjs');
  assert.equal(V30_SESSION_KEY,archived.SESSION_KEY);
- assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v32$/);
+ assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v33$/);
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  assert(await joinPreviousGolfRoom(seat.code,{name:'Old v30 room'},storage,async url=>{
+  if(url.endsWith('/ai-golf-v32/api/join'))return json({errorCode:'room_not_found'},404);
   if(url.endsWith('/ai-golf-v31/api/join'))return json({errorCode:'room_not_found'},404);
   assert.equal(url,archived.GOLF_MULTIPLAYER_API+'/api/join');return json(seat);
  }));
@@ -482,9 +484,10 @@ test('v30 rooms stay on archived 79.23 after the v31 course release',async()=>{
 test('v31 rooms stay on archived 79.27, retaining Stable graphics, after the v32 course release',async()=>{
  const archived=await import('../releases/true-courses-79.27/multiplayer-client.mjs');
  assert.equal(V31_SESSION_KEY,archived.SESSION_KEY);
- assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v32$/);
+ assert.match(GOLF_MULTIPLAYER_API,/\/ai-golf-v33$/);
  const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  assert(await joinPreviousGolfRoom(seat.code,{name:'Old v31 room'},storage,async url=>{
+  if(url.endsWith('/ai-golf-v32/api/join'))return json({errorCode:'room_not_found'},404);
   assert.equal(url,archived.GOLF_MULTIPLAYER_API+'/api/join');return json(seat);
  }));
  assert.equal(previousGolfPage(storage),'./compat-v31.html');
@@ -495,4 +498,19 @@ test('v31 rooms stay on archived 79.27, retaining Stable graphics, after the v32
  assert.match(compat,/id="stable-graphics"/);
  const compatModule=await readFile(new URL('../compat-v31.mjs',import.meta.url),'utf8');
  assert.match(compatModule,/true-courses-79\.27\/multiplayer-client\.mjs/);
+});
+
+test('v32 lobby remains reachable on unchanged 79.28 while new lobbies use v33 chat',async()=>{
+ const archived=await import('../releases/true-courses-79.28/multiplayer-client.mjs');
+ assert.equal(V32_SESSION_KEY,archived.SESSION_KEY);
+ assert.match(GOLF_MULTIPLAYER_API,/ai-golf-v33$/);
+ const saved=new Map(),storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
+ assert(await joinPreviousGolfRoom(seat.code,{name:'Old v32 room'},storage,async url=>{
+  assert.equal(url,archived.GOLF_MULTIPLAYER_API+'/api/join');return json(seat);
+ }));
+ assert.equal(previousGolfPage(storage),'./compat-v32.html');
+ assert(saved.has(V32_SESSION_KEY));assert(!saved.has(SESSION_KEY));
+ const compat=await readFile(new URL('../compat-v32.html',import.meta.url),'utf8');
+ assert.match(compat,/name="agm-compatibility" content="v32"/);
+ assert(compat.includes('true-courses-79.28/app.mjs')&&!compat.includes('game-entry.mjs'));
 });

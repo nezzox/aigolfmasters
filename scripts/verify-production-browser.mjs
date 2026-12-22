@@ -237,6 +237,68 @@ try{
   await host.context.close();await guest.context.close();
   console.log('Local multiplayer: create, join, refresh/reclaim, both clients started and planning.');
  }
+ if(only==='chat'){
+  const host=await seeded('Chat Host',{width:1280,height:900});
+  const guest=await seeded('Chat Guest',{width:390,height:844},{isMobile:true});
+  const a=host.page,b=guest.page;
+  assert.equal(await a.locator('#mp-chat-toggle').isVisible(),false,'Chat is absent outside a live round');
+  await a.locator('#menu-multiplayer').click();await a.locator('#mp-create').click();
+  await a.waitForFunction(()=>/^[A-Z0-9]{6}$/.test(document.querySelector('#mp-lobby-code').textContent));
+  const code=await a.locator('#mp-lobby-code').textContent();
+  await b.locator('#menu-multiplayer').click();await b.locator('#mp-code-input').fill(code);await b.locator('#mp-join').click();
+  await a.locator('#mp-players').getByText('Chat Guest',{exact:false}).first().waitFor();
+  await a.locator('#mp-start').click();
+  async function plan(p){
+   await p.waitForFunction(()=>!document.querySelector('#skip-fly').hidden||document.querySelector('#view-label').textContent.includes('AT THE BALL'),{},{timeout});
+   if(await p.locator('#skip-fly').isVisible())await p.locator('#skip-fly').click();
+   await shotPlan(p);
+   if(await p.locator('#hole-goal-dialog').isVisible())await p.locator('#hole-goal-dialog button').click();
+   await p.locator('#shot-planner').waitFor();
+  }
+  await Promise.all([plan(a),plan(b)]);
+  const status=await svgBox('#mp-turn-status',a),toggle=await svgBox('#mp-chat-toggle',a);
+  assert.ok(toggle.top>=status.bottom,'The chat toggle belongs below the turn badge');
+  assert.ok(Math.abs(toggle.right-status.right)<=1,'The chat toggle aligns with the turn badge');
+  const mapBefore=await svgBox('#map',a);
+  await a.locator('#mp-chat-toggle').click();
+  assert.deepEqual(await svgBox('#map',a),mapBefore,'Opening chat does not resize or move aim');
+  const input=p=>p.getByRole('textbox',{name:'Chat message',exact:true});
+  const message='Snygg putt! 🏌️';
+  await input(a).fill(message);await input(a).press('Enter');
+  const aLog=a.getByRole('log',{name:'Round messages'}),bLog=b.getByRole('log',{name:'Round messages'});
+  await aLog.getByText(message,{exact:true}).waitFor();
+  await b.getByRole('button',{name:'Round chat, 1 unread'}).waitFor();
+  await b.locator('#mp-chat-toggle').click();
+  assert.equal(await bLog.getByText('Chat Host',{exact:true}).count(),1);
+  assert.equal(await bLog.getByText(message,{exact:true}).count(),1);
+  for(const p of [a,b])await layout(p,'#mp-chat');
+  const mobileChat=await svgBox('#mp-chat',b),roster=await svgBox('#mp-player-list',b);
+  assert.ok(mobileChat.top>=roster.bottom,'Chat sits below the mobile standings');
+  await input(b).fill('Tack!');await b.getByRole('button',{name:'Send',exact:true}).click();
+  await aLog.getByText('Tack!',{exact:true}).waitFor();
+  await bLog.getByText('Tack!',{exact:true}).waitFor();
+  await renderShotImage(a,'round-chat-desktop');
+  await renderShotImage(b,'round-chat-mobile');
+  assert.equal(await a.locator('#strokes').textContent(),'0','Typing and sending do not hit a stroke');
+  for(const p of [a,b]){
+   await input(p).press('Escape');
+   assert.equal(await p.locator('#mp-chat').isVisible(),false);
+   assert.equal(await p.locator('#mp-chat-toggle').evaluate(node=>node===document.activeElement),true);
+   await p.locator('#map').focus();await p.keyboard.press('ArrowUp');await p.locator('#swing').click();
+  }
+  await a.waitForFunction(()=>document.querySelector('#mp-turn-status').textContent.includes('Replay'));
+  await a.locator('#mp-chat-toggle').click();
+  await renderShotImage(a,'round-chat-replay');
+  const raw='Bra slag! <b>next hole</b>';
+  await input(a).fill(raw);await input(a).press('Enter');
+  await b.getByRole('button',{name:'Round chat, 1 unread'}).waitFor();
+  await b.locator('#mp-chat-toggle').click();
+  await bLog.getByText(raw,{exact:true}).waitFor();
+  assert.equal(await bLog.locator('b').count(),0,'Markup is literal text');
+  await host.context.close();await guest.context.close();
+  console.log('Round chat: two authenticated browser players, desktop/phone placement, bidirectional messages, plain text, unread and Escape, no aim layout change, and replay chat.');
+ }
+
  if(!only||only==='workshop'){
  const {page,context}=await seeded('Workshop Fixture',{width:1110,height:840});
  const portrait=page.locator('#portrait');

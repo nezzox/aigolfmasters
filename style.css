@@ -603,3 +603,36 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 #sound-volume-value{min-width:3.1ch;text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:700px){#volume-control>span{display:none}#volume-control{gap:4px;padding-block:2px}}
 @media(max-width:360px){#volume-control{gap:2px;padding-inline:4px}#sound-volume{width:42px}}
+
+/* Round chat is anchored to the turn badge without resizing the shot map
+   when opened. Only the compact toggle occupies space in the HUD. */
+.course-info:has(#mp-chat-toggle:not([hidden])){position:relative}
+.course-head:has(#mp-chat:not([hidden])){z-index:5}
+.mp-chat-toggle{display:flex;align-items:center;gap:6px;margin:6px 0 0 auto;padding:4px 8px;min-height:28px;pointer-events:auto;
+ background:#102b3ced;color:#e7f7ff;border:1px solid #85c7de80;border-radius:6px;font-weight:700}
+.mp-chat-toggle:hover,.mp-chat-toggle[aria-expanded=true]{background:#24556b}
+.mp-chat-toggle svg{width:14px;height:14px}
+.mp-chat-unread{padding:0 5px;border-radius:12px;background:#ffe19a;color:#322510;font-size:.67rem}
+.mp-chat{position:absolute;top:calc(100% + 6px);right:0;width:min(330px,calc(100vw - 2*var(--left)));pointer-events:auto;
+ display:flex;flex-direction:column;padding:10px;gap:7px;max-height:min(310px,46dvh);
+ color:#e7f7ff;background:#142b3a;border:1px solid #83c6dcad;border-radius:9px;box-shadow:0 9px 26px #08192399;text-shadow:none}
+.mp-chat header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mp-chat h2{color:#eefaff;font:800 .85rem/1.1 var(--font);letter-spacing:0}
+.mp-chat small,.mp-chat-empty{font-size:.72rem;color:#c1d9e8}
+.mp-chat-close{min-width:30px;min-height:28px;color:#e7f7ff;background:#244858;font:750 1.15rem/1 var(--font)}
+.mp-chat-empty,.mp-chat-status{margin:0}
+.mp-chat-log{min-height:0;max-height:144px;overflow:auto;overscroll-behavior:contain;scrollbar-color:#77a7b9 #17303f}
+.mp-chat-log ol{list-style:none;margin:0;padding:0}
+.mp-chat-log li{display:grid;grid-template-columns:minmax(0,30%) minmax(0,1fr);gap:7px;padding:4px 1px;border-top:1px solid #82bfd236;
+ font-size:.78rem;line-height:1.35;overflow-wrap:anywhere}
+.mp-chat-log strong{color:#9fe0ed}.mp-chat-log [data-self] strong{color:#ffe19a}
+.mp-chat form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.mp-chat input{min-width:0;width:100%;min-height:36px;border:1px solid #6395ab;border-radius:5px;padding:4px 7px;background:#0d202d;color:#eefaff;font-size:1rem}
+.mp-chat input::placeholder{color:#aecbdc}
+.mp-chat form .primary{padding:4px 9px;border-color:#ffe7b0;background:#f5cf7a;color:#282119;font-size:.77rem}
+.mp-chat-status{color:#ffd69c;font-size:.71rem}
+.mp-chat-status:empty{display:none}
+.mp-chat-toggle:focus-visible,.mp-chat :focus-visible{outline:2px solid #a9ebfa;outline-offset:2px}
+@media(max-width:700px){
+ .mp-chat{top:calc(100% + max(0px,var(--mp-header-bottom,175px) - var(--mp-right-bottom,135px)) + 6px)}
+}
