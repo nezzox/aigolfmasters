@@ -442,7 +442,7 @@ test('v28 Ashfall rooms finish on 79.19 while the five new courses use v29',asyn
 
 
 const joinPreV29Room=(code,player,storage,fetcher)=>joinPreviousGolfRoom(code,player,storage,(url,opts)=>
- /\/ai-golf-v(?:29|30|31)\/api\/join$/.test(url)?json({errorCode:'room_not_found'},404):fetcher(url,opts));
+ /\/ai-golf-v(?:29|30|31|32)\/api\/join$/.test(url)?json({errorCode:'room_not_found'},404):fetcher(url,opts));
 
 test('v29 Zephyr rooms finish on 79.21; new rooms use the v32 course build',async()=>{
  const archived=await import('../releases/true-courses-79.21/multiplayer-client.mjs');
