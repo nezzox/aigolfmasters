@@ -604,18 +604,19 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 @media(max-width:700px){#volume-control>span{display:none}#volume-control{gap:4px;padding-block:2px}}
 @media(max-width:360px){#volume-control{gap:2px;padding-inline:4px}#sound-volume{width:42px}}
 
-/* Put round chat alongside the hole stats on desktop. Keep the existing
-   stacked position on phones, without moving the shot planner on open. */
-.mp-chat-anchor{display:contents}
-.course-info:has(#mp-chat-toggle:not([hidden])){position:relative}
+/* Chat follows the scoreboard on every screen. Its open panel stays in
+   the left lane on desktop, with no change to the shot planner. */
+.mp-chat-anchor{display:none;position:relative;grid-column:1/-1;justify-self:start;width:min(330px,calc(46vw - var(--left)))}
+.mp-chat-anchor:has(#mp-chat-toggle:not([hidden])){display:block}
 .course-head:has(#mp-chat:not([hidden])){z-index:5}
-.mp-chat-toggle{display:flex;align-items:center;gap:6px;margin:6px 0 0 auto;padding:4px 8px;min-height:28px;pointer-events:auto;
+.mp-chat-toggle{display:flex;align-items:center;gap:6px;margin:0;padding:4px 8px;min-height:28px;pointer-events:auto;
  background:#102b3ced;color:#e7f7ff;border:1px solid #85c7de80;border-radius:6px;font-weight:700}
 .mp-chat-toggle:hover,.mp-chat-toggle[aria-expanded=true]{background:#24556b}
 .mp-chat-toggle svg{width:14px;height:14px}
 .mp-chat-unread{padding:0 5px;border-radius:12px;background:#ffe19a;color:#322510;font-size:.67rem}
-.mp-chat{position:absolute;top:calc(100% + 6px);right:0;width:min(330px,calc(100vw - 2*var(--left)));pointer-events:auto;
- display:flex;flex-direction:column;padding:10px;gap:7px;max-height:min(310px,46dvh);
+.mp-chat{position:absolute;top:calc(100% + 6px);left:0;width:100%;pointer-events:auto;
+ display:flex;flex-direction:column;padding:8px;gap:5px;max-height:min(245px,calc(100dvh - var(--mp-header-bottom,175px) - var(--bottom) - 6px));
+ overflow:auto;overscroll-behavior:contain;
  color:#e7f7ff;background:#142b3a;border:1px solid #83c6dcad;border-radius:9px;box-shadow:0 9px 26px #08192399;text-shadow:none}
 .mp-chat header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .mp-chat h2{color:#eefaff;font:800 .85rem/1.1 var(--font);letter-spacing:0}
@@ -634,12 +635,24 @@ body:has(#main-menu[open]) #scene{visibility:hidden}
 .mp-chat-status{color:#ffd69c;font-size:.71rem}
 .mp-chat-status:empty{display:none}
 .mp-chat-toggle:focus-visible,.mp-chat :focus-visible{outline:2px solid #a9ebfa;outline-offset:2px}
-@media(max-width:700px){
- .mp-chat{top:calc(100% + max(0px,var(--mp-header-bottom,175px) - var(--mp-right-bottom,135px)) + 6px)}
+@media(max-width:700px) and (orientation:portrait){
+ .mp-chat-anchor{width:min(330px,100%)}
+ /* Reserve room for the open composer on a short portrait viewport, while
+    leaving at least 216px for the planner. The transcript scrolls. */
+ [data-state="plan"] .game-shell:has(#mp-chat:not([hidden])){
+  --portrait-scene:min(calc(100dvh - 216px),max(55dvh,calc(var(--mp-header-bottom,175px) + 160px)))
+ }
+ [data-state="plan"] .mp-chat{max-height:min(245px,calc(var(--portrait-scene) - var(--mp-header-bottom,175px) - 6px))}
 }
-
-@media(min-width:701px){
- .course-head:has(#mp-chat-toggle:not([hidden])){column-gap:100px}
- .mp-chat-anchor:has(#mp-chat-toggle:not([hidden])){display:block;position:absolute;z-index:2;top:10px;right:calc(100% + 8px)}
- .mp-chat-toggle{margin:0}
+@media(max-width:700px) and (orientation:landscape){
+ .game-shell:has(#mp-chat-toggle:not([hidden])){
+  --landscape-planner-width:max(280px,59vw);
+  --landscape-left-width:calc(100vw - var(--landscape-planner-width) - 2 * var(--left) - 8px)
+ }
+ .game-shell:has(#mp-chat-toggle:not([hidden])) :is(.mp-player-list,.mp-chat-anchor){width:min(330px,var(--landscape-left-width))}
+ [data-state="plan"] .game-shell:has(#mp-chat-toggle:not([hidden])) .planner{width:var(--landscape-planner-width);--planner-top:var(--mp-right-bottom,135px)}
+ .mp-chat{padding:5px;gap:3px}
+ .mp-chat small{display:none}
+ .mp-chat-close{min-width:24px;min-height:22px}
+ .mp-chat input{min-height:30px}
 }

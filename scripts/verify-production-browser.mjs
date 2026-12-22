@@ -256,18 +256,33 @@ try{
    await p.locator('#shot-planner').waitFor();
   }
   await Promise.all([plan(a),plan(b)]);
-  const facts=await svgBox('.course-info .facts',a),toggle=await svgBox('#mp-chat-toggle',a);
-  assert.ok(toggle.right<facts.left&&facts.left-toggle.right<=12,'The chat toggle sits directly left of the hole stats');
-  assert.ok(toggle.top>=facts.top&&toggle.bottom<=facts.bottom,'The chat toggle aligns vertically with the hole stats');
-  const mobileFacts=await svgBox('#mp-turn-status',b),mobileToggle=await svgBox('#mp-chat-toggle',b);
-  assert.ok(mobileToggle.top>=mobileFacts.bottom&&Math.abs(mobileToggle.right-mobileFacts.right)<=1,
-   'The phone keeps chat below the turn status and aligned to the edge');
+  async function chatLayout(p,open=false){
+   const roster=await svgBox('#mp-player-list',p),toggle=await svgBox('#mp-chat-toggle',p);
+   assert.ok(toggle.top>=roster.bottom&&toggle.top-roster.bottom<=12&&Math.abs(toggle.left-roster.left)<=1,
+    'The chat toggle sits directly below the left-hand player standings');
+   if(open){
+    await layout(p,'#mp-chat');
+    const panel=await svgBox('#mp-chat',p),planner=await svgBox('#shot-planner',p);
+    assert.ok(panel.top>=toggle.bottom&&Math.abs(panel.left-toggle.left)<=1,'The chat panel opens directly below the button');
+    assert.ok(panel.right+4<=planner.left||panel.bottom+4<=planner.top,
+     'The open chat cannot cover the planner: '+JSON.stringify({panel,planner,viewport:p.viewportSize()}));
+    assert.equal(await p.locator('#map').evaluate(node=>{
+     const r=node.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+20)===node;
+    }),true,'The minimap is still visible and interactive');
+    if(p.viewportSize().height>=570&&await p.locator("#mp-chat ol li").count()>=2){
+     const rows=await svgBox('#mp-chat [role=log]',p);
+     assert.ok(rows.height>=32,'The chat transcript stays readable on compact screens');
+    }
+    assert.equal(await p.locator('#mp-chat input').evaluate(node=>{
+     const r=node.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===node;
+    }),true,'The composer must stay directly interactive');
+   }
+  }
+  for(const p of [a,b])await chatLayout(p);
   const mapBefore=await svgBox('#map',a);
   await a.locator('#mp-chat-toggle').click();
-  assert.deepEqual(await svgBox('#map',a),mapBefore,'Opening chat does not resize or move aim');
-  const desktopChat=await svgBox('#mp-chat',a);
-  assert.ok(Math.abs(desktopChat.right-toggle.right)<=1&&desktopChat.top>=toggle.bottom,
-   'The chat panel opens directly below the relocated button, left of the stats');
+  assert.deepEqual(await svgBox('#map',a),mapBefore,'Opening desktop chat does not resize or move aim');
+  await chatLayout(a,true);
   const input=p=>p.getByRole('textbox',{name:'Chat message',exact:true});
   const message='Snygg putt! 🏌️';
   await input(a).fill(message);await input(a).press('Enter');
@@ -277,23 +292,24 @@ try{
   await b.locator('#mp-chat-toggle').click();
   assert.equal(await bLog.getByText('Chat Host',{exact:true}).count(),1);
   assert.equal(await bLog.getByText(message,{exact:true}).count(),1);
-  for(const p of [a,b])await layout(p,'#mp-chat');
-  const mobileChat=await svgBox('#mp-chat',b),roster=await svgBox('#mp-player-list',b);
-  assert.ok(mobileChat.top>=roster.bottom,'Chat sits below the mobile standings');
+  await chatLayout(b,true);
   await input(b).fill('Tack!');await b.getByRole('button',{name:'Send',exact:true}).click();
   await aLog.getByText('Tack!',{exact:true}).waitFor();
   await bLog.getByText('Tack!',{exact:true}).waitFor();
   await renderShotImage(a,'round-chat-desktop');
   await renderShotImage(b,'round-chat-mobile');
-  await a.setViewportSize({width:800,height:640});
-  await layout(a,'#mp-chat');
-  const compactChat=await svgBox('#mp-chat',a),compactFacts=await svgBox('.course-info .facts',a);
-  assert.ok(compactChat.right<compactFacts.left,'The open chat also fits left of the stats on compact desktop');
-  assert.equal(await a.locator('#mp-chat-title').evaluate(node=>{
-   const r=node.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===node;
-  }),true,'The compact panel title cannot be covered by the standings');
-  await renderShotImage(a,'round-chat-compact');
+  for(const [w,h] of [[1280,720],[1024,576],[800,640],[667,375]]){
+   await a.setViewportSize({width:w,height:h});
+   await a.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   await chatLayout(a,true);
+   await renderShotImage(a,'round-chat-'+w+'x'+h);
+  }
+  await b.setViewportSize({width:360,height:640});
+  await b.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await chatLayout(b,true);
+  await renderShotImage(b,'round-chat-mobile-compact');
   await a.setViewportSize({width:1280,height:900});
+  await b.setViewportSize({width:390,height:844});
   assert.equal(await a.locator('#strokes').textContent(),'0','Typing and sending do not hit a stroke');
   for(const p of [a,b]){
    await input(p).press('Escape');
@@ -311,7 +327,7 @@ try{
   await bLog.getByText(raw,{exact:true}).waitFor();
   assert.equal(await bLog.locator('b').count(),0,'Markup is literal text');
   await host.context.close();await guest.context.close();
-  console.log('Round chat: two authenticated browser players, desktop/phone placement, bidirectional messages, plain text, unread and Escape, no aim layout change, and replay chat.');
+  console.log('Round chat: two authenticated browser players, desktop/phone placement, bidirectional messages, plain text, unread and Escape, left of the planner, usable minimap, and replay chat.');
  }
 
  if(!only||only==='workshop'){
